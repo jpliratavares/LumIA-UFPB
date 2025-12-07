@@ -334,7 +334,11 @@ def sigaa_login(body: SigaaLoginRequest):
     """
     try:
         run_sigaa_sync(body)
-        return {"status": "ok", "subjects": list_subjects(body.user_id)}
+        return {
+            "status": "ok", 
+            "subjects": list_subjects(body.user_id),
+            "user_name": body.username  # Retorna o username como nome do usuário
+        }
     except HTTPException as exc:
         # propaga HTTPException como está
         raise

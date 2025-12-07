@@ -19,11 +19,16 @@ import {
 const Dashboard = () => {
   const navigate = useNavigate();
   const [materias, setMaterias] = useState<string[]>([]);
+  const [userName, setUserName] = useState<string>("");
 
   useEffect(() => {
     const storedSubjects = localStorage.getItem("subjects");
+    const storedUserName = localStorage.getItem("user_name");
     if (storedSubjects) {
       setMaterias(JSON.parse(storedSubjects));
+    }
+    if (storedUserName) {
+      setUserName(storedUserName);
     }
   }, []);
 
@@ -62,7 +67,7 @@ const Dashboard = () => {
               <div className="bg-primary-foreground/20 p-1.5 rounded-full">
                 <User className="h-4 w-4" />
               </div>
-              <span className="text-sm font-medium">João Aluno</span>
+              <span className="text-sm font-medium">{userName || "Usuário"}</span>
             </div>
             <Button
               variant="ghost"

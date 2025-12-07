@@ -37,6 +37,7 @@ const Login = () => {
       if (response.ok) {
         const data = await response.json();
         localStorage.setItem("user_id", userId);
+        localStorage.setItem("user_name", data.user_name || username);
         localStorage.setItem("subjects", JSON.stringify(data.subjects));
         navigate("/dashboard");
       } else {
