@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from backend import VectorStore, load_documents
+from sigaa_sync_service import sync_service
 
 load_dotenv()
 
@@ -250,7 +251,7 @@ def _to_windows_path(path_str: str) -> str:
     return path_str
 
 
-def run_sigaa_sync(body: SigaaLoginRequest) -> None:
+def run_sigaa_sync(body: SigaaLoginRequest) -> str:
     """
     Executa script Node que usa sigaa-api para baixar materiais por usuario.
     Espera encontrar sigaa_sync.js na raiz do projeto.
@@ -311,10 +312,21 @@ def run_sigaa_sync(body: SigaaLoginRequest) -> None:
         raise HTTPException(
             status_code=500, detail="Timeout ao sincronizar materiais do SIGAA"
         )
+    
+    # Extrair o nome do usuário do stdout
+    user_name = "Usuário"
+    if result.stdout:
+        for line in result.stdout.split('\n'):
+            if line.startswith('USER_NAME:'):
+                user_name = line.split('USER_NAME:', 1)[1].strip()
+                break
+    
     # limpa caches daquele usuario para reindexar
     _stores.pop(body.user_id, None)
     _store_meta.pop(body.user_id, None)
     _chats.pop(body.user_id, None)
+    
+    return user_name
 
 
 @app.get("/health")
@@ -333,8 +345,8 @@ def sigaa_login(body: SigaaLoginRequest):
     Faz login no SIGAA e sincroniza materiais/avisos para o user_id informado.
     """
     try:
-        run_sigaa_sync(body)
-        return {"status": "ok", "subjects": list_subjects(body.user_id)}
+        user_name = run_sigaa_sync(body)
+        return {"status": "ok", "subjects": list_subjects(body.user_id), "user_name": user_name}
     except HTTPException as exc:
         # propaga HTTPException como está
         raise
@@ -392,6 +404,52 @@ def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)
     user_metas.pop(body.subject, None)
 
     return {"status": "ok", "subject": body.subject, "file": str(target_path)}
+
+
+# Endpoints de sincronização SIGAA
+@app.post("/api/sigaa/sync/start")
+def start_sigaa_sync(body: SigaaLoginRequest, user_id: str = Depends(require_user_id)):
+    """Inicia sincronização de arquivos SIGAA em background"""
+    result = sync_service.start_sync(user_id, body.username, body.password)
+    return {"status": result}
+
+
+@app.get("/api/sigaa/sync/status")
+def get_sigaa_sync_status(user_id: str = Depends(require_user_id)):
+    """Retorna status da sincronização atual"""
+    return sync_service.get_status(user_id)
+
+
+@app.get("/api/sigaa/courses")
+def get_sigaa_courses(user_id: str = Depends(require_user_id)):
+    """Retorna lista de cursos com arquivos sincronizados"""
+    courses = sync_service.get_all_course_files(user_id)
+    return {"courses": courses}
+
+
+@app.get("/api/sigaa/courses/{course_id}/files")
+def get_course_files(course_id: str, user_id: str = Depends(require_user_id)):
+    """Retorna arquivos de um curso específico"""
+    course_files = sync_service.get_course_files(user_id, course_id)
+    if not course_files:
+        raise HTTPException(status_code=404, detail="Curso não encontrado")
+    return course_files
+
+
+@app.post("/api/sigaa/download/{course_id}/{file_index}")
+def download_sigaa_file(course_id: str, file_index: int, user_id: str = Depends(require_user_id)):
+    """Inicia download de um arquivo específico"""
+    # Por enquanto, apenas retorna info - implementação completa depois
+    course_files = sync_service.get_course_files(user_id, course_id)
+    if not course_files or file_index >= len(course_files.files):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado")
+
+    file_info = course_files.files[file_index]
+    return {
+        "status": "download_initiated",
+        "file": file_info,
+        "message": "Download será implementado em breve"
+    }
 
 
 app.mount("/assets", StaticFiles(directory="frontend_novo/dist/assets"), name="assets")

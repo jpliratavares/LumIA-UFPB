@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Chat from "./pages/Chat";
 import NotFound from "./pages/NotFound";
+import SIGAASync from "./pages/SIGAASync";
 
 const queryClient = new QueryClient();
 
@@ -20,6 +21,7 @@ const App = () => (
           <Route path="/" element={<Login />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/chat/:id" element={<Chat />} />
+          <Route path="/sigaa-sync" element={<SIGAASync />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
