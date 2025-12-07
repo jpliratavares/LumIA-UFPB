@@ -13,7 +13,7 @@ if (!global.File) {
 const { Sigaa } = require('sigaa-api');
 const { SigaaLoginUFPB } = require('sigaa-api/dist/session/login/sigaa-login-ufpb');
 const { SigaaCookiesController } = require('sigaa-api/dist/session/sigaa-cookies-controller');
-const puppeteer = require('puppeteer');
+// const puppeteer = require('puppeteer');
 const path = require('path');
 const fs = require('fs');
 
@@ -318,6 +318,7 @@ async function main() {
         }
 
         // Fallback: Use browser automation to scrape files
+        /*
         let browser;
         try {
           console.log(`[sigaa_sync] Iniciando browser automation para ${course.title}...`);
@@ -705,6 +706,7 @@ async function main() {
             await browser.close();
           }
         }
+        */
       }
 
       console.log(`[sigaa_sync] Sincronização concluída para ${course.title}`);

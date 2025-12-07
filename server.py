@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple, Any
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Header, status
+from fastapi import Depends, FastAPI, HTTPException, Header, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -201,7 +201,7 @@ def ensure_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, int
     if not subject_dir.exists() or not subject_dir.is_dir():
         raise HTTPException(status_code=404, detail="Materia nao encontrada")
 
-    docs = load_documents(subject_dir)
+    docs = load_documents(subject_dir, subject)
     store = VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
     store.build(docs)
     meta = {"docs": len(docs), "chunks": len(store.chunks)}
@@ -373,14 +373,34 @@ def sigaa_login(body: SigaaLoginRequest):
         )
 
 
+def find_matching_subject(requested_subject: str, available_subjects: List[str]) -> str | None:
+    # Exact match
+    if requested_subject in available_subjects:
+        return requested_subject
+    # Case-insensitive match
+    for subj in available_subjects:
+        if subj.lower() == requested_subject.lower():
+            return subj
+    # Match without spaces/special chars
+    def normalize(name: str) -> str:
+        return "".join(ch for ch in name.lower() if ch.isalnum())
+    requested_norm = normalize(requested_subject)
+    for subj in available_subjects:
+        if normalize(subj) == requested_norm:
+            return subj
+    return None
+
+
 @app.post("/chat", response_model=ChatResponse)
 def create_chat(body: CreateChatRequest, user_id: str = Depends(require_user_id)):
-    if body.subject not in list_subjects(user_id):
+    subjects = list_subjects(user_id)
+    matching_subject = find_matching_subject(body.subject, subjects)
+    if not matching_subject:
         raise HTTPException(status_code=404, detail="Materia nao encontrada")
     chat_id = str(uuid.uuid4())
     user_chats = _chats.setdefault(user_id, {})
-    user_chats[chat_id] = {"subject": body.subject, "messages": []}
-    return {"chat_id": chat_id, "subject": body.subject}
+    user_chats[chat_id] = {"subject": matching_subject, "messages": []}
+    return {"chat_id": chat_id, "subject": matching_subject}
 
 
 @app.post("/chat/{chat_id}/message", response_model=MessageResponse)
@@ -421,6 +441,57 @@ def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)
     user_metas.pop(body.subject, None)
 
     return {"status": "ok", "subject": body.subject, "file": str(target_path)}
+
+
+@app.post("/admin/upload-file")
+async def upload_file(
+    file: UploadFile = File(...),
+    course_id: str = Form(...),
+    course_name: str = Form(...),
+    user_id: str = Depends(require_user_id)
+):
+    """Upload de arquivo para uma matéria específica"""
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Nome do arquivo é obrigatório")
+
+    # Validar extensão do arquivo
+    allowed_extensions = {'.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt', '.zip'}
+    file_ext = Path(file.filename).suffix.lower()
+    if file_ext not in allowed_extensions:
+        raise HTTPException(status_code=400, detail=f"Tipo de arquivo não permitido: {file_ext}")
+
+    # Criar diretório se não existir
+    target_dir = DATA_DIR / user_id / course_name
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    # Sanitizar nome do arquivo
+    safe_filename = _sanitize_name(Path(file.filename).stem) + file_ext
+    target_path = target_dir / safe_filename
+
+    # Salvar arquivo
+    try:
+        content = await file.read()
+        target_path.write_bytes(content)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erro ao salvar arquivo: {str(e)}")
+
+    # Invalidar caches para reindexar
+    user_stores = _stores.get(user_id, {})
+    user_metas = _store_meta.get(user_id, {})
+    user_stores.pop(course_name, None)
+    user_metas.pop(course_name, None)
+
+    return {
+        "status": "ok",
+        "file": {
+            "id": str(uuid.uuid4()),
+            "nome": safe_filename,
+            "tipo": file_ext[1:].upper(),  # Remove o ponto e deixa maiúsculo
+            "url": str(target_path),
+            "course_id": course_id,
+            "course_name": course_name
+        }
+    }
 
 
 # Endpoints de sincronização SIGAA

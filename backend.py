@@ -2,14 +2,15 @@ from pathlib import Path
 from typing import Dict, List
 
 
-def load_documents(data_dir: Path) -> List[Dict[str, str]]:
+def load_documents(data_dir: Path, subject: str = "") -> List[Dict[str, str]]:
     docs: List[Dict[str, str]] = []
     if data_dir.exists():
         for path in sorted(data_dir.glob('**/*')):
             if path.is_file() and path.suffix.lower() in {'.txt', '.md'}:
                 text = path.read_text(encoding='utf-8', errors='ignore').strip()
                 if text:
-                    docs.append({'text': text, 'source': str(path.name)})
+                    source = f"{subject}/{path.name}" if subject else str(path.name)
+                    docs.append({'text': text, 'source': source})
     return docs
 
 

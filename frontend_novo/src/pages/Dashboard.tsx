@@ -14,6 +14,7 @@ import {
   Clock,
   Users,
   LogOut,
+  Settings,
 } from "lucide-react";
 
 const Dashboard = () => {
@@ -63,6 +64,14 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
             >
               <Bell className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/admin")}
+            >
+              <Settings className="h-5 w-5" />
             </Button>
             <div className="hidden md:flex items-center gap-2 text-primary-foreground">
               <div className="bg-primary-foreground/20 p-1.5 rounded-full">

@@ -23,12 +23,28 @@ interface Message {
   type: "user" | "ai";
   content: string;
   timestamp: Date;
+  sources?: string[]; // Fontes dos materiais usados
 }
 
 interface Material {
   id: number;
   nome: string;
   tipo: string;
+}
+
+interface ChatResponse {
+  chat_id: string;
+  subject: string;
+}
+
+interface MessageResponse {
+  answer: string;
+  hits: Array<{
+    text: string;
+    source: string;
+    score: number;
+  }>;
+  log?: string;
 }
 
 const Chat = () => {
@@ -133,6 +149,8 @@ const Chat = () => {
   const [courseId, setCourseId] = useState<string>("");
   const [isLoadingMateriais, setIsLoadingMateriais] = useState(true);
   const [showUpload, setShowUpload] = useState(false);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [isInitializingChat, setIsInitializingChat] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -143,8 +161,46 @@ const Chat = () => {
     scrollToBottom();
   }, [messages]);
 
-  const handleSendMessage = () => {
-    if (!inputValue.trim()) return;
+  const initializeChat = async () => {
+    try {
+      setIsInitializingChat(true);
+      const userId = localStorage.getItem("user_id");
+      if (!userId) {
+        console.error("User ID não encontrado");
+        return;
+      }
+
+      const response = await fetch('/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-ID': userId
+        },
+        body: JSON.stringify({
+          subject: subjectName
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erro ao criar chat: ${response.status}`);
+      }
+
+      const chatData: ChatResponse = await response.json();
+      setChatId(chatData.chat_id);
+      console.log("Chat inicializado:", chatData.chat_id);
+    } catch (error) {
+      console.error("Erro ao inicializar chat:", error);
+    } finally {
+      setIsInitializingChat(false);
+    }
+  };
+
+  useEffect(() => {
+    initializeChat();
+  }, [subjectName]);
+
+  const handleSendMessage = async () => {
+    if (!inputValue.trim() || !chatId) return;
 
     const userMessage: Message = {
       id: messages.length + 1,
@@ -154,27 +210,60 @@ const Chat = () => {
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    const currentInput = inputValue;
     setInputValue("");
     setIsTyping(true);
 
-    // Simula resposta da IA
-    setTimeout(() => {
-      const aiResponses = [
-        "Ótima pergunta! Deixa eu te explicar isso de forma simples...\n\nO conceito que você mencionou é fundamental para entender os próximos tópicos. Basicamente, funciona assim: quando aplicamos essa teoria na prática, conseguimos resolver problemas mais complexos de forma estruturada.",
-        "Entendi sua dúvida! Com base nos materiais que você enviou, posso ver que esse assunto é abordado no capítulo 3.\n\nA ideia principal é que...",
-        "Vou te ajudar com isso! 📚\n\nPrimeiro, vamos revisar o conceito básico e depois passamos para aplicações práticas. Você quer que eu sugira alguns exercícios também?",
-      ];
+    try {
+      const userId = localStorage.getItem("user_id");
+      if (!userId) {
+        throw new Error("User ID não encontrado");
+      }
+
+      const response = await fetch(`/chat/${chatId}/message`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-ID': userId
+        },
+        body: JSON.stringify({
+          message: currentInput
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erro na resposta da IA: ${response.status}`);
+      }
+
+      const messageData: MessageResponse = await response.json();
+
+      // Extrair fontes dos hits
+      const sources = messageData.hits?.map(hit => hit.source) || [];
 
       const aiMessage: Message = {
         id: messages.length + 2,
         type: "ai",
-        content: aiResponses[Math.floor(Math.random() * aiResponses.length)],
+        content: messageData.answer,
         timestamp: new Date(),
+        sources: sources.length > 0 ? [...new Set(sources)] : undefined // Remove duplicatas
       };
 
       setMessages((prev) => [...prev, aiMessage]);
+
+    } catch (error) {
+      console.error("Erro ao enviar mensagem:", error);
+
+      const errorMessage: Message = {
+        id: messages.length + 2,
+        type: "ai",
+        content: "Desculpe, ocorreu um erro ao processar sua mensagem. Tente novamente.",
+        timestamp: new Date(),
+      };
+
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
       setIsTyping(false);
-    }, 1500);
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -225,8 +314,17 @@ const Chat = () => {
             variant="secondary"
             className="bg-primary-foreground/20 text-primary-foreground border-0"
           >
-            <Sparkles className="h-3 w-3 mr-1" />
-            IA Ativa
+            {isInitializingChat ? (
+              <>
+                <div className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin mr-1" />
+                Inicializando...
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3 w-3 mr-1" />
+                IA Ativa
+              </>
+            )}
           </Badge>
         </div>
       </header>
@@ -352,6 +450,25 @@ const Chat = () => {
                     <p className="text-sm whitespace-pre-wrap leading-relaxed">
                       {message.content}
                     </p>
+                    {message.type === "ai" && message.sources && message.sources.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-border/50">
+                        <p className="text-xs text-muted-foreground mb-2">
+                          <Sparkles className="h-3 w-3 inline mr-1" />
+                          Fontes consultadas:
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {message.sources.map((source, index) => (
+                            <Badge
+                              key={index}
+                              variant="outline"
+                              className="text-xs bg-muted/50"
+                            >
+                              {source}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <p
                       className={`text-xs mt-2 ${
                         message.type === "user"
@@ -418,14 +535,13 @@ const Chat = () => {
                   size="icon"
                   className="flex-shrink-0 h-11 w-11 bg-primary hover:bg-primary/90"
                   onClick={handleSendMessage}
-                  disabled={!inputValue.trim() || isTyping}
+                  disabled={!inputValue.trim() || isTyping || !chatId || isInitializingChat}
                 >
                   <Send className="h-5 w-5" />
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground text-center mt-3">
-                O assistente IA usa os materiais enviados para responder suas
-                dúvidas
+                O assistente IA usa Groq e FAISS para responder baseado nos materiais de {subjectName}
               </p>
             </div>
           </div>

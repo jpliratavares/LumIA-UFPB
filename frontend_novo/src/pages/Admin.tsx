@@ -1,0 +1,615 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  GraduationCap,
+  ArrowLeft,
+  Upload,
+  FileText,
+  Trash2,
+  Plus,
+  Save,
+  X,
+  CheckCircle,
+  AlertCircle,
+} from "lucide-react";
+
+interface Material {
+  id: string;
+  nome: string;
+  tipo: string;
+  url?: string;
+  course_id: string;
+  course_name: string;
+}
+
+interface Course {
+  course_id: string;
+  course_name: string;
+  files: Material[];
+  source?: 'sigaa' | 'filesystem';
+}
+
+const Admin = () => {
+  const navigate = useNavigate();
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [selectedCourse, setSelectedCourse] = useState<string>("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+
+  // Novo material sendo adicionado
+  const [newMaterial, setNewMaterial] = useState({
+    nome: "",
+    tipo: "PDF",
+    url: ""
+  });
+
+  // Estado para nova matéria
+  const [showNewSubjectForm, setShowNewSubjectForm] = useState(false);
+  const [newSubjectName, setNewSubjectName] = useState("");
+
+  useEffect(() => {
+    loadCourses();
+  }, []);
+
+  const loadCourses = async () => {
+    try {
+      setIsLoading(true);
+      const userId = localStorage.getItem("user_id");
+      if (!userId) {
+        setMessage({ type: 'error', text: 'User ID não encontrado' });
+        return;
+      }
+
+      // Carregar cursos do SIGAA
+      const coursesResponse = await fetch(`/api/sigaa/courses`, {
+        headers: {
+          'X-User-ID': userId
+        }
+      });
+
+      let sigaaCourses = [];
+      if (coursesResponse.ok) {
+        const coursesData = await coursesResponse.json();
+        sigaaCourses = coursesData.courses || [];
+      }
+
+      // Carregar matérias existentes do sistema de arquivos
+      const subjectsResponse = await fetch(`/subjects`, {
+        headers: {
+          'X-User-ID': userId
+        }
+      });
+
+      let existingSubjects = [];
+      if (subjectsResponse.ok) {
+        const subjectsData = await subjectsResponse.json();
+        existingSubjects = subjectsData.subjects || [];
+      }
+
+      // Combinar cursos do SIGAA com matérias existentes
+      const combinedCourses = new Map();
+
+      // Adicionar cursos do SIGAA
+      sigaaCourses.forEach((course: any) => {
+        combinedCourses.set(course.course_id, {
+          course_id: course.course_id,
+          course_name: course.course_name,
+          files: course.files || [],
+          source: 'sigaa'
+        });
+      });
+
+      // Adicionar matérias existentes que não estão no SIGAA
+      existingSubjects.forEach((subject: string) => {
+        const courseId = `local_${subject.replace(/\s+/g, '_').toLowerCase()}`;
+        if (!combinedCourses.has(courseId)) {
+          combinedCourses.set(courseId, {
+            course_id: courseId,
+            course_name: subject,
+            files: [], // Será carregado depois se necessário
+            source: 'filesystem'
+          });
+        }
+      });
+
+      const finalCourses = Array.from(combinedCourses.values());
+      setCourses(finalCourses);
+
+    } catch (error) {
+      console.error("Erro ao carregar cursos:", error);
+      setMessage({ type: 'error', text: 'Erro ao carregar cursos e matérias' });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCourseChange = async (courseId: string) => {
+    setSelectedCourse(courseId);
+
+    if (!courseId) return;
+
+    const selectedCourseData = courses.find(c => c.course_id === courseId);
+    if (!selectedCourseData || selectedCourseData.source !== 'filesystem') return;
+
+    // Carregar arquivos existentes da matéria do sistema de arquivos
+    try {
+      const userId = localStorage.getItem("user_id");
+      // Para matérias do sistema de arquivos, vamos tentar carregar via API de arquivos
+      // Por enquanto, vamos deixar vazio e o usuário pode adicionar novos arquivos
+      console.log("Matéria do sistema de arquivos selecionada:", selectedCourseData.course_name);
+    } catch (error) {
+      console.error("Erro ao carregar arquivos da matéria:", error);
+    }
+  };
+
+  const handleAddMaterial = async () => {
+    if (!selectedCourse || !newMaterial.nome.trim()) {
+      setMessage({ type: 'error', text: 'Selecione uma matéria e preencha o nome do material' });
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      const userId = localStorage.getItem("user_id");
+
+      // Simula upload do arquivo (em produção, isso seria feito via API)
+      const materialData = {
+        id: Date.now().toString(),
+        nome: newMaterial.nome,
+        tipo: newMaterial.tipo,
+        url: newMaterial.url || `uploaded_${Date.now()}.${newMaterial.tipo.toLowerCase()}`,
+        course_id: selectedCourse,
+        course_name: courses.find(c => c.course_id === selectedCourse)?.course_name || ""
+      };
+
+      // Atualiza o estado local (em produção, isso viria do backend)
+      setCourses(prev => prev.map(course =>
+        course.course_id === selectedCourse
+          ? { ...course, files: [...course.files, materialData] }
+          : course
+      ));
+
+      // Limpa o formulário
+      setNewMaterial({ nome: "", tipo: "PDF", url: "" });
+
+      setMessage({ type: 'success', text: 'Material adicionado com sucesso!' });
+      setTimeout(() => setMessage(null), 3000);
+
+    } catch (error) {
+      console.error("Erro ao adicionar material:", error);
+      setMessage({ type: 'error', text: 'Erro ao adicionar material' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !selectedCourse) {
+      setMessage({ type: 'error', text: 'Selecione um arquivo e uma matéria' });
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      const userId = localStorage.getItem("user_id");
+      const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('course_id', selectedCourse);
+      formData.append('course_name', selectedCourseData?.course_name || '');
+
+      const response = await fetch('/admin/upload-file', {
+        method: 'POST',
+        headers: {
+          'X-User-ID': userId || ''
+        },
+        body: formData
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erro no upload: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      // Atualiza o estado local
+      setCourses(prev => prev.map(course =>
+        course.course_id === selectedCourse
+          ? { ...course, files: [...course.files, result.file] }
+          : course
+      ));
+
+      setMessage({ type: 'success', text: 'Arquivo enviado com sucesso!' });
+      setTimeout(() => setMessage(null), 3000);
+
+    } catch (error) {
+      console.error("Erro no upload:", error);
+      setMessage({ type: 'error', text: 'Erro ao enviar arquivo' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCreateSubject = async () => {
+    if (!newSubjectName.trim()) {
+      setMessage({ type: 'error', text: 'Digite o nome da matéria' });
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      const userId = localStorage.getItem("user_id");
+
+      // Criar nova matéria no sistema de arquivos
+      const courseId = `local_${newSubjectName.replace(/\s+/g, '_').toLowerCase()}`;
+
+      // Verificar se já existe
+      if (courses.some(c => c.course_name.toLowerCase() === newSubjectName.toLowerCase())) {
+        setMessage({ type: 'error', text: 'Esta matéria já existe' });
+        return;
+      }
+
+      const newCourse = {
+        course_id: courseId,
+        course_name: newSubjectName,
+        files: [],
+        source: 'filesystem' as const
+      };
+
+      // Adicionar ao estado local
+      setCourses(prev => [...prev, newCourse]);
+      setSelectedCourse(courseId);
+      setNewSubjectName("");
+      setShowNewSubjectForm(false);
+
+      setMessage({ type: 'success', text: 'Matéria criada com sucesso!' });
+      setTimeout(() => setMessage(null), 3000);
+
+    } catch (error) {
+      console.error("Erro ao criar matéria:", error);
+      setMessage({ type: 'error', text: 'Erro ao criar matéria' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRemoveMaterial = async (courseId: string, materialId: string) => {
+    try {
+      // Em produção, isso seria uma chamada para a API
+      setCourses(prev => prev.map(course =>
+        course.course_id === courseId
+          ? { ...course, files: course.files.filter(f => f.id !== materialId) }
+          : course
+      ));
+
+      setMessage({ type: 'success', text: 'Material removido com sucesso!' });
+      setTimeout(() => setMessage(null), 3000);
+
+    } catch (error) {
+      console.error("Erro ao remover material:", error);
+      setMessage({ type: 'error', text: 'Erro ao remover material' });
+    }
+  };
+
+  const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="bg-primary py-3 px-6 shadow-md sticky top-0 z-50">
+        <div className="container mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/dashboard")}
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div className="bg-primary-foreground/10 p-2 rounded-lg">
+              <GraduationCap className="h-6 w-6 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="font-display text-lg font-bold text-primary-foreground">
+                Administração
+              </h1>
+              <p className="text-primary-foreground/70 text-xs">
+                Gerenciar materiais
+              </p>
+            </div>
+          </div>
+          <Badge
+            variant="secondary"
+            className="bg-primary-foreground/20 text-primary-foreground border-0"
+          >
+            Admin
+          </Badge>
+        </div>
+      </header>
+
+      <div className="container mx-auto p-6">
+        {/* Mensagem de status */}
+        {message && (
+          <Card className={`mb-6 border-0 ${message.type === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+            <CardContent className="pt-4">
+              <div className="flex items-center gap-2">
+                {message.type === 'success' ? (
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                ) : (
+                  <AlertCircle className="h-5 w-5 text-red-600" />
+                )}
+                <p className={`text-sm ${message.type === 'success' ? 'text-green-800' : 'text-red-800'}`}>
+                  {message.text}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <Tabs defaultValue="materials" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="materials">Gerenciar Materiais</TabsTrigger>
+            <TabsTrigger value="courses">Visualizar Cursos</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="materials" className="space-y-6">
+            {/* Adicionar Material */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Plus className="h-5 w-5" />
+                    Gerenciar Matérias e Materiais
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowNewSubjectForm(!showNewSubjectForm)}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Nova Matéria
+                  </Button>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {showNewSubjectForm && (
+                  <Card className="border-dashed border-2 border-primary/30">
+                    <CardContent className="pt-4">
+                      <div className="flex gap-3">
+                        <Input
+                          placeholder="Nome da nova matéria"
+                          value={newSubjectName}
+                          onChange={(e) => setNewSubjectName(e.target.value)}
+                          className="flex-1"
+                        />
+                        <Button onClick={handleCreateSubject} disabled={isSaving}>
+                          {isSaving ? "Criando..." : "Criar"}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() => setShowNewSubjectForm(false)}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">
+                      Matéria
+                    </label>
+                    <select
+                      value={selectedCourse}
+                      onChange={(e) => handleCourseChange(e.target.value)}
+                      className="w-full px-3 py-2 border border-input rounded-md bg-background"
+                    >
+                      <option value="">Selecione uma matéria</option>
+                      {courses.map(course => (
+                        <option key={course.course_id} value={course.course_id}>
+                          {course.course_name} {course.source === 'filesystem' ? '(Sistema)' : '(SIGAA)'}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Matérias do SIGAA aparecem com "(SIGAA)", matérias criadas manualmente com "(Sistema)"
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">
+                      Tipo
+                    </label>
+                    <select
+                      value={newMaterial.tipo}
+                      onChange={(e) => setNewMaterial(prev => ({ ...prev, tipo: e.target.value }))}
+                      className="w-full px-3 py-2 border border-input rounded-md bg-background"
+                    >
+                      <option value="PDF">PDF</option>
+                      <option value="DOC">DOC</option>
+                      <option value="DOCX">DOCX</option>
+                      <option value="PPT">PPT</option>
+                      <option value="PPTX">PPTX</option>
+                      <option value="XLS">XLS</option>
+                      <option value="XLSX">XLSX</option>
+                      <option value="ZIP">ZIP</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium mb-2 block">
+                    Nome do Material
+                  </label>
+                  <Input
+                    placeholder="Ex: Apostila - Capítulo 1"
+                    value={newMaterial.nome}
+                    onChange={(e) => setNewMaterial(prev => ({ ...prev, nome: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium mb-2 block">
+                    Arquivo
+                  </label>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip"
+                    onChange={handleFileUpload}
+                    className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                    disabled={isSaving}
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Tipos aceitos: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, ZIP
+                  </p>
+                </div>
+
+                <Button
+                  onClick={handleAddMaterial}
+                  disabled={isSaving || !selectedCourse || !newMaterial.nome.trim()}
+                  className="w-full"
+                  variant="outline"
+                >
+                  {isSaving ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                      Salvando...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Adicionar Material Manual
+                    </>
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Lista de Materiais da Matéria Selecionada */}
+            {selectedCourseData && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <FileText className="h-5 w-5" />
+                    Materiais de {selectedCourseData.course_name}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {selectedCourseData.files.length === 0 ? (
+                    <p className="text-muted-foreground text-center py-8">
+                      Nenhum material cadastrado para esta matéria.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {selectedCourseData.files.map((material) => (
+                        <div
+                          key={material.id}
+                          className="flex items-center justify-between p-3 border border-border rounded-lg"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="bg-destructive/10 p-2 rounded">
+                              <FileText className="h-4 w-4 text-destructive" />
+                            </div>
+                            <div>
+                              <p className="font-medium">{material.nome}</p>
+                              <p className="text-sm text-muted-foreground">{material.tipo}</p>
+                            </div>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleRemoveMaterial(selectedCourse, material.id)}
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          <TabsContent value="courses" className="space-y-6">
+            {/* Lista de Todos os Cursos */}
+            {isLoading ? (
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center">
+                    <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                    <p className="text-muted-foreground">Carregando cursos...</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : courses.length === 0 ? (
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center py-8">
+                    <GraduationCap className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
+                    <p className="text-muted-foreground">
+                      Nenhum curso encontrado.
+                    </p>
+                    <p className="text-sm text-muted-foreground/70 mt-2">
+                      Execute a sincronização do SIGAA primeiro.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4">
+                {courses.map((course) => (
+                  <Card key={course.course_id}>
+                    <CardHeader>
+                      <CardTitle className="flex items-center justify-between">
+                        <span>{course.course_name}</span>
+                        <Badge variant="secondary">
+                          {course.files.length} material{course.files.length !== 1 ? 's' : ''}
+                        </Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        ID: {course.course_id}
+                      </p>
+                      {course.files.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">Materiais:</p>
+                          <div className="flex flex-wrap gap-2">
+                            {course.files.slice(0, 3).map((file) => (
+                              <Badge key={file.id} variant="outline" className="text-xs">
+                                {file.tipo}
+                              </Badge>
+                            ))}
+                            {course.files.length > 3 && (
+                              <Badge variant="outline" className="text-xs">
+                                +{course.files.length - 3} mais
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+};
+
+export default Admin;
