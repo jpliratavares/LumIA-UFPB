@@ -1,0 +1,410 @@
+import json
+import os
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, Header, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from backend import VectorStore, load_documents
+
+load_dotenv()
+
+DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+TOP_K = int(os.getenv("TOP_K", "3"))
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "500"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "100"))
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama3-8b-8192")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+ADMIN_USER = os.getenv("ADMIN_USER", "admin")
+# aceita tanto ADMIN_PASS quanto ADMIN_PASSWORD para compatibilidade
+ADMIN_PASS = os.getenv("ADMIN_PASS") or os.getenv("ADMIN_PASSWORD", "admin")
+
+app = FastAPI(title="LumIA UFPB API", version="0.2.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# caches in-memory (agrupados por usuario)
+_stores: Dict[str, Dict[str, VectorStore]] = {}
+_store_meta: Dict[str, Dict[str, Dict[str, int]]] = {}
+_chats: Dict[str, Dict[str, Dict[str, List[Dict[str, str]]]]] = {}
+
+
+class CreateChatRequest(BaseModel):
+    subject: str
+
+
+class MessageRequest(BaseModel):
+    message: str
+
+
+class ChatResponse(BaseModel):
+    chat_id: str
+    subject: str
+
+
+class Hit(BaseModel):
+    text: str
+    source: str
+    score: float | None = None
+
+
+class MessageResponse(BaseModel):
+    answer: str
+    hits: List[Hit]
+    log: str | None = None
+
+
+class UploadRequest(BaseModel):
+    subject: str
+    filename: str
+    content: str
+
+
+class SigaaLoginRequest(BaseModel):
+    user_id: str
+    username: str
+    password: str
+    url: str | None = None
+    institution: str | None = None
+
+
+def _check_admin(user: str, password: str) -> None:
+    if not (user == ADMIN_USER and password == ADMIN_PASS):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Credenciais invalidas"
+        )
+
+
+def require_admin(
+    authorization: str | None = Header(None),
+    x_admin_user: str | None = Header(None),
+    x_admin_pass: str | None = Header(None),
+) -> bool:
+    """
+    Valida admin sem disparar popup do navegador.
+    Aceita header Authorization: Basic ... ou X-Admin-User/X-Admin-Pass.
+    """
+    if authorization and authorization.lower().startswith("basic "):
+        import base64
+
+        try:
+            decoded = base64.b64decode(authorization.split(" ", 1)[1]).decode()
+            user, pwd = decoded.split(":", 1)
+            _check_admin(user, pwd)
+            return True
+        except Exception:
+            pass
+    if x_admin_user and x_admin_pass:
+        _check_admin(x_admin_user, x_admin_pass)
+        return True
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail="Credenciais invalidas"
+    )
+
+
+def require_user_id(x_user_id: str | None = Header(None)) -> str:
+    if not x_user_id:
+        raise HTTPException(status_code=400, detail="X-User-Id header required")
+    return x_user_id
+
+
+def format_answer(question: str, hits: List[Dict[str, str]]) -> str:
+    if not hits:
+        return "Nao encontrei contexto nos documentos para responder. Adicione arquivos em data/<materia>."
+    lines = [f"Pergunta: {question}", "", "Contextos encontrados:"]
+    for i, hit in enumerate(hits, start=1):
+        lines.append(f"{i}. ({hit['source']}) score {hit['score']:.2f} -> {hit['text']}")
+    lines.append("")
+    lines.append("Resposta: baseado nos contextos acima.")
+    return "\n".join(lines)
+
+
+def build_groq_prompt(question: str, hits: List[Dict[str, str]], history: List[Dict[str, str]]) -> list:
+    context_block = "\n\n".join([f"Fonte: {h['source']}\nTrecho: {h['text']}" for h in hits])
+    history_block = "\n".join([f"{m['role']}: {m['content']}" for m in history[-6:]])
+    user_content = f"""
+Pergunta do usuario: {question}
+
+Contexto recuperado:
+{context_block if context_block else 'Nenhum contexto encontrado.'}
+
+Historico recente:
+{history_block}
+
+Responda em portugues brasileiro. Seja direto e cordial.
+"""
+    system_content = (
+        "Voce e um assistente para a UFPB. "
+        "Se houver contexto fornecido, use-o para responder. "
+        "Se nao houver contexto, responda de forma geral (conversa ou duvidas comuns), "
+        "mas nao invente fatos especificos da UFPB sem base."
+    )
+    return [
+        {"role": "system", "content": system_content},
+        {"role": "user", "content": user_content},
+    ]
+
+
+def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Dict[str, str]]) -> Tuple[str, str | None]:
+    if not GROQ_API_KEY:
+        return format_answer(question, hits), "Groq desabilitado: defina GROQ_API_KEY no .env"
+    try:
+        from groq import Groq
+
+        client = Groq(api_key=GROQ_API_KEY)
+        messages = build_groq_prompt(question, hits, history)
+        completion = client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=messages,
+            temperature=0.3,
+        )
+        text = completion.choices[0].message.content.strip()
+        if hits:
+            fontes = ", ".join({h["source"] for h in hits})
+            text += f"\n\nFontes: {fontes}"
+        return text, None
+    except Exception as exc:
+        fallback = format_answer(question, hits)
+        return fallback, f"Groq falhou: {exc}. Usando resposta baseada no contexto bruto."
+
+
+def list_subjects(user_id: str) -> List[str]:
+    user_dir = DATA_DIR / user_id
+    if not user_dir.exists():
+        return []
+    return sorted([p.name for p in user_dir.iterdir() if p.is_dir()])
+
+
+def ensure_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, int]]:
+    stores = _stores.setdefault(user_id, {})
+    metas = _store_meta.setdefault(user_id, {})
+
+    if subject in stores:
+        return stores[subject], metas[subject]
+
+    subject_dir = DATA_DIR / user_id / subject
+    if not subject_dir.exists() or not subject_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Materia nao encontrada")
+
+    docs = load_documents(subject_dir)
+    store = VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+    store.build(docs)
+    meta = {"docs": len(docs), "chunks": len(store.chunks)}
+    stores[subject] = store
+    metas[subject] = meta
+    return store, meta
+
+
+def _sanitize_name(name: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in name).strip("_") or "sem_nome"
+
+
+def _resolve_node_binary() -> str:
+    """
+    Encontra o binario do NodeJS.
+    Ordem: NODE_BIN env, node no PATH, node em C:\\Program Files\\nodejs\\node.exe (WSL/Windows).
+    """
+    node_env = os.getenv("NODE_BIN")
+    if node_env and Path(node_env).exists():
+        return node_env
+    candidates = [
+        "node",
+        "/usr/bin/node",
+        "/bin/node",
+        "/usr/local/bin/node",
+        "/mnt/c/Program Files/nodejs/node.exe",
+        "C:\\\\Program Files\\\\nodejs\\\\node.exe",
+    ]
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return candidate
+    raise HTTPException(
+        status_code=500,
+        detail="NodeJS nao encontrado. Instale node no ambiente ou defina NODE_BIN com o caminho do executavel.",
+    )
+
+
+def _to_windows_path(path_str: str) -> str:
+    """
+    Converte /mnt/c/Users/... para C:\\Users\\... quando usar node.exe do Windows.
+    Caso nao esteja em /mnt/<drive>/, retorna o path original.
+    """
+    if path_str.startswith("/mnt/") and len(path_str) > 6:
+        drive = path_str[5]
+        rest = path_str[7:]
+        return f"{drive.upper()}:\\{rest.replace('/', '\\\\')}"
+    return path_str
+
+
+def run_sigaa_sync(body: SigaaLoginRequest) -> None:
+    """
+    Executa script Node que usa sigaa-api para baixar materiais por usuario.
+    Espera encontrar sigaa_sync.js na raiz do projeto.
+    """
+    script_path = Path(__file__).parent / "sigaa_sync.js"
+    if not script_path.exists():
+        raise HTTPException(
+            status_code=500,
+            detail="Script sigaa_sync.js nao encontrado; instale dependencias Node.",
+        )
+
+    try:
+        institution = body.institution or "UFPB"
+        # Force using Windows Node.js to avoid DNS issues in WSL
+        os.environ['NODE_BIN'] = '/mnt/c/Program Files/nodejs/node.exe'
+        node_cmd = _resolve_node_binary()
+        script_arg = str(script_path)
+        data_dir_arg = str(DATA_DIR)
+        # Se estiver usando node.exe do Windows a partir do WSL, converte caminhos
+        if node_cmd.lower().endswith("node.exe"):
+            script_arg = _to_windows_path(script_arg)
+            data_dir_arg = _to_windows_path(data_dir_arg)
+        print(
+            f"[sigaa_sync] node_cmd={node_cmd} script={script_arg} url={body.url} institution={institution} user_id={body.user_id}"
+        )
+        result = subprocess.run(
+            [
+                node_cmd,
+                script_arg,
+                f"--user-id={body.user_id}",
+                f"--username={body.username}",
+                f"--password={body.password}",
+                f"--url={body.url}",
+                f"--institution={institution}",
+                f"--data-dir={data_dir_arg}",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=300,
+        )
+        if result.stdout:
+            print("[sigaa_sync stdout]", result.stdout.strip())
+        if result.stderr:
+            print("[sigaa_sync stderr]", result.stderr.strip())
+    except subprocess.CalledProcessError as exc:
+        message = exc.stderr or exc.stdout or ""
+        if "Invalid credentials" in message:
+            raise HTTPException(
+                status_code=401,
+                detail="Credenciais SIGAA invalidas. Verifique usuario/senha/instituicao/URL.",
+            )
+        raise HTTPException(
+            status_code=500,
+            detail=f"Falha ao sincronizar SIGAA: {message}",
+        )
+    except subprocess.TimeoutExpired:
+        raise HTTPException(
+            status_code=500, detail="Timeout ao sincronizar materiais do SIGAA"
+        )
+    # limpa caches daquele usuario para reindexar
+    _stores.pop(body.user_id, None)
+    _store_meta.pop(body.user_id, None)
+    _chats.pop(body.user_id, None)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/subjects")
+def subjects(user_id: str = Depends(require_user_id)):
+    return {"subjects": list_subjects(user_id)}
+
+
+@app.post("/sigaa/login")
+def sigaa_login(body: SigaaLoginRequest):
+    """
+    Faz login no SIGAA e sincroniza materiais/avisos para o user_id informado.
+    """
+    try:
+        run_sigaa_sync(body)
+        return {"status": "ok", "subjects": list_subjects(body.user_id)}
+    except HTTPException as exc:
+        # propaga HTTPException como está
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Erro inesperado na sincronizacao: {exc}"
+        )
+
+
+@app.post("/chat", response_model=ChatResponse)
+def create_chat(body: CreateChatRequest, user_id: str = Depends(require_user_id)):
+    if body.subject not in list_subjects(user_id):
+        raise HTTPException(status_code=404, detail="Materia nao encontrada")
+    chat_id = str(uuid.uuid4())
+    user_chats = _chats.setdefault(user_id, {})
+    user_chats[chat_id] = {"subject": body.subject, "messages": []}
+    return {"chat_id": chat_id, "subject": body.subject}
+
+
+@app.post("/chat/{chat_id}/message", response_model=MessageResponse)
+def send_message(chat_id: str, body: MessageRequest, user_id: str = Depends(require_user_id)):
+    user_chats = _chats.get(user_id, {})
+    chat = user_chats.get(chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat nao encontrado")
+    subject = chat["subject"]
+    store, _meta = ensure_store(user_id, subject)
+
+    user_msg = {"role": "user", "content": body.message}
+    chat["messages"].append(user_msg)
+
+    hits = store.search(body.message, TOP_K)
+    answer, log_msg = answer_with_groq(body.message, hits, chat["messages"])
+
+    assistant_msg = {"role": "assistant", "content": answer}
+    chat["messages"].append(assistant_msg)
+
+    return {"answer": answer, "hits": hits, "log": log_msg}
+
+
+@app.post("/admin/material", dependencies=[Depends(require_admin)])
+def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)):
+    if not body.subject or not body.filename:
+        raise HTTPException(status_code=400, detail="subject e filename sao obrigatorios")
+
+    target_dir = DATA_DIR / user_id / body.subject
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_path = target_dir / body.filename
+    target_path.write_text(body.content, encoding="utf-8")
+
+    # invalida caches daquela materia para reindexar no proximo uso
+    user_stores = _stores.get(user_id, {})
+    user_metas = _store_meta.get(user_id, {})
+    user_stores.pop(body.subject, None)
+    user_metas.pop(body.subject, None)
+
+    return {"status": "ok", "subject": body.subject, "file": str(target_path)}
+
+
+app.mount("/assets", StaticFiles(directory="frontend_novo/dist/assets"), name="assets")
+
+@app.get("/{path:path}")
+def serve_spa(path: str):
+    return FileResponse("frontend_novo/dist/index.html")
+
+
+@app.get("/subjects")
+def get_subjects(user_id: str = Depends(require_user_id)):
+    user_dir = DATA_DIR / user_id
+    if not user_dir.exists():
+        return []
+    subjects = [d.name for d in user_dir.iterdir() if d.is_dir() and not d.name.startswith('_')]
+    return subjects
