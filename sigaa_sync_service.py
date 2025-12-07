@@ -19,6 +19,9 @@ class SyncStatus(BaseModel):
     found_files: int = 0
     message: str = ""
     error: str = ""
+    logs: List[str] = []  # Logs em tempo real
+    start_time: float = 0.0
+    elapsed_time: float = 0.0
 
 
 class FileInfo(BaseModel):
@@ -47,7 +50,15 @@ class SIGAASyncService:
         """Retorna status da sincronização para um usuário"""
         if user_id not in self.status:
             return SyncStatus(status="idle", progress=0.0)
-        return self.status[user_id]
+
+        status = self.status[user_id]
+
+        # Atualiza tempo decorrido se estiver rodando
+        if status.status == "running" and status.start_time > 0:
+            import time
+            status.elapsed_time = time.time() - status.start_time
+
+        return status
 
     def get_course_files(self, user_id: str, course_id: str) -> Optional[CourseFiles]:
         """Retorna arquivos de um curso específico"""
@@ -59,31 +70,55 @@ class SIGAASyncService:
         user_files = self.course_files.get(user_id, {})
         return list(user_files.values())
 
-    def start_sync(self, user_id: str, username: str, password: str) -> str:
+    def start_sync(self, user_id: str, username: str, password: str, url: str = "https://sigaa.ufpb.br", institution: str = "UFPB", mode: str = 'sync') -> str:
         """Inicia sincronização em background"""
         if user_id in self.status and self.status[user_id].status == "running":
             return "already_running"
+
+        import time
 
         # Inicializa status
         self.status[user_id] = SyncStatus(
             status="running",
             progress=0.0,
-            message="Iniciando sincronização..."
+            message="Iniciando sincronização...",
+            logs=["🚀 Iniciando sincronização SIGAA"],
+            start_time=time.time(),
+            elapsed_time=0.0
         )
 
         # Executa em background
-        self.executor.submit(self._sync_worker, user_id, username, password)
+        self.executor.submit(self._sync_worker, user_id, username, password, url, institution, mode)
 
         return "started"
 
-    def _sync_worker(self, user_id: str, username: str, password: str):
+    def _sync_worker(self, user_id: str, username: str, password: str, url: str = "https://sigaa.ufpb.br", institution: str = "UFPB", mode: str = 'sync'):
         """Worker que executa a sincronização em background"""
+        import threading
+        import queue
+        import time
+        import logging
+
+        # Configura logging para arquivo também
+        log_file = Path(__file__).parent / f"sigaa_sync_{user_id}_{int(time.time())}.log"
+        logging.basicConfig(
+            level=logging.INFO,
+            format='%(asctime)s - %(levelname)s - %(message)s',
+            handlers=[
+                logging.FileHandler(log_file),
+                logging.StreamHandler()  # Também para console
+            ]
+        )
+
+        logger = logging.getLogger(f'sigaa_sync_{user_id}')
+        logger.info(f"=== Iniciando sincronização SIGAA para {user_id} ===")
+
         try:
             import subprocess
             import sys
 
             # Caminho para o script de sincronização
-            script_path = Path(__file__).parent / "sigaa_browser_sync.js"
+            script_path = Path(__file__).parent / "sigaa_sync.js"
 
             # Executa o script Node.js
             cmd = [
@@ -91,8 +126,55 @@ class SIGAASyncService:
                 f"--user-id={user_id}",
                 f"--username={username}",
                 f"--password={password}",
-                "--json-output"  # Flag para output JSON
+                f"--url={url}",
+                f"--institution={institution}",
+                f"--mode={mode}"
             ]
+
+            # Fila para comunicação entre threads
+            output_queue = queue.Queue()
+
+            def read_output(process, queue, logger):
+                """Thread para ler output em tempo real"""
+                try:
+                    while True:
+                        # Lê stdout se disponível
+                        if process.poll() is None:  # Processo ainda rodando
+                            output = process.stdout.readline()
+                            if output:
+                                queue.put(('stdout', output.strip()))
+
+                        # Lê stderr se disponível
+                        try:
+                            error_output = process.stderr.readline()
+                            if error_output:
+                                queue.put(('stderr', error_output.strip()))
+                        except:
+                            pass
+
+                        # Verifica se processo terminou
+                        if process.poll() is not None:
+                            # Lê qualquer output restante
+                            remaining_stdout = process.stdout.read()
+                            if remaining_stdout:
+                                for line in remaining_stdout.splitlines():
+                                    if line.strip():
+                                        queue.put(('stdout', line.strip()))
+
+                            remaining_stderr = process.stderr.read()
+                            if remaining_stderr:
+                                for line in remaining_stderr.splitlines():
+                                    if line.strip():
+                                        queue.put(('stderr', line.strip()))
+                            break
+
+                        # Pequena pausa para não consumir CPU
+                        time.sleep(0.01)
+
+                except Exception as e:
+                    queue.put(('error', f"Erro lendo output: {e}"))
+                finally:
+                    queue.put(('done', None))
 
             # Executa e captura output
             process = subprocess.Popen(
@@ -103,37 +185,162 @@ class SIGAASyncService:
                 cwd=Path(__file__).parent
             )
 
-            # Lê output em tempo real
-            while True:
-                output = process.stdout.readline()
-                if output == '' and process.poll() is not None:
-                    break
-                if output:
-                    try:
-                        # Tenta parsear como JSON de progresso
-                        data = json.loads(output.strip())
-                        self._update_progress(user_id, data)
-                    except json.JSONDecodeError:
-                        # Output normal, apenas log
-                        print(f"[SIGAA] {output.strip()}")
+            print(f"[SIGAA DEBUG] Subprocess iniciado - PID: {process.pid}")
+            logger.info(f"Subprocess iniciado - PID: {process.pid}")
 
-            # Lê stderr
-            stderr = process.stderr.read()
-            if stderr:
-                print(f"[SIGAA ERROR] {stderr}")
+            # Inicia thread para leitura
+            reader_thread = threading.Thread(target=read_output, args=(process, output_queue, logger))
+            reader_thread.daemon = True
+            reader_thread.start()
 
-            # Verifica resultado
+            print("[SIGAA DEBUG] Thread de leitura iniciada")
+            logger.info("Thread de leitura iniciada")
+
+            # Processa output em tempo real
+            start_time = time.time()
+            timeout = 300  # 5 minutos timeout
+            message_count = 0
+
+            while reader_thread.is_alive() or not output_queue.empty():
+                try:
+                    # Timeout de 1 segundo para não bloquear
+                    msg_type, content = output_queue.get(timeout=1.0)
+                    message_count += 1
+
+                    if msg_type == 'stdout':
+                        # Processa logs do sigaa_sync.js
+                        self._process_log_line(user_id, content)
+                        print(f"[SIGAA] {content}")
+                        logger.info(f"STDOUT: {content}")
+
+                    elif msg_type == 'stderr':
+                        # Processa erros do stderr
+                        print(f"[SIGAA ERROR] {content}")
+                        logger.error(f"STDERR: {content}")
+                        # Também tenta processar como log normal
+                        self._process_log_line(user_id, content)
+
+                    elif msg_type == 'error':
+                        print(f"[SIGAA ERROR] {content}")
+                        logger.error(f"READ_ERROR: {content}")
+                        break
+
+                    elif msg_type == 'done':
+                        print(f"[SIGAA DEBUG] Processamento concluído - {message_count} mensagens processadas")
+                        logger.info(f"Processamento concluído - {message_count} mensagens processadas")
+                        break
+
+                except queue.Empty:
+                    # Verifica se processo ainda está rodando
+                    elapsed = time.time() - start_time
+                    if elapsed > timeout:
+                        print(f"[SIGAA] Timeout após {elapsed:.1f}s")
+                        process.terminate()
+                        self.status[user_id].status = "error"
+                        self.status[user_id].error = f"Timeout após {elapsed:.1f} segundos"
+                        break
+
+                    # Log de progresso a cada 5 segundos
+                    if int(elapsed) % 5 == 0 and elapsed > 0:
+                        print(f"[SIGAA DEBUG] Aguardando output... ({elapsed:.1f}s)")
+                        logger.info(f"Aguardando output... ({elapsed:.1f}s)")
+                    time.sleep(0.1)
+
+            # Aguarda thread terminar
+            reader_thread.join(timeout=5)
+
+            # Lê stderr se houver
+            try:
+                stderr = process.stderr.read()
+                if stderr:
+                    print(f"[SIGAA ERROR] {stderr}")
+                    self._process_error(user_id, stderr)
+            except:
+                pass
+
+            # Verifica resultado final
             if process.returncode == 0:
                 self.status[user_id].status = "completed"
                 self.status[user_id].progress = 1.0
                 self.status[user_id].message = "Sincronização concluída!"
-            else:
+                print("[SIGAA] Sincronização concluída com sucesso")
+                logger.info("Sincronização concluída com sucesso")
+            elif process.returncode is not None:
                 self.status[user_id].status = "error"
-                self.status[user_id].error = stderr or "Erro desconhecido"
+                self.status[user_id].error = f"Processo falhou com código {process.returncode}"
+                print(f"[SIGAA] Processo falhou com código {process.returncode}")
+                logger.error(f"Processo falhou com código {process.returncode}")
+            else:
+                # Processo foi terminado por timeout
+                self.status[user_id].status = "error"
+                self.status[user_id].error = "Processo interrompido por timeout"
+                print("[SIGAA] Processo interrompido por timeout")
+                logger.error("Processo interrompido por timeout")
 
         except Exception as e:
+            print(f"[SIGAA] Erro geral: {e}")
+            logger.exception(f"Erro geral na sincronização: {e}")
             self.status[user_id].status = "error"
             self.status[user_id].error = str(e)
+
+    def _process_log_line(self, user_id: str, line: str):
+        """Processa uma linha de log do sigaa_sync.js"""
+        status = self.status.get(user_id)
+        if not status:
+            return
+
+        # Adiciona log à lista (mantém apenas os últimos 50 logs)
+        status.logs.append(line)
+        if len(status.logs) > 50:
+            status.logs = status.logs[-50:]
+
+        # Mapeia logs para progresso
+        if "🚀 Iniciando LumIA SIGAA Sync" in line:
+            status.message = "Iniciando sincronização..."
+            status.progress = 0.0
+        elif "🔐 Iniciando processo de login" in line:
+            status.message = "Fazendo login no SIGAA..."
+            status.progress = 0.1
+        elif "✅ Login concluído em" in line:
+            status.message = "Login realizado com sucesso"
+            status.progress = 0.2
+        elif "🎓 Vínculo de estudante encontrado" in line:
+            status.message = "Obtendo informações do estudante..."
+            status.progress = 0.3
+        elif "📚 Obtendo matérias do vínculo" in line:
+            status.message = "Buscando matérias..."
+            status.progress = 0.4
+        elif "✅" in line and "matérias encontradas em" in line:
+            # Extrai número de matérias
+            import re
+            match = re.search(r'(\d+) matérias encontradas', line)
+            if match:
+                status.total_courses = int(match.group(1))
+                status.message = f"Encontradas {status.total_courses} matérias"
+                status.progress = 0.5
+        elif "🚀 Iniciando processamento da matéria:" in line:
+            # Extrai nome da matéria
+            course_name = line.split("🚀 Iniciando processamento da matéria:")[1].strip()
+            status.current_course = course_name
+            status.processed_courses += 1
+            status.message = f"Processando: {course_name}"
+            if status.total_courses > 0:
+                status.progress = 0.5 + (status.processed_courses / status.total_courses) * 0.4
+        elif "🌐 Browser automation" in line:
+            status.message = f"Usando browser automation para: {status.current_course}"
+        elif "⏱️ Matéria" in line and "processada em" in line:
+            status.message = f"Concluído: {status.current_course}"
+        elif "✅ Sincronização concluída com sucesso" in line:
+            status.message = "Sincronização concluída!"
+            status.progress = 1.0
+            status.status = "completed"
+
+    def _process_error(self, user_id: str, error: str):
+        """Processa erros do stderr"""
+        status = self.status.get(user_id)
+        if status:
+            status.status = "error"
+            status.error = error
 
     def _update_progress(self, user_id: str, data: dict):
         """Atualiza progresso baseado no output JSON do script"""

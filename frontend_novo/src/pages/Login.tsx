@@ -37,6 +37,7 @@ const Login = () => {
       if (response.ok) {
         const data = await response.json();
         localStorage.setItem("user_id", userId);
+        localStorage.setItem("user_name", data.user_name || "Usuário");
         localStorage.setItem("subjects", JSON.stringify(data.subjects));
         navigate("/dashboard");
       } else {
@@ -165,7 +166,7 @@ const Login = () => {
           </Card>
 
           <p className="text-center text-sm text-muted-foreground mt-6">
-            © 2024 UFPB - Todos os direitos reservados
+            © 2025 UFPB - Todos os direitos reservados
           </p>
         </div>
       </main>

@@ -13,6 +13,7 @@ if (!global.File) {
 const { Sigaa } = require('sigaa-api');
 const { SigaaLoginUFPB } = require('sigaa-api/dist/session/login/sigaa-login-ufpb');
 const { SigaaCookiesController } = require('sigaa-api/dist/session/sigaa-cookies-controller');
+const puppeteer = require('puppeteer');
 const path = require('path');
 const fs = require('fs');
 
@@ -50,6 +51,11 @@ function saveCookies(cookiesPath, cookies) {
 }
 
 async function main() {
+  const scriptStartTime = Date.now();
+  console.log('[sigaa_sync] 🚀 Iniciando LumIA SIGAA Sync...');
+  console.log('[sigaa_sync] 📅 Data/Hora:', new Date().toISOString());
+  console.log('[sigaa_sync] ⚡ Script iniciado em', scriptStartTime);
+
   const args = parseArgs();
   const userId = args['user-id'];
   const username = args.username;
@@ -57,9 +63,15 @@ async function main() {
   const url = args.url || 'https://sigaa.ufpb.br';
   const institution = (args.institution || 'UFPB').toUpperCase();
   const dataDir = args['data-dir'] || 'data';
+  const mode = args.mode || 'sync';
 
-  console.log('[sigaa_sync args]', args);
-  console.log('[sigaa_sync resolved]', { userId, username, url, institution, dataDir });
+  console.log('[sigaa_sync] ⚙️ Configurações carregadas:');
+  console.log('[sigaa_sync]   - User ID:', userId);
+  console.log('[sigaa_sync]   - Username:', username);
+  console.log('[sigaa_sync]   - URL:', url);
+  console.log('[sigaa_sync]   - Institution:', institution);
+  console.log('[sigaa_sync]   - Data Dir:', dataDir);
+  console.log('[sigaa_sync]   - Mode:', mode);
 
   if (!userId || !username || !password || !url) {
     throw new Error('Parametros obrigatorios: --user-id --username --password --url');
@@ -99,43 +111,98 @@ async function main() {
   let account;
   let landingPage;
   try {
-    console.log('[sigaa_sync] iniciando login', { url, institution, username });
+    console.log('[sigaa_sync] 🔐 Iniciando processo de login...');
+    console.log('[sigaa_sync] 📋 Configurações:', {
+      url,
+      institution,
+      username: username.substring(0, 3) + '***', // Oculta senha nos logs
+      hasCookies: loadedCookies?.length > 0,
+      cookiesCount: loadedCookies?.length || 0
+    });
+
+    console.log('[sigaa_sync] 🌐 Fazendo requisição de login para:', url);
+    const loginStartTime = Date.now();
+
     landingPage = await sigaa.loginInstance.login(username, password);
-    console.log('[sigaa_sync] login ok', { status: landingPage.statusCode, url: landingPage.url?.href, bodyLen: landingPage.body?.length || 0 });
+
+    const loginDuration = Date.now() - loginStartTime;
+    console.log('[sigaa_sync] ✅ Login concluído em', loginDuration + 'ms');
+    console.log('[sigaa_sync] 📄 Resposta do login:', {
+      status: landingPage.statusCode,
+      url: landingPage.url?.href,
+      bodyLength: landingPage.body?.length || 0,
+      hasBody: !!landingPage.body
+    });
+
+    console.log('[sigaa_sync] 💾 Salvando página de debug...');
     const debugDir = path.join(dataDir, userId, '_debug');
     fs.mkdirSync(debugDir, { recursive: true });
     fs.writeFileSync(path.join(debugDir, 'landing.html'), landingPage.body, 'utf8');
+    console.log('[sigaa_sync] ✅ Página de debug salva em:', path.join(debugDir, 'landing.html'));
+
+    console.log('[sigaa_sync] 👤 Criando conta a partir da landing page...');
+    const accountStartTime = Date.now();
     account = await sigaa.accountFactory.getAccount(landingPage);
+    const accountDuration = Date.now() - accountStartTime;
+    console.log('[sigaa_sync] ✅ Conta criada em', accountDuration + 'ms');
+
+    console.log('[sigaa_sync] 🍪 Salvando cookies...');
     saveCookies(cookiesPath, cookiesController.cookies);
+    console.log('[sigaa_sync] ✅ Cookies salvos em:', cookiesPath);
   } catch (err) {
-    console.error('[sigaa_sync login error]', err?.stack || err);
+    console.error('[sigaa_sync] ❌ ERRO NO LOGIN:', err?.message || err);
+    console.error('[sigaa_sync] 📋 Detalhes do erro:', {
+      name: err?.name,
+      stack: err?.stack?.split('\n')[0], // Apenas primeira linha do stack
+      hasLandingPage: !!landingPage,
+      hasErrorPage: !!err?.page
+    });
+
     if (landingPage?.body) {
       const debugDir = path.join(dataDir, userId, '_debug');
       fs.mkdirSync(debugDir, { recursive: true });
       fs.writeFileSync(path.join(debugDir, 'landing.html'), landingPage.body, 'utf8');
-      console.error('[sigaa_sync login error] landing.html salvo em', path.join(debugDir, 'landing.html'));
+      console.error('[sigaa_sync] 💾 Página de debug salva (landing) em:', path.join(debugDir, 'landing.html'));
     }
+
     if (!landingPage?.body && err?.page?.body) {
       const debugDir = path.join(dataDir, userId, '_debug');
       fs.mkdirSync(debugDir, { recursive: true });
-      fs.writeFileSync(path.join(debugDir, 'landing.html'), err.page.body, 'utf8');
-      console.error('[sigaa_sync login error] landing.html salvo em', path.join(debugDir, 'landing.html'));
+      fs.writeFileSync(path.join(debugDir, 'landing_error.html'), err.page.body, 'utf8');
+      console.error('[sigaa_sync] 💾 Página de debug salva (erro) em:', path.join(debugDir, 'landing_error.html'));
     }
+
     if (err?.page) {
-      console.error('[sigaa_sync login error] page meta', { status: err.page.statusCode, url: err.page.url?.href, bodyLen: err.page.body?.length || 0 });
+      console.error('[sigaa_sync] 📄 Metadados da página de erro:', {
+        status: err.page.statusCode,
+        url: err.page.url?.href,
+        bodyLength: err.page.body?.length || 0,
+        hasBody: !!err.page.body
+      });
     }
+
     if (err?.page?.bodyDecoded) {
-      console.error('[sigaa_sync login error body snippet]', err.page.bodyDecoded.slice(0, 800));
+      console.error('[sigaa_sync] 📄 Snippet do corpo da página de erro (primeiros 500 chars):');
+      console.error(err.page.bodyDecoded.slice(0, 500));
     }
+
     throw err;
   }
 
   const bond = (await account.getActiveBonds()).find((b) => b.type === 'student');
   if (!bond) throw new Error('Nenhum vinculo de aluno encontrado');
 
+  console.log('[sigaa_sync] 🎓 Vínculo de estudante encontrado:', {
+    type: bond.type,
+    hasFullName: !!bond.fullName,
+    hasName: !!bond.name,
+    hasUsername: !!bond.username
+  });
+
   // Tentar obter o nome do usuário
   let userName = args.username || 'Usuário'; // Usar username como padrão
   try {
+    console.log('[sigaa_sync] 👤 Tentando obter nome do usuário...');
     console.log('[sigaa_sync] Debug bond properties:', Object.keys(bond));
     console.log('[sigaa_sync] Debug account properties:', Object.keys(account));
     console.log('[sigaa_sync] Debug bond object:', bond);
@@ -164,30 +231,42 @@ async function main() {
     // Manter o username como fallback
   }
 
+  console.log('[sigaa_sync] 📚 Obtendo matérias do vínculo...');
+  const coursesStartTime = Date.now();
   const courses = await bond.getCourses(false);
-  console.log(`[sigaa_sync] Encontradas ${courses.length} matérias`);
+  const coursesDuration = Date.now() - coursesStartTime;
+  console.log(`[sigaa_sync] ✅ ${courses.length} matérias encontradas em ${coursesDuration}ms`);
+
+  if (mode === 'login') {
+    console.log(`USER_NAME:${userName}`);
+    console.log(`COURSES:${courses.map(c => c.title).join(',')}`);
+    process.exit(0);
+  }
+
   for (const course of courses) {
-    console.log(`[sigaa_sync] Course object keys:`, Object.keys(course));
-    console.log(`[sigaa_sync] Course id:`, course.id);
-    console.log(`[sigaa_sync] Course title:`, course.title);
-    console.log(`[sigaa_sync] Course form keys:`, Object.keys(course.form));
-    console.log(`[sigaa_sync] Course form action:`, course.form.action?.href);
+    const courseStartTime = Date.now();
+    console.log(`[sigaa_sync] 🚀 Iniciando processamento da matéria: ${course.title}`);
+    console.log(`[sigaa_sync] 📖 Matéria: ${course.title} (ID: ${course.id})`);
+    console.log(`[sigaa_sync] 🔍 Course object keys:`, Object.keys(course));
+    console.log(`[sigaa_sync] 📋 Course form keys:`, Object.keys(course.form));
+    console.log(`[sigaa_sync] 🔗 Course form action:`, course.form.action?.href);
     console.log(`[sigaa_sync] Course form postValues:`, course.form.postValues);
     
     const courseName = sanitize(course.title);
     const courseDir = path.join(dataDir, userId, courseName);
+    console.log(`[sigaa_sync] 📁 Criando diretório: ${courseDir}`);
     fs.mkdirSync(courseDir, { recursive: true });
-    console.log(`[sigaa_sync] Processando matéria: ${course.title} -> ${courseName}`);
+    console.log(`[sigaa_sync] ✅ Diretório criado: ${courseName}`);
 
     // Por enquanto, vamos apenas criar um arquivo placeholder
     // indicando que a matéria foi encontrada
     const placeholderFile = path.join(courseDir, '_materia_encontrada.txt');
     const placeholderContent = `Matéria: ${course.title}\nID: ${course.id || 'N/A'}\nData da sincronização: ${new Date().toISOString()}\n\nEsta matéria foi encontrada no SIGAA mas os arquivos não puderam ser baixados devido a mudanças na interface do sistema.`;
     fs.writeFileSync(placeholderFile, placeholderContent, 'utf8');
-    console.log(`[sigaa_sync] Placeholder criado para ${course.title}`);
+    console.log(`[sigaa_sync] ✅ Placeholder criado para ${course.title}`);
 
     try {
-      console.log(`[sigaa_sync] Tentando obter arquivos de ${course.title}...`);
+      console.log(`[sigaa_sync] 📂 Tentando obter arquivos de ${course.title}...`);
       
       // DEBUG: Salvar página do curso antes de tentar acessar submenus
       try {
@@ -199,10 +278,21 @@ async function main() {
         }
       } catch (debugErr) {
         console.error(`[sigaa_sync] Erro ao salvar debug da matéria antes do submenu:`, debugErr.message);
+        // Continue anyway - this is just debug info
       }
       
       let files = [];
       let apiSuccess = false;
+
+      // Try to get course page info first, regardless of file access
+      let coursePageInfo = null;
+      try {
+        coursePageInfo = await course.requestCoursePage();
+        console.log(`[sigaa_sync] Course page status: ${coursePageInfo?.statusCode}, URL: ${coursePageInfo?.url?.href}`);
+      } catch (pageErr) {
+        console.error(`[sigaa_sync] Não foi possível acessar página da matéria ${course.title}:`, pageErr.message);
+        // Continue anyway - we'll still try to get files
+      }
 
       try {
         files = await course.getFiles();
@@ -219,36 +309,314 @@ async function main() {
       } catch (apiError) {
         console.error(`[sigaa_sync] API regular falhou para ${course.title}:`, apiError.message);
         console.log(`[sigaa_sync] Tentando browser automation como fallback...`);
+
+        // Save debug info about the failed course page
+        if (coursePageInfo?.body) {
+          const debugFile = path.join(courseDir, '_debug_course_failed.html');
+          fs.writeFileSync(debugFile, coursePageInfo.body, 'utf8');
+          console.log(`[sigaa_sync] Página da matéria com erro salva em: ${debugFile}`);
+        }
+
+        // Fallback: Use browser automation to scrape files
+        let browser;
+        try {
+          console.log(`[sigaa_sync] Iniciando browser automation para ${course.title}...`);
+          const outputDir = path.join(dataDir, userId, 'output_puppet');
+          fs.mkdirSync(outputDir, { recursive: true });
+          console.log(`[sigaa_sync] Diretório output_puppet criado: ${outputDir}`);
+
+          browser = await puppeteer.launch({
+            headless: true,
+            executablePath: '/usr/bin/google-chrome-stable',
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+          });
+
+          const page = await browser.newPage();
+          console.log(`[sigaa_sync] Nova página criada`);
+          await page.setCookie(...cookiesController.cookies.map(c => ({
+            name: c.name,
+            value: c.value,
+            domain: c.domain,
+            path: c.path || '/',
+            httpOnly: c.httpOnly,
+            secure: c.secure
+          })));
+
+          // Set longer timeout and user agent
+          page.setDefaultTimeout(60000);
+          await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36');
+
+          // Navigate to main student portal page first
+          const portalUrl = 'https://sigaa.ufpb.br/sigaa/portal/discente/';
+          console.log(`[sigaa_sync] Navegando para portal principal: ${portalUrl}`);
+          await page.goto(portalUrl, {
+            waitUntil: 'networkidle2',
+            timeout: 60000
+          });
+          console.log(`[sigaa_sync] Navegação para portal concluída`);
+
+          // Wait for page to load
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          console.log(`[sigaa_sync] Espera inicial concluída`);
+
+          // Debug: Take screenshot and save HTML
+          const portalScreenshot = path.join(outputDir, `portal_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.png`);
+          const portalHtml = path.join(outputDir, `portal_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.html`);
+          await page.screenshot({ path: portalScreenshot, fullPage: true });
+          fs.writeFileSync(portalHtml, await page.content(), 'utf8');
+          console.log(`[sigaa_sync] Screenshot e HTML do portal salvos: ${portalScreenshot}, ${portalHtml}`);
+
+          // Check if we are logged in by looking for login form or user elements
+          const loginFormExists = await page.$('input[name="user.login"], input[name="username"], form[action*="login"]');
+          const isLoggedIn = await page.evaluate(() => {
+            const bodyText = document.body.textContent || '';
+            return !document.querySelector('input[name="user.login"]') && (bodyText.includes('Bem-vindo') || bodyText.includes('Sair') || bodyText.includes('Logout') || document.querySelector('a[href*="logout"], a[href*="sair"]') !== null);
+          });
+
+          console.log(`[sigaa_sync] Formulário de login encontrado: ${!!loginFormExists}, Usuário logado: ${isLoggedIn}`);
+
+          if (loginFormExists || !isLoggedIn) {
+            console.log(`[sigaa_sync] Fazendo login no browser...`);
+            // Always go to login page first
+            await page.goto('https://sigaa.ufpb.br/sigaa/', { waitUntil: 'networkidle2', timeout: 60000 });
+            await new Promise(resolve => setTimeout(resolve, 2000));
+
+            // Check if already on login page or redirected
+            const currentUrl = page.url();
+            console.log(`[sigaa_sync] URL atual: ${currentUrl}`);
+            if (!currentUrl.includes('logon') && !currentUrl.includes('login')) {
+              // Try to find login link or go to logon page
+              const loginLink = await page.$('a[href*="logon"], a[href*="login"]');
+              if (loginLink) {
+                await loginLink.click();
+                await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 60000 });
+              } else {
+                await page.goto('https://sigaa.ufpb.br/sigaa/logon.jsf', { waitUntil: 'networkidle2', timeout: 60000 });
+              }
+              await new Promise(resolve => setTimeout(resolve, 2000));
+            }
+
+            // Wait for login form
+            try {
+              await page.waitForSelector('input[name="user.login"], input[name="username"], input[type="text"]', { timeout: 10000 });
+            } catch (waitErr) {
+              console.log(`[sigaa_sync] Campo de login não encontrado, tentando seletores alternativos...`);
+              // Try alternative selectors
+              await page.waitForSelector('input[id*="login"], input[id*="user"]', { timeout: 5000 });
+            }
+
+            // Clear and type credentials
+            await page.evaluate(() => {
+              const loginInput = document.querySelector('input[name="user.login"]') || document.querySelector('input[name="username"]') || document.querySelector('input[type="text"]');
+              const passInput = document.querySelector('input[name="user.senha"]') || document.querySelector('input[name="password"]') || document.querySelector('input[type="password"]');
+              if (loginInput) loginInput.value = '';
+              if (passInput) passInput.value = '';
+            });
+            await page.type('input[name="user.login"], input[name="username"], input[type="text"]', username);
+            await page.type('input[name="user.senha"], input[name="password"], input[type="password"]', password);
+
+            // Submit form - try multiple ways
+            try {
+              await page.click('input[type="submit"], button[type="submit"], input[value*="Entrar"], input[value*="Login"]');
+            } catch (clickErr) {
+              console.log(`[sigaa_sync] Clique no botão falhou, tentando submit do form...`);
+              await page.evaluate(() => {
+                const form = document.querySelector('form');
+                if (form) form.submit();
+              });
+            }
+
+            await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 60000 });
+            await new Promise(resolve => setTimeout(resolve, 3000));
+
+            // Save login screenshot
+            const loginScreenshot = path.join(outputDir, `login_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.png`);
+            const loginHtml = path.join(outputDir, `login_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.html`);
+            await page.screenshot({ path: loginScreenshot, fullPage: true });
+            fs.writeFileSync(loginHtml, await page.content(), 'utf8');
+            console.log(`[sigaa_sync] Screenshot e HTML de login salvos: ${loginScreenshot}, ${loginHtml}`);
+
+            // Go to portal
+            await page.goto(portalUrl, { waitUntil: 'networkidle2', timeout: 60000 });
+            await new Promise(resolve => setTimeout(resolve, 3000));
+
+            // Update portal screenshot
+            await page.screenshot({ path: portalScreenshot, fullPage: true });
+            fs.writeFileSync(portalHtml, await page.content(), 'utf8');
+            console.log(`[sigaa_sync] Portal acessado após login`);
+          }
+
+          // Try to find course link by title - look for links containing the course name
+          const courseLinks = await page.$$eval('a', links =>
+            links.map(link => ({
+              text: link.textContent?.trim(),
+              href: link.href
+            })).filter(link => link.text && link.text.length > 3)
+          );
+
+          console.log(`[sigaa_sync] Encontrados ${courseLinks.length} links possíveis de matérias`);
+          console.log(`[sigaa_sync] Links encontrados:`, courseLinks.map(l => `${l.text} -> ${l.href}`).slice(0, 10)); // Log first 10
+
+          const targetCourse = courseLinks.find(link =>
+            link.text?.toLowerCase().includes(course.title.toLowerCase().split(' ')[0]) ||
+            course.title.toLowerCase().includes(link.text?.toLowerCase().split(' ')[0]) ||
+            link.href.includes(course.id) ||
+            link.href === '#' // Accept href="#"
+          );
+
+          console.log(`[sigaa_sync] Procurando por: "${course.title}"`);
+          console.log(`[sigaa_sync] Target course encontrado:`, targetCourse ? `${targetCourse.text} -> ${targetCourse.href}` : 'Nenhum');
+
+          if (targetCourse) {
+            console.log(`[sigaa_sync] Clicando na matéria: ${targetCourse.text} (${targetCourse.href})`);
+            await page.goto(targetCourse.href, { waitUntil: 'networkidle2', timeout: 60000 });
+            await new Promise(resolve => setTimeout(resolve, 3000));
+
+            // Save screenshot and HTML of course page
+            const courseScreenshot = path.join(outputDir, `course_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.png`);
+            const courseHtml = path.join(outputDir, `course_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.html`);
+            await page.screenshot({ path: courseScreenshot, fullPage: true });
+            fs.writeFileSync(courseHtml, await page.content(), 'utf8');
+            console.log(`[sigaa_sync] Screenshot e HTML da matéria salvos: ${courseScreenshot}, ${courseHtml}`);
+
+            // Navigate to the "Arquivos" section within the course page
+            try {
+              console.log(`[sigaa_sync] Procurando seção "Arquivos" na página da matéria...`);
+              const arquivosLink = await page.evaluate(() => {
+                const links = Array.from(document.querySelectorAll('a'));
+                return links.find(link => link.textContent.trim().toLowerCase().includes('arquivos'));
+              });
+              if (arquivosLink) {
+                console.log(`[sigaa_sync] Clicando na seção "Arquivos"...`);
+                await page.click(`a[href="${arquivosLink.href}"]`);
+                await new Promise(resolve => setTimeout(resolve, 3000)); // Wait for the arquivos section to load
+
+                // Save screenshot and HTML of arquivos section
+                const arquivosScreenshot = path.join(outputDir, `arquivos_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.png`);
+                const arquivosHtml = path.join(outputDir, `arquivos_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.html`);
+                await page.screenshot({ path: arquivosScreenshot, fullPage: true });
+                fs.writeFileSync(arquivosHtml, await page.content(), 'utf8');
+                console.log(`[sigaa_sync] Screenshot e HTML da seção Arquivos salvos: ${arquivosScreenshot}, ${arquivosHtml}`);
+              } else {
+                console.log(`[sigaa_sync] Seção "Arquivos" não encontrada, procurando por abas ou menus...`);
+                // Try to find tab or menu item for files
+                const fileTab = await page.evaluate(() => {
+                  const elements = Array.from(document.querySelectorAll('[role="tab"], .tab, li a'));
+                  return elements.find(el => el.textContent.trim().toLowerCase().includes('arquivos'));
+                });
+                if (fileTab) {
+                  await fileTab.click();
+                  await new Promise(resolve => setTimeout(resolve, 3000));
+
+                  // Save screenshot and HTML of arquivos section (alternative)
+                  const arquivosScreenshot = path.join(outputDir, `arquivos_alt_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.png`);
+                  const arquivosHtml = path.join(outputDir, `arquivos_alt_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.html`);
+                  await page.screenshot({ path: arquivosScreenshot, fullPage: true });
+                  fs.writeFileSync(arquivosHtml, await page.content(), 'utf8');
+                  console.log(`[sigaa_sync] Screenshot e HTML da seção Arquivos (alt) salvos: ${arquivosScreenshot}, ${arquivosHtml}`);
+                } else {
+                  console.log(`[sigaa_sync] Seção "Arquivos" não localizada, continuando na página atual...`);
+                }
+              }
+            } catch (navErr) {
+              console.error(`[sigaa_sync] Erro ao navegar para seção Arquivos:`, navErr.message);
+            }
+          } else {
+            console.log(`[sigaa_sync] Matéria ${course.title} não encontrada nos links, pulando...`);
+            return; // Skip to next course
+          }
+
+          // Look for file download links - focus on page_white_put icons
+          let fileLinks = await page.$$eval('img.page_white_put', imgs =>
+            imgs.map(img => {
+              const link = img.closest('a');
+              return link ? {
+                name: link.textContent?.trim() || link.getAttribute('title')?.trim() || 'arquivo_sem_nome',
+                url: link.href
+              } : null;
+            }).filter(Boolean)
+          );
+
+          // Remove duplicates
+          fileLinks = fileLinks.filter((link, index, self) =>
+            index === self.findIndex(l => l.url === link.url)
+          );
+
+          console.log(`[sigaa_sync] Encontrados ${fileLinks.length} arquivos via page_white_put`);
+
+          // Save final screenshot and HTML after file search
+          const finalScreenshot = path.join(outputDir, `final_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.png`);
+          const finalHtml = path.join(outputDir, `final_${course.title.replace(/[^a-zA-Z0-9]/g, '_')}.html`);
+          await page.screenshot({ path: finalScreenshot, fullPage: true });
+          fs.writeFileSync(finalHtml, await page.content(), 'utf8');
+          console.log(`[sigaa_sync] Screenshot e HTML final salvos: ${finalScreenshot}, ${finalHtml}`);
+
+          for (const fileLink of fileLinks) {
+            try {
+              const fname = sanitize(fileLink.name);
+              const dest = path.join(courseDir, fname);
+
+              console.log(`[sigaa_sync] Baixando arquivo: ${fname} de ${fileLink.url}`);
+
+              // Download file using page.evaluate to handle cookies properly
+              const fileBuffer = await page.evaluate(async (url) => {
+                try {
+                  const response = await fetch(url, {
+                    credentials: 'include',
+                    headers: {
+                      'User-Agent': navigator.userAgent
+                    }
+                  });
+                  if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                  }
+                  const arrayBuffer = await response.arrayBuffer();
+                  return Array.from(new Uint8Array(arrayBuffer));
+                } catch (err) {
+                  console.error('Download failed:', err.message);
+                  return null;
+                }
+              }, fileLink.url);
+
+              if (fileBuffer) {
+                fs.writeFileSync(dest, Buffer.from(fileBuffer));
+                console.log(`[sigaa_sync] Arquivo baixado via browser: ${fname}`);
+              } else {
+                console.error(`[sigaa_sync] Falha no download de ${fname}`);
+              }
+            } catch (downloadErr) {
+              console.error(`[sigaa_sync] Erro ao baixar ${fileLink.name}:`, downloadErr.message);
+            }
+          }
+
+          console.log(`[sigaa_sync] Browser automation concluído para ${course.title}`);
+
+        } catch (browserErr) {
+          console.error(`[sigaa_sync] Browser automation falhou para ${course.title}:`, browserErr.message);
+        } finally {
+          if (browser) {
+            await browser.close();
+          }
+        }
       }
 
-      // If no files found with regular API OR API failed, try browser automation as fallback
-      console.log(`[sigaa_sync] apiSuccess: ${apiSuccess}, files.length: ${files.length}`);
-      if (!apiSuccess || files.length === 0) {
-        console.log(`[sigaa_sync] Usando browser automation para ${course.title}...`);
-
-        // For now, just mark that browser automation would be used
-        // The full browser automation will be handled by the separate script
-        console.log(`[sigaa_sync] Browser automation fallback necessário para ${course.title}`);
-        console.log(`[sigaa_sync] Execute: node sigaa_browser_sync.js --user-id=${userId} --username=${args.username} --password=${args.password}`);
-
-        // Create a marker file indicating browser automation is needed
-        const markerFile = path.join(courseDir, '_needs_browser_automation.txt');
-        const markerContent = `Esta matéria requer browser automation para download de arquivos.\nExecute o comando acima para sincronizar.\n\nMatéria: ${course.title}\nID: ${course.id}\nData: ${new Date().toISOString()}`;
-        fs.writeFileSync(markerFile, markerContent, 'utf8');
-      }
+      console.log(`[sigaa_sync] Sincronização concluída para ${course.title}`);
+      const courseDuration = Date.now() - courseStartTime;
+      console.log(`[sigaa_sync] ⏱️ Matéria ${course.title} processada em ${courseDuration}ms`);
     } catch (err) {
-      console.error(`Erro ao baixar arquivos de ${course.title}:`, err.message);
-      console.error(`[sigaa_sync] Detalhes do erro:`, err);
+      const courseDuration = Date.now() - courseStartTime;
+      console.error(`[sigaa_sync] ❌ Erro ao processar ${course.title} após ${courseDuration}ms:`, err.message);
+      console.error(`[sigaa_sync] 📋 Detalhes do erro:`, err);
       // Tenta salvar informações de debug sobre a matéria
       try {
         const coursePage = await course.requestCoursePage();
         if (coursePage?.body) {
           const debugFile = path.join(courseDir, '_debug_course.html');
           fs.writeFileSync(debugFile, coursePage.body, 'utf8');
-          console.log(`[sigaa_sync] Página da matéria salva em: ${debugFile}`);
+          console.log(`[sigaa_sync] 💾 Página da matéria salva em: ${debugFile}`);
         }
       } catch (debugErr) {
-        console.error(`[sigaa_sync] Erro ao salvar debug da matéria:`, debugErr.message);
+        console.error(`[sigaa_sync] ❌ Erro ao salvar debug da matéria:`, debugErr.message);
       }
     }
 
@@ -269,7 +637,10 @@ async function main() {
     // }
   }
   sigaa.close();
-  console.log('sync ok');
+  const totalDuration = Date.now() - scriptStartTime;
+  console.log('[sigaa_sync] ✅ Sincronização concluída com sucesso!');
+  console.log(`[sigaa_sync] ⏱️ Tempo total: ${totalDuration}ms (${(totalDuration / 1000).toFixed(2)}s)`);
+  console.log(`[sigaa_sync] 👤 Usuário: ${userName}`);
   console.log(`USER_NAME:${userName}`);
 }
 

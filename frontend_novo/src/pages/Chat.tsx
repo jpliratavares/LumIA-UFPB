@@ -18,15 +18,6 @@ import {
   Sparkles,
 } from "lucide-react";
 
-const materiasData: Record<number, { nome: string; codigo: string; cor: string }> = {
-  1: { nome: "Programação I", codigo: "1411167", cor: "bg-blue-500" },
-  2: { nome: "Cálculo II", codigo: "1411168", cor: "bg-emerald-500" },
-  3: { nome: "Física I", codigo: "1411169", cor: "bg-purple-500" },
-  4: { nome: "Álgebra Linear", codigo: "1411170", cor: "bg-orange-500" },
-  5: { nome: "Introdução à Computação", codigo: "1411171", cor: "bg-pink-500" },
-  6: { nome: "Estatística", codigo: "1411172", cor: "bg-cyan-500" },
-};
-
 interface Message {
   id: number;
   type: "user" | "ai";
@@ -43,14 +34,21 @@ interface Material {
 const Chat = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const materiaId = parseInt(id || "1");
-  const materia = materiasData[materiaId] || materiasData[1];
+  const subjectName = decodeURIComponent(id || "Matéria Desconhecida");
+  const [userName, setUserName] = useState<string>("Usuário");
+
+  useEffect(() => {
+    const storedUserName = localStorage.getItem("user_name");
+    if (storedUserName) {
+      setUserName(storedUserName);
+    }
+  }, []);
 
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 1,
       type: "ai",
-      content: `Olá! 👋 Sou o assistente de estudos de **${materia.nome}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
+      content: `Olá! 👋 Sou o assistente de estudos de **${subjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
       timestamp: new Date(),
     },
   ]);
@@ -137,15 +135,15 @@ const Chat = () => {
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <div className={`${materia.cor} p-2 rounded-lg`}>
+            <div className="bg-blue-500 p-2 rounded-lg">
               <GraduationCap className="h-5 w-5 text-white" />
             </div>
             <div>
               <h1 className="font-display text-base font-bold text-primary-foreground">
-                {materia.nome}
+                {subjectName}
               </h1>
               <p className="text-primary-foreground/70 text-xs">
-                {materia.codigo} • Assistente IA
+                Assistente IA
               </p>
             </div>
           </div>
