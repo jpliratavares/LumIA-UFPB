@@ -327,7 +327,11 @@ async function main() {
 
           browser = await puppeteer.launch({
             headless: true,
-            executablePath: '/usr/bin/google-chrome-stable',
+            executablePath: process.platform === 'win32'
+              ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+              : process.platform === 'darwin'
+              ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+              : '/usr/bin/google-chrome-stable',
             args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
           });
 
@@ -436,9 +440,15 @@ async function main() {
             fs.writeFileSync(loginHtml, await page.content(), 'utf8');
             console.log(`[sigaa_sync] Screenshot e HTML de login salvos: ${loginScreenshot}, ${loginHtml}`);
 
-            // Go to portal
-            await page.goto(portalUrl, { waitUntil: 'networkidle2', timeout: 60000 });
-            await new Promise(resolve => setTimeout(resolve, 3000));
+            // Go to portal only if not already there
+            const currentUrlAfterLogin = page.url();
+            if (!currentUrlAfterLogin.includes('/portal/discente/') || !isLoggedIn) {
+              console.log(`[sigaa_sync] Navegando para portal após login...`);
+              await page.goto(portalUrl, { waitUntil: 'networkidle2', timeout: 60000 });
+              await new Promise(resolve => setTimeout(resolve, 3000));
+            } else {
+              console.log(`[sigaa_sync] Já estamos no portal e logados`);
+            }
 
             // Update portal screenshot
             await page.screenshot({ path: portalScreenshot, fullPage: true });
@@ -450,12 +460,13 @@ async function main() {
           const courseLinks = await page.$$eval('a', links =>
             links.map(link => ({
               text: link.textContent?.trim(),
-              href: link.href
+              href: link.href,
+              onclick: link.onclick?.toString()
             })).filter(link => link.text && link.text.length > 3)
           );
 
           console.log(`[sigaa_sync] Encontrados ${courseLinks.length} links possíveis de matérias`);
-          console.log(`[sigaa_sync] Links encontrados:`, courseLinks.map(l => `${l.text} -> ${l.href}`).slice(0, 10)); // Log first 10
+          console.log(`[sigaa_sync] Links encontrados:`, courseLinks.map(l => `${l.text} -> ${l.href} ${l.onclick ? '(onclick)' : ''}`).slice(0, 10)); // Log first 10
 
           const targetCourse = courseLinks.find(link =>
             link.text?.toLowerCase().includes(course.title.toLowerCase().split(' ')[0]) ||
@@ -465,11 +476,107 @@ async function main() {
           );
 
           console.log(`[sigaa_sync] Procurando por: "${course.title}"`);
-          console.log(`[sigaa_sync] Target course encontrado:`, targetCourse ? `${targetCourse.text} -> ${targetCourse.href}` : 'Nenhum');
+          console.log(`[sigaa_sync] Target course encontrado:`, targetCourse ? `${targetCourse.text} -> ${targetCourse.href} ${targetCourse.onclick ? '(onclick)' : ''}` : 'Nenhum');
 
           if (targetCourse) {
             console.log(`[sigaa_sync] Clicando na matéria: ${targetCourse.text} (${targetCourse.href})`);
-            await page.goto(targetCourse.href, { waitUntil: 'networkidle2', timeout: 60000 });
+
+            // Handle JSF onclick for course links
+            if (targetCourse.onclick && targetCourse.onclick.includes('jsfcljs')) {
+              console.log(`[sigaa_sync] Usando onclick JSF para clicar na matéria...`);
+              console.log(`[sigaa_sync] Onclick completo: ${targetCourse.onclick}`);
+
+              // Extract jsfcljs parameters from onclick using better parsing
+              const onclickStr = targetCourse.onclick.replace('javascript:', '').trim();
+
+              // Use a more robust approach to extract the parameters
+              try {
+                // Find the jsfcljs call
+                const jsfcljsMatch = onclickStr.match(/jsfcljs\s*\(\s*([^,]+),\s*(\{[^}]*\}|\[[^\]]*\]|[^,]+),\s*([^)]*)\s*\)/);
+                if (jsfcljsMatch) {
+                  const formExpr = jsfcljsMatch[1].trim();
+                  const paramsExpr = jsfcljsMatch[2].trim();
+                  const targetExpr = jsfcljsMatch[3].trim();
+
+                  console.log(`[sigaa_sync] Parâmetros JSF extraídos: form=${formExpr}, params=${paramsExpr}, target=${targetExpr}`);
+
+                  // Execute the jsfcljs call directly in the page context
+                  await page.evaluate((form, params, target) => {
+                    try {
+                      // Create the jsfcljs function if it doesn't exist
+                      if (typeof jsfcljs !== 'function') {
+                        window.jsfcljs = function(form, params, target) {
+                          // Simulate JSF form submission
+                          if (form && form.submit) {
+                            // Add hidden inputs for the parameters
+                            if (params && typeof params === 'object') {
+                              Object.keys(params).forEach(key => {
+                                const input = document.createElement('input');
+                                input.type = 'hidden';
+                                input.name = key;
+                                input.value = params[key];
+                                form.appendChild(input);
+                              });
+                            }
+                            // Add target if specified
+                            if (target) {
+                              const targetInput = document.createElement('input');
+                              targetInput.type = 'hidden';
+                              targetInput.name = 'target';
+                              targetInput.value = target;
+                              form.appendChild(targetInput);
+                            }
+                            form.submit();
+                          }
+                        };
+                      }
+
+                      // Execute the call
+                      const formObj = eval(form);
+                      const paramsObj = eval(params);
+                      const targetVal = target ? eval(target) : null;
+                      jsfcljs(formObj, paramsObj, targetVal);
+                    } catch (err) {
+                      console.error('JSF click failed:', err.message);
+                      throw err;
+                    }
+                  }, formExpr, paramsExpr, targetExpr);
+
+                  // Wait for navigation
+                  await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 }).catch(() => {
+                    // Navigation might not happen, continue
+                  });
+                } else {
+                  console.log(`[sigaa_sync] Não foi possível extrair parâmetros do onclick, tentando método alternativo...`);
+                  // Fallback: try to click the link directly
+                  await page.evaluate((onclick) => {
+                    try {
+                      eval(onclick.replace('javascript:', ''));
+                    } catch (err) {
+                      console.error('Fallback onclick failed:', err.message);
+                    }
+                  }, targetCourse.onclick);
+                }
+              } catch (parseErr) {
+                console.error(`[sigaa_sync] Erro ao fazer parse do onclick:`, parseErr.message);
+                // Fallback: try clicking the link directly
+                try {
+                  await page.click(`a[href="${targetCourse.href}"]`);
+                } catch (clickErr) {
+                  console.log(`[sigaa_sync] Fallback click também falhou, tentando navegação direta...`);
+                  if (targetCourse.href && targetCourse.href !== '#') {
+                    await page.goto(targetCourse.href, { waitUntil: 'networkidle2', timeout: 30000 });
+                  }
+                }
+              }
+            } else if (targetCourse.href && targetCourse.href !== '#') {
+              // Regular link
+              await page.goto(targetCourse.href, { waitUntil: 'networkidle2', timeout: 60000 });
+            } else {
+              // Try clicking the link directly
+              await page.click(`a:contains("${targetCourse.text}")`);
+            }
+
             await new Promise(resolve => setTimeout(resolve, 3000));
 
             // Save screenshot and HTML of course page

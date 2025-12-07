@@ -44,6 +44,81 @@ const Chat = () => {
     }
   }, []);
 
+  useEffect(() => {
+    const loadMateriais = async () => {
+      try {
+        setIsLoadingMateriais(true);
+
+        // Primeiro, buscar todos os cursos para encontrar o course_id
+        const userId = localStorage.getItem("user_id");
+        if (!userId) {
+          console.error("User ID não encontrado");
+          setIsLoadingMateriais(false);
+          return;
+        }
+
+        const coursesResponse = await fetch(`/api/sigaa/courses`, {
+          headers: {
+            'X-User-ID': userId
+          }
+        });
+
+        if (!coursesResponse.ok) {
+          console.error("Erro ao buscar cursos:", coursesResponse.status);
+          setIsLoadingMateriais(false);
+          return;
+        }
+
+        const coursesData = await coursesResponse.json();
+        const courses = coursesData.courses || [];
+
+        // Encontrar o curso que corresponde ao nome da matéria
+        const currentCourse = courses.find((course: any) =>
+          course.course_name?.toLowerCase().includes(subjectName.toLowerCase()) ||
+          subjectName.toLowerCase().includes(course.course_name?.toLowerCase())
+        );
+
+        if (!currentCourse) {
+          console.log("Curso não encontrado para:", subjectName);
+          setIsLoadingMateriais(false);
+          return;
+        }
+
+        setCourseId(currentCourse.course_id);
+
+        // Agora buscar os arquivos do curso específico
+        const filesResponse = await fetch(`/api/sigaa/courses/${currentCourse.course_id}/files`, {
+          headers: {
+            'X-User-ID': userId
+          }
+        });
+
+        if (!filesResponse.ok) {
+          console.error("Erro ao buscar arquivos:", filesResponse.status);
+          setIsLoadingMateriais(false);
+          return;
+        }
+
+        const courseFiles = await filesResponse.json();
+
+        // Converter para o formato Material
+        const materiaisConvertidos: Material[] = courseFiles.files.map((file: any, index: number) => ({
+          id: index + 1,
+          nome: file.name,
+          tipo: file.file_type.toUpperCase() || "Arquivo"
+        }));
+
+        setMateriais(materiaisConvertidos);
+      } catch (error) {
+        console.error("Erro ao carregar materiais:", error);
+      } finally {
+        setIsLoadingMateriais(false);
+      }
+    };
+
+    loadMateriais();
+  }, [subjectName]);
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 1,
@@ -54,10 +129,9 @@ const Chat = () => {
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const [materiais, setMateriais] = useState<Material[]>([
-    { id: 1, nome: "Apostila - Capítulo 1.pdf", tipo: "PDF" },
-    { id: 2, nome: "Slides Aula 01.pdf", tipo: "PDF" },
-  ]);
+  const [materiais, setMateriais] = useState<Material[]>([]);
+  const [courseId, setCourseId] = useState<string>("");
+  const [isLoadingMateriais, setIsLoadingMateriais] = useState(true);
   const [showUpload, setShowUpload] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -192,34 +266,53 @@ const Chat = () => {
           </div>
 
           <ScrollArea className="flex-1 p-4">
-            <div className="space-y-2">
-              {materiais.map((material) => (
-                <Card
-                  key={material.id}
-                  className="p-3 hover:bg-muted/50 cursor-pointer transition-colors group"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="bg-destructive/10 p-2 rounded">
-                      <FileText className="h-4 w-4 text-destructive" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {material.nome}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {material.tipo}
-                      </p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
+            <div className="container max-w-3xl mx-auto space-y-2">
+              {isLoadingMateriais ? (
+                <div className="text-center py-8">
+                  <div className="inline-flex items-center gap-2 text-muted-foreground">
+                    <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                    Carregando materiais...
                   </div>
-                </Card>
-              ))}
+                </div>
+              ) : materiais.length === 0 ? (
+                <div className="text-center py-8">
+                  <FileText className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
+                  <p className="text-muted-foreground">
+                    Nenhum material encontrado para esta matéria.
+                  </p>
+                  <p className="text-sm text-muted-foreground/70 mt-2">
+                    Os materiais aparecerão aqui após a sincronização com o SIGAA.
+                  </p>
+                </div>
+              ) : (
+                materiais.map((material) => (
+                  <Card
+                    key={material.id}
+                    className="p-3 hover:bg-muted/50 cursor-pointer transition-colors group"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="bg-destructive/10 p-2 rounded">
+                        <FileText className="h-4 w-4 text-destructive" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {material.nome}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {material.tipo}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </Card>
+                ))
+              )}
             </div>
           </ScrollArea>
         </aside>

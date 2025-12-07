@@ -63,12 +63,79 @@ class SIGAASyncService:
     def get_course_files(self, user_id: str, course_id: str) -> Optional[CourseFiles]:
         """Retorna arquivos de um curso específico"""
         user_files = self.course_files.get(user_id, {})
+
+        # Se não há dados no cache, tentar ler do sistema de arquivos
+        if not user_files:
+            user_files = self._load_course_files_from_filesystem(user_id)
+            # Atualizar o cache com os dados do filesystem
+            if user_files:
+                self.course_files[user_id] = user_files
+
         return user_files.get(course_id)
 
     def get_all_course_files(self, user_id: str) -> List[CourseFiles]:
         """Retorna todos os cursos com arquivos para um usuário"""
         user_files = self.course_files.get(user_id, {})
+
+        # Se não há dados no cache, tentar ler do sistema de arquivos
+        if not user_files:
+            user_files = self._load_course_files_from_filesystem(user_id)
+            # Atualizar o cache com os dados do filesystem
+            if user_files:
+                self.course_files[user_id] = user_files
+
         return list(user_files.values())
+
+    def _load_course_files_from_filesystem(self, user_id: str) -> Dict[str, CourseFiles]:
+        """Carrega arquivos de cursos do sistema de arquivos quando não há no cache"""
+        import os
+        from pathlib import Path
+
+        user_files = {}
+        data_dir = Path(__file__).parent / "data" / user_id
+
+        if not data_dir.exists():
+            return user_files
+
+        # Mapear nomes de diretórios para IDs de curso (aproximado)
+        course_name_to_id = {
+            "CALCULO_I": "364479",
+            "FUNDAMENTOS_ANTROPOFILOS_FICOS_DA_EDUCA_O": "362516",
+            "INTRODUCAO_AO_COMPUTADOR": "364283",
+            "INTRODUCAO_A_PROGRAMACAO": "364282",
+            "MATEM_TICA_DISCRETA": "364481",
+            "METODOLOGIA_CIENTIFICA": "364288"
+        }
+
+        try:
+            for course_dir in data_dir.iterdir():
+                if course_dir.is_dir() and not course_dir.name.startswith('_'):
+                    course_name = course_dir.name
+                    course_id = course_name_to_id.get(course_name, course_name)  # fallback para o nome se não encontrar
+
+                    files = []
+                    for file_path in course_dir.glob('*'):
+                        if file_path.is_file() and not file_path.name.startswith('_'):
+                            files.append(FileInfo(
+                                name=file_path.name,
+                                url=str(file_path),  # caminho local como URL
+                                course_id=course_id,
+                                course_name=course_name.replace('_', ' '),
+                                file_type=self._guess_file_type(file_path.name)
+                            ))
+
+                    if files:  # só adicionar se houver arquivos
+                        user_files[course_id] = CourseFiles(
+                            course_id=course_id,
+                            course_name=course_name.replace('_', ' '),
+                            files=files,
+                            last_sync=os.path.getmtime(course_dir)
+                        )
+
+        except Exception as e:
+            print(f"Erro ao carregar arquivos do filesystem para {user_id}: {e}")
+
+        return user_files
 
     def start_sync(self, user_id: str, username: str, password: str, url: str = "https://sigaa.ufpb.br", institution: str = "UFPB", mode: str = 'sync') -> str:
         """Inicia sincronização em background"""
