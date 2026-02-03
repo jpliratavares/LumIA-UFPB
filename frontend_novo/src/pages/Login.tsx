@@ -147,7 +147,7 @@ const Login = () => {
           </Card>
 
           <p className="text-center text-sm text-muted-foreground mt-6">
-            © 2025 UFPB - Todos os direitos reservados
+            © 2026 UFPB - Todos os direitos reservados
           </p>
         </div>
       </main>

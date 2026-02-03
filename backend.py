@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Dict, List
 import threading
+import os
 
 _MODEL_CACHE: Dict[str, object] = {}
 _MODEL_LOCK = threading.Lock()
@@ -9,12 +10,18 @@ _MODEL_LOCK = threading.Lock()
 SHARED_DIR_NAME = "shared"
 
 
-def load_documents(data_dir: Path, subject: str = "", include_shared: bool = True) -> List[Dict[str, str]]:
+def load_documents(data_dir: Path, subject: str = "", include_shared: bool = True, base_dir: Path | None = None) -> List[Dict[str, str]]:
     """
     Carrega documentos de uma matéria.
     
     Se include_shared=True, também carrega documentos da pasta compartilhada (data/shared/<subject>/).
     Isso permite que uploads feitos por um usuário sejam vistos por todos os usuários com a mesma matéria.
+    
+    Args:
+        data_dir: Diretório específico do usuário/matéria
+        subject: Nome da matéria (usado para gerar source)
+        include_shared: Se True, inclui arquivos compartilhados
+        base_dir: Diretório base (DATA_DIR) - se None, tenta inferir de data_dir
     """
     docs: List[Dict[str, str]] = []
     
@@ -29,15 +36,25 @@ def load_documents(data_dir: Path, subject: str = "", include_shared: bool = Tru
     
     # Carregar documentos compartilhados (uploads de qualquer usuário)
     if include_shared and subject:
-        shared_subject_dir = data_dir.parent.parent / SHARED_DIR_NAME / subject
+        # Se base_dir não foi fornecido, tenta inferir (data_dir.parent.parent = DATA_DIR)
+        if base_dir is None:
+            base_dir = data_dir.parent.parent
+        
+        shared_subject_dir = base_dir / "shared" / subject
+        print(f"[DEBUG] Procurando arquivos compartilhados em: {shared_subject_dir}")
         if shared_subject_dir.exists():
+            print(f"[DEBUG] Pasta compartilhada existe")
             for path in sorted(shared_subject_dir.glob('**/*')):
                 if path.is_file() and path.suffix.lower() in {'.txt', '.md'}:
                     text = path.read_text(encoding='utf-8', errors='ignore').strip()
                     if text:
                         source = f"{subject}/{path.name}"
+                        print(f"[DEBUG] Carregando arquivo compartilhado: {source}")
                         docs.append({'text': text, 'source': source})
+        else:
+            print(f"[DEBUG] Pasta compartilhada NÃO existe")
     
+    print(f"[DEBUG] Total de documentos carregados para {subject}: {len(docs)}")
     return docs
 
 

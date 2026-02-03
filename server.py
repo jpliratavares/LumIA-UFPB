@@ -167,9 +167,12 @@ Responda em portugues brasileiro. Seja direto e cordial.
 
 def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Dict[str, str]]) -> Tuple[str, str | None]:
     if not hits:
-        return format_answer(question, hits), None
+        return "Nao tenho informacoes suficientes sobre o assunto.", None
     if not GROQ_API_KEY:
-        return format_answer(question, hits), "Groq desabilitado: defina GROQ_API_KEY no .env"
+        return (
+            "Nao tenho informacoes suficientes sobre o assunto.",
+            "Groq desabilitado: defina GROQ_API_KEY no .env",
+        )
     try:
         from groq import Groq
 
@@ -186,8 +189,7 @@ def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Di
             text += f"\n\nFontes: {fontes}"
         return text, None
     except Exception as exc:
-        fallback = format_answer(question, hits)
-        return fallback, f"Groq falhou: {exc}. Usando resposta baseada no contexto bruto."
+        return "Nao tenho informacoes suficientes sobre o assunto.", f"Groq falhou: {exc}."
 
 
 def list_subjects(user_id: str) -> List[str]:
@@ -208,7 +210,8 @@ def ensure_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, int
     if not subject_dir.exists() or not subject_dir.is_dir():
         raise HTTPException(status_code=404, detail="Materia nao encontrada")
 
-    docs = load_documents(subject_dir, subject)
+    # Passar DATA_DIR explicitamente para garantir que os arquivos compartilhados sejam encontrados
+    docs = load_documents(subject_dir, subject, include_shared=True, base_dir=DATA_DIR)
     try:
         store = VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
         store.build(docs)
@@ -492,11 +495,17 @@ def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)
 
 def _invalidate_all_user_caches(course_name: str) -> None:
     """Invalida o cache de uma matéria para TODOS os usuários após upload compartilhado"""
+    print(f"[DEBUG] Invalidando cache para matéria: {course_name}")
+    print(f"[DEBUG] Usuários com cache: {list(_stores.keys())}")
     for user_id in list(_stores.keys()):
         user_stores = _stores.get(user_id, {})
         user_metas = _store_meta.get(user_id, {})
-        user_stores.pop(course_name, None)
-        user_metas.pop(course_name, None)
+        if course_name in user_stores:
+            print(f"[DEBUG] Removendo cache do usuário {user_id} para matéria {course_name}")
+            user_stores.pop(course_name, None)
+            user_metas.pop(course_name, None)
+        else:
+            print(f"[DEBUG] Usuário {user_id} não tinha cache para {course_name}")
 
 
 @app.post("/admin/upload-file")
@@ -529,6 +538,8 @@ async def upload_file(
     try:
         content = await file.read()
         target_path.write_bytes(content)
+        print(f"[DEBUG] Arquivo salvo em: {target_path}")
+        print(f"[DEBUG] Tamanho: {len(content)} bytes")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro ao salvar arquivo: {str(e)}")
 
