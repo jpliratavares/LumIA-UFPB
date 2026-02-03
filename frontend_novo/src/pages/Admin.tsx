@@ -49,6 +49,8 @@ const Admin = () => {
     url: ""
   });
 
+  const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
+
   // Estado para nova matéria
   const [showNewSubjectForm, setShowNewSubjectForm] = useState(false);
   const [newSubjectName, setNewSubjectName] = useState("");
@@ -60,7 +62,7 @@ const Admin = () => {
   const loadCourses = async () => {
     try {
       setIsLoading(true);
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
       if (!userId) {
         setMessage({ type: 'error', text: 'User ID não encontrado' });
         return;
@@ -139,7 +141,7 @@ const Admin = () => {
 
     // Carregar arquivos existentes da matéria do sistema de arquivos
     try {
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
       // Para matérias do sistema de arquivos, vamos tentar carregar via API de arquivos
       // Por enquanto, vamos deixar vazio e o usuário pode adicionar novos arquivos
       console.log("Matéria do sistema de arquivos selecionada:", selectedCourseData.course_name);
@@ -156,7 +158,7 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
 
       // Simula upload do arquivo (em produção, isso seria feito via API)
       const materialData = {
@@ -196,9 +198,16 @@ const Admin = () => {
       return;
     }
 
+    // Validar apenas PDF e TXT
+    const allowedTypes = ['application/pdf', 'text/plain'];
+    if (!allowedTypes.includes(file.type)) {
+      setMessage({ type: 'error', text: 'Apenas arquivos PDF e TXT são permitidos' });
+      return;
+    }
+
     try {
       setIsSaving(true);
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
       const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
 
       const formData = new FormData();
@@ -215,7 +224,8 @@ const Admin = () => {
       });
 
       if (!response.ok) {
-        throw new Error(`Erro no upload: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `Erro no upload: ${response.status}`);
       }
 
       const result = await response.json();
@@ -227,12 +237,76 @@ const Admin = () => {
           : course
       ));
 
+      // Limpar input de arquivo
+      event.target.value = '';
+
       setMessage({ type: 'success', text: 'Arquivo enviado com sucesso!' });
       setTimeout(() => setMessage(null), 3000);
 
     } catch (error) {
       console.error("Erro no upload:", error);
-      setMessage({ type: 'error', text: 'Erro ao enviar arquivo' });
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Erro ao enviar arquivo' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleUrlUpload = async () => {
+    if (!selectedCourse || !newMaterial.url.trim()) {
+      setMessage({ type: 'error', text: 'Selecione uma matéria e insira uma URL válida' });
+      return;
+    }
+
+    // Validar URL
+    try {
+      new URL(newMaterial.url);
+    } catch {
+      setMessage({ type: 'error', text: 'URL inválida' });
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      const userId = sessionStorage.getItem("user_id");
+      const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
+
+      const response = await fetch('/admin/upload-url', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-ID': userId || ''
+        },
+        body: JSON.stringify({
+          url: newMaterial.url,
+          course_id: selectedCourse,
+          course_name: selectedCourseData?.course_name || '',
+          filename: newMaterial.nome.trim() || undefined
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `Erro no upload: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      // Atualiza o estado local
+      setCourses(prev => prev.map(course =>
+        course.course_id === selectedCourse
+          ? { ...course, files: [...course.files, result.file] }
+          : course
+      ));
+
+      // Limpar formulário
+      setNewMaterial({ nome: "", tipo: "PDF", url: "" });
+
+      setMessage({ type: 'success', text: 'Documentação baixada com sucesso!' });
+      setTimeout(() => setMessage(null), 3000);
+
+    } catch (error) {
+      console.error("Erro no upload de URL:", error);
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Erro ao baixar documentação' });
     } finally {
       setIsSaving(false);
     }
@@ -246,7 +320,7 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
 
       // Criar nova matéria no sistema de arquivos
       const courseId = `local_${newSubjectName.replace(/\s+/g, '_').toLowerCase()}`;
@@ -436,62 +510,102 @@ const Admin = () => {
                       className="w-full px-3 py-2 border border-input rounded-md bg-background"
                     >
                       <option value="PDF">PDF</option>
-                      <option value="DOC">DOC</option>
-                      <option value="DOCX">DOCX</option>
-                      <option value="PPT">PPT</option>
-                      <option value="PPTX">PPTX</option>
-                      <option value="XLS">XLS</option>
-                      <option value="XLSX">XLSX</option>
-                      <option value="ZIP">ZIP</option>
+                      <option value="TXT">TXT</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
                   <label className="text-sm font-medium mb-2 block">
-                    Nome do Material
+                    Modo de Upload
                   </label>
-                  <Input
-                    placeholder="Ex: Apostila - Capítulo 1"
-                    value={newMaterial.nome}
-                    onChange={(e) => setNewMaterial(prev => ({ ...prev, nome: e.target.value }))}
-                  />
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant={uploadMode === 'file' ? 'default' : 'outline'}
+                      onClick={() => setUploadMode('file')}
+                      className="flex-1"
+                    >
+                      <Upload className="h-4 w-4 mr-2" />
+                      Arquivo Local
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={uploadMode === 'url' ? 'default' : 'outline'}
+                      onClick={() => setUploadMode('url')}
+                      className="flex-1"
+                    >
+                      <FileText className="h-4 w-4 mr-2" />
+                      URL Documentação
+                    </Button>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="text-sm font-medium mb-2 block">
-                    Arquivo
-                  </label>
-                  <input
-                    type="file"
-                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip"
-                    onChange={handleFileUpload}
-                    className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
-                    disabled={isSaving}
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Tipos aceitos: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, ZIP
-                  </p>
-                </div>
+                {uploadMode === 'file' ? (
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">
+                      Arquivo Local
+                    </label>
+                    <input
+                      type="file"
+                      accept=".pdf,.txt"
+                      onChange={handleFileUpload}
+                      className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                      disabled={isSaving || !selectedCourse}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Tipos aceitos: PDF, TXT
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="text-sm font-medium mb-2 block">
+                        Nome do Arquivo (opcional)
+                      </label>
+                      <Input
+                        placeholder="Ex: documentacao-api.pdf"
+                        value={newMaterial.nome}
+                        onChange={(e) => setNewMaterial(prev => ({ ...prev, nome: e.target.value }))}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Se não informar, usará o nome do arquivo da URL
+                      </p>
+                    </div>
 
-                <Button
-                  onClick={handleAddMaterial}
-                  disabled={isSaving || !selectedCourse || !newMaterial.nome.trim()}
-                  className="w-full"
-                  variant="outline"
-                >
-                  {isSaving ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                      Salvando...
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Adicionar Material Manual
-                    </>
-                  )}
-                </Button>
+                    <div>
+                      <label className="text-sm font-medium mb-2 block">
+                        URL da Documentação
+                      </label>
+                      <Input
+                        placeholder="https://docs.python.org/3/tutorial/index.html"
+                        value={newMaterial.url}
+                        onChange={(e) => setNewMaterial(prev => ({ ...prev, url: e.target.value }))}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Cole a URL de uma página HTML, PDF ou TXT. O sistema extrai automaticamente o conteúdo de páginas de documentação.
+                      </p>
+                    </div>
+
+                    <Button
+                      onClick={handleUrlUpload}
+                      disabled={isSaving || !selectedCourse || !newMaterial.url.trim()}
+                      className="w-full"
+                    >
+                      {isSaving ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                          Baixando...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-4 w-4 mr-2" />
+                          Baixar e Adicionar
+                        </>
+                      )}
+                    </Button>
+                  </>
+                )}
               </CardContent>
             </Card>
 

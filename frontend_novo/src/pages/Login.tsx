@@ -10,7 +10,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const Login = () => {
   const navigate = useNavigate();
-  const [userId, setUserId] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,7 +27,7 @@ const Login = () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          user_id: userId,
+          user_id: username, // Usar username como user_id único
           username: username,
           password: password,
         }),
@@ -36,9 +35,9 @@ const Login = () => {
 
       if (response.ok) {
         const data = await response.json();
-        localStorage.setItem("user_id", userId);
-        localStorage.setItem("user_name", data.user_name || "Usuário");
-        localStorage.setItem("subjects", JSON.stringify(data.subjects));
+        sessionStorage.setItem("user_id", username); // Usar username como user_id
+        sessionStorage.setItem("user_name", data.user_name || "Usuário");
+        sessionStorage.setItem("subjects", JSON.stringify(data.subjects));
         navigate("/dashboard");
       } else {
         const errorData = await response.json();
@@ -93,24 +92,6 @@ const Login = () => {
             </CardHeader>
             <CardContent className="pt-4">
               <form onSubmit={handleLogin} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="userId" className="text-foreground font-medium">
-                    ID do Usuário
-                  </Label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="userId"
-                      type="text"
-                      placeholder="Digite seu ID de usuário"
-                      value={userId}
-                      onChange={(e) => setUserId(e.target.value)}
-                      className="pl-10 h-12 bg-background border-input focus:border-primary focus:ring-primary"
-                      required
-                    />
-                  </div>
-                </div>
-
                 <div className="space-y-2">
                   <Label htmlFor="username" className="text-foreground font-medium">
                     Nome de Usuário

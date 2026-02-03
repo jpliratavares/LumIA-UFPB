@@ -1,5 +1,9 @@
 from pathlib import Path
 from typing import Dict, List
+import threading
+
+_MODEL_CACHE: Dict[str, object] = {}
+_MODEL_LOCK = threading.Lock()
 
 
 def load_documents(data_dir: Path, subject: str = "") -> List[Dict[str, str]]:
@@ -43,8 +47,25 @@ class VectorStore:
     @staticmethod
     def _load_model(model_name: str):
         from sentence_transformers import SentenceTransformer
+        import torch
 
-        return SentenceTransformer(model_name)
+        # Check cache without lock first
+        cached = _MODEL_CACHE.get(model_name)
+        if cached is not None:
+            return cached
+        
+        # Acquire lock for actual loading
+        with _MODEL_LOCK:
+            # Double-check after acquiring lock
+            cached = _MODEL_CACHE.get(model_name)
+            if cached is not None:
+                return cached
+            
+            # Load with proper device handling
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            model = SentenceTransformer(model_name, device=device)
+            _MODEL_CACHE[model_name] = model
+            return model
 
     def build(self, docs: List[Dict[str, str]]) -> None:
         self.chunks = chunk_documents(docs, self.chunk_size, self.chunk_overlap)

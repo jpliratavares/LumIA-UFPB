@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple, Any
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Header, status, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, Header, status, UploadFile, File, Form, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -29,6 +29,8 @@ ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS") or os.getenv("ADMIN_PASSWORD", "admin")
 
 app = FastAPI(title="LumIA UFPB API", version="0.2.0")
+
+_warmup_done = False
 
 app.add_middleware(
     CORSMiddleware,
@@ -125,7 +127,10 @@ def require_user_id(x_user_id: str | None = Header(None)) -> str:
 
 def format_answer(question: str, hits: List[Dict[str, str]]) -> str:
     if not hits:
-        return "Nao encontrei contexto nos documentos para responder. Adicione arquivos em data/<materia>."
+        return (
+            "Nao encontrei contexto nos materiais desta disciplina. "
+            "Por favor, faça uma pergunta relacionada ao conteudo da materia ou adicione novos materiais."
+        )
     lines = [f"Pergunta: {question}", "", "Contextos encontrados:"]
     for i, hit in enumerate(hits, start=1):
         lines.append(f"{i}. ({hit['source']}) score {hit['score']:.2f} -> {hit['text']}")
@@ -149,10 +154,10 @@ Historico recente:
 Responda em portugues brasileiro. Seja direto e cordial.
 """
     system_content = (
-        "Voce e um assistente para a UFPB. "
-        "Se houver contexto fornecido, use-o para responder. "
-        "Se nao houver contexto, responda de forma geral (conversa ou duvidas comuns), "
-        "mas nao invente fatos especificos da UFPB sem base."
+        "Voce e um assistente academico para a UFPB. "
+        "Responda APENAS usando o contexto fornecido dos materiais da disciplina. "
+        "Se nao houver contexto suficiente, diga que a pergunta esta fora do escopo da disciplina "
+        "e peça uma pergunta relacionada aos materiais."
     )
     return [
         {"role": "system", "content": system_content},
@@ -161,6 +166,8 @@ Responda em portugues brasileiro. Seja direto e cordial.
 
 
 def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Dict[str, str]]) -> Tuple[str, str | None]:
+    if not hits:
+        return format_answer(question, hits), None
     if not GROQ_API_KEY:
         return format_answer(question, hits), "Groq desabilitado: defina GROQ_API_KEY no .env"
     try:
@@ -202,12 +209,30 @@ def ensure_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, int
         raise HTTPException(status_code=404, detail="Materia nao encontrada")
 
     docs = load_documents(subject_dir, subject)
-    store = VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
-    store.build(docs)
+    try:
+        store = VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+        store.build(docs)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Falha ao carregar modelo de embeddings: {exc}",
+        )
     meta = {"docs": len(docs), "chunks": len(store.chunks)}
     stores[subject] = store
     metas[subject] = meta
     return store, meta
+
+
+def _preindex_user(user_id: str) -> None:
+    try:
+        subjects = list_subjects(user_id)
+        for subject in subjects:
+            try:
+                ensure_store(user_id, subject)
+            except Exception as exc:
+                print(f"[preindex] Falha ao indexar {subject}: {exc}")
+    except Exception as exc:
+        print(f"[preindex] Falha geral: {exc}")
 
 
 def _sanitize_name(name: str) -> str:
@@ -338,6 +363,28 @@ def health():
     return {"status": "ok"}
 
 
+@app.post("/warmup")
+def warmup():
+    """Carrega modelo de embeddings e FAISS para reduzir latência na primeira pergunta."""
+    global _warmup_done
+    if _warmup_done:
+        return {"status": "ok", "warmed": True}
+    try:
+        store = VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+        store.build([])
+        _warmup_done = True
+        return {"status": "ok", "warmed": True}
+    except Exception as exc:
+        return {"status": "ok", "warmed": False, "error": str(exc)}
+
+
+@app.post("/preindex")
+def preindex(background_tasks: BackgroundTasks, user_id: str = Depends(require_user_id)):
+    """Pré-indexa todas as matérias do usuário em background."""
+    background_tasks.add_task(_preindex_user, user_id)
+    return {"status": "ok", "started": True}
+
+
 @app.get("/subjects")
 def subjects(user_id: str = Depends(require_user_id)):
     return {"subjects": list_subjects(user_id)}
@@ -454,11 +501,11 @@ async def upload_file(
     if not file.filename:
         raise HTTPException(status_code=400, detail="Nome do arquivo é obrigatório")
 
-    # Validar extensão do arquivo
-    allowed_extensions = {'.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt', '.zip'}
+    # Validar extensão do arquivo - APENAS PDF e TXT
+    allowed_extensions = {'.pdf', '.txt'}
     file_ext = Path(file.filename).suffix.lower()
     if file_ext not in allowed_extensions:
-        raise HTTPException(status_code=400, detail=f"Tipo de arquivo não permitido: {file_ext}")
+        raise HTTPException(status_code=400, detail=f"Apenas arquivos PDF e TXT são permitidos. Recebido: {file_ext}")
 
     # Criar diretório se não existir
     target_dir = DATA_DIR / user_id / course_name
@@ -490,6 +537,129 @@ async def upload_file(
             "url": str(target_path),
             "course_id": course_id,
             "course_name": course_name
+        }
+    }
+
+
+class UrlUploadRequest(BaseModel):
+    url: str
+    course_id: str
+    course_name: str
+    filename: str | None = None
+
+
+@app.post("/admin/upload-url")
+async def upload_from_url(
+    body: UrlUploadRequest,
+    user_id: str = Depends(require_user_id)
+):
+    """Baixa arquivo/página de uma URL e salva na matéria especificada"""
+    import httpx
+    from bs4 import BeautifulSoup
+    
+    # Validar URL
+    try:
+        from urllib.parse import urlparse, unquote
+        parsed_url = urlparse(body.url)
+        if not parsed_url.scheme or not parsed_url.netloc:
+            raise ValueError("URL inválida")
+    except Exception:
+        raise HTTPException(status_code=400, detail="URL inválida")
+
+    # Determinar nome do arquivo
+    if body.filename:
+        filename = body.filename
+    else:
+        # Extrair da URL ou usar título da página
+        url_path = unquote(parsed_url.path)
+        filename = Path(url_path).name or "documento"
+    
+    # Criar diretório se não existir
+    target_dir = DATA_DIR / user_id / body.course_name
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    # Baixar conteúdo
+    try:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
+            response = await client.get(body.url)
+            response.raise_for_status()
+            
+            content_type = response.headers.get('content-type', '').lower()
+            
+            # Caso 1: PDF direto
+            if 'application/pdf' in content_type or body.url.lower().endswith('.pdf'):
+                file_ext = '.pdf'
+                safe_filename = _sanitize_name(Path(filename).stem) + file_ext
+                target_path = target_dir / safe_filename
+                target_path.write_bytes(response.content)
+                
+            # Caso 2: Arquivo de texto direto
+            elif 'text/plain' in content_type or body.url.lower().endswith('.txt'):
+                file_ext = '.txt'
+                safe_filename = _sanitize_name(Path(filename).stem) + file_ext
+                target_path = target_dir / safe_filename
+                target_path.write_text(response.text, encoding='utf-8')
+                
+            # Caso 3: Página HTML - Extrair texto
+            elif 'text/html' in content_type or 'html' in body.url.lower():
+                soup = BeautifulSoup(response.content, 'html.parser')
+                
+                # Remover scripts, styles e outros elementos não desejados
+                for element in soup(['script', 'style', 'nav', 'footer', 'header', 'aside', 'form']):
+                    element.decompose()
+                
+                # Tentar extrair título da página
+                page_title = soup.find('title')
+                if page_title and not body.filename:
+                    filename = _sanitize_name(page_title.get_text().strip()[:100]) or "documento"
+                
+                # Extrair texto principal
+                # Procurar por elementos comuns de conteúdo
+                main_content = soup.find('main') or soup.find('article') or soup.find('div', class_='content') or soup.body
+                
+                if main_content:
+                    text_content = main_content.get_text(separator='\n', strip=True)
+                else:
+                    text_content = soup.get_text(separator='\n', strip=True)
+                
+                # Limpar linhas vazias excessivas
+                lines = [line.strip() for line in text_content.split('\n') if line.strip()]
+                cleaned_text = '\n'.join(lines)
+                
+                if not cleaned_text or len(cleaned_text) < 100:
+                    raise ValueError("Não foi possível extrair conteúdo significativo da página")
+                
+                # Salvar como TXT
+                file_ext = '.txt'
+                safe_filename = _sanitize_name(Path(filename).stem) + file_ext
+                target_path = target_dir / safe_filename
+                target_path.write_text(cleaned_text, encoding='utf-8')
+                
+            else:
+                raise ValueError(f"Tipo de conteúdo não suportado: {content_type}")
+            
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=400, detail=f"Erro ao baixar da URL: {str(e)}")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erro ao processar conteúdo: {str(e)}")
+
+    # Invalidar caches para reindexar
+    user_stores = _stores.get(user_id, {})
+    user_metas = _store_meta.get(user_id, {})
+    user_stores.pop(body.course_name, None)
+    user_metas.pop(body.course_name, None)
+
+    return {
+        "status": "ok",
+        "file": {
+            "id": str(uuid.uuid4()),
+            "nome": safe_filename,
+            "tipo": file_ext[1:].upper(),
+            "url": str(target_path),
+            "course_id": body.course_id,
+            "course_name": body.course_name
         }
     }
 

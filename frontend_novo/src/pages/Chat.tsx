@@ -9,12 +9,9 @@ import {
   GraduationCap,
   ArrowLeft,
   Send,
-  Paperclip,
   FileText,
   Bot,
   User,
-  Upload,
-  X,
   Sparkles,
 } from "lucide-react";
 
@@ -54,7 +51,7 @@ const Chat = () => {
   const [userName, setUserName] = useState<string>("Usuário");
 
   useEffect(() => {
-    const storedUserName = localStorage.getItem("user_name");
+    const storedUserName = sessionStorage.getItem("user_name");
     if (storedUserName) {
       setUserName(storedUserName);
     }
@@ -66,7 +63,7 @@ const Chat = () => {
         setIsLoadingMateriais(true);
 
         // Primeiro, buscar todos os cursos para encontrar o course_id
-        const userId = localStorage.getItem("user_id");
+        const userId = sessionStorage.getItem("user_id");
         if (!userId) {
           console.error("User ID não encontrado");
           setIsLoadingMateriais(false);
@@ -148,7 +145,6 @@ const Chat = () => {
   const [materiais, setMateriais] = useState<Material[]>([]);
   const [courseId, setCourseId] = useState<string>("");
   const [isLoadingMateriais, setIsLoadingMateriais] = useState(true);
-  const [showUpload, setShowUpload] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
   const [isInitializingChat, setIsInitializingChat] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -164,7 +160,7 @@ const Chat = () => {
   const initializeChat = async () => {
     try {
       setIsInitializingChat(true);
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
       if (!userId) {
         console.error("User ID não encontrado");
         return;
@@ -215,7 +211,7 @@ const Chat = () => {
     setIsTyping(true);
 
     try {
-      const userId = localStorage.getItem("user_id");
+      const userId = sessionStorage.getItem("user_id");
       if (!userId) {
         throw new Error("User ID não encontrado");
       }
@@ -273,17 +269,6 @@ const Chat = () => {
     }
   };
 
-  const handleUpload = () => {
-    // Simula upload
-    const novoMaterial: Material = {
-      id: materiais.length + 1,
-      nome: `Documento ${materiais.length + 1}.pdf`,
-      tipo: "PDF",
-    };
-    setMateriais((prev) => [...prev, novoMaterial]);
-    setShowUpload(false);
-  };
-
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Header */}
@@ -333,34 +318,9 @@ const Chat = () => {
         {/* Sidebar de Materiais */}
         <aside className="hidden lg:flex w-72 border-r border-border bg-card flex-col">
           <div className="p-4 border-b border-border">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display font-semibold text-foreground">
-                Materiais
-              </h3>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => setShowUpload(!showUpload)}
-              >
-                <Upload className="h-3 w-3 mr-1" />
-                Upload
-              </Button>
-            </div>
-
-            {showUpload && (
-              <Card className="p-4 mb-3 border-dashed border-2 border-primary/30 bg-ufpb-light-blue animate-fade-in">
-                <div className="text-center">
-                  <Paperclip className="h-8 w-8 mx-auto text-primary mb-2" />
-                  <p className="text-sm text-muted-foreground mb-3">
-                    Arraste arquivos ou clique para enviar
-                  </p>
-                  <Button size="sm" onClick={handleUpload}>
-                    Selecionar Arquivo
-                  </Button>
-                </div>
-              </Card>
-            )}
+            <h3 className="font-display font-semibold text-foreground">
+              Materiais
+            </h3>
           </div>
 
           <ScrollArea className="flex-1 p-4">
@@ -386,7 +346,7 @@ const Chat = () => {
                 materiais.map((material) => (
                   <Card
                     key={material.id}
-                    className="p-3 hover:bg-muted/50 cursor-pointer transition-colors group"
+                    className="p-3 hover:bg-muted/50 cursor-pointer transition-colors"
                   >
                     <div className="flex items-start gap-3">
                       <div className="bg-destructive/10 p-2 rounded">
@@ -400,13 +360,6 @@ const Chat = () => {
                           {material.tipo}
                         </p>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <X className="h-3 w-3" />
-                      </Button>
                     </div>
                   </Card>
                 ))
@@ -514,14 +467,6 @@ const Chat = () => {
           <div className="border-t border-border bg-card p-4">
             <div className="container max-w-3xl mx-auto">
               <div className="flex gap-3 items-end">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="flex-shrink-0 h-11 w-11 lg:hidden"
-                  onClick={() => setShowUpload(!showUpload)}
-                >
-                  <Paperclip className="h-5 w-5" />
-                </Button>
                 <div className="flex-1 relative">
                   <Input
                     placeholder="Digite sua pergunta..."

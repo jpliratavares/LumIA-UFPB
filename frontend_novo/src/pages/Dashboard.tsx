@@ -21,21 +21,148 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const [materias, setMaterias] = useState<string[]>([]);
   const [userName, setUserName] = useState<string>("Usuário");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(0);
+  const [syncMessage, setSyncMessage] = useState("");
+
+  // Função para verificar status da sincronização
+  const checkSyncStatus = async (userId: string): Promise<boolean> => {
+    try {
+      const response = await fetch("/api/sigaa/sync/status", {
+        headers: {
+          "X-User-ID": userId,
+        },
+      });
+
+      if (response.ok) {
+        const status = await response.json();
+        
+        if (status.status === "running") {
+          setIsSyncing(true);
+          setSyncProgress(Math.round(status.progress * 100));
+          setSyncMessage(status.message || `Processando ${status.processed_courses}/${status.total_courses} matérias...`);
+          return false; // Ainda sincronizando
+        } else if (status.status === "completed") {
+          setIsSyncing(false);
+          return true; // Sincronização completa
+        } else if (status.status === "error") {
+          setIsSyncing(false);
+          console.error("Erro na sincronização:", status.error);
+          return true; // Parar polling mesmo com erro
+        }
+      }
+      return true; // Se não conseguir verificar, assume que terminou
+    } catch (error) {
+      console.error("Erro ao verificar status de sincronização:", error);
+      return true;
+    }
+  };
+
+  // Função para aguardar sincronização terminar
+  const waitForSync = async (userId: string) => {
+    const maxAttempts = 60; // 60 tentativas = 1 minuto
+    let attempts = 0;
+
+    while (attempts < maxAttempts) {
+      const syncCompleted = await checkSyncStatus(userId);
+      
+      if (syncCompleted) {
+        break;
+      }
+
+      // Aguardar 1 segundo antes de verificar novamente
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      attempts++;
+    }
+
+    // Sincronização terminou ou timeout
+    setIsSyncing(false);
+  };
 
   useEffect(() => {
-    const storedSubjects = localStorage.getItem("subjects");
-    if (storedSubjects) {
-      setMaterias(JSON.parse(storedSubjects));
-    }
-    
-    const storedUserName = localStorage.getItem("user_name");
-    if (storedUserName) {
-      setUserName(storedUserName);
-    }
-  }, []);
+    const loadUserData = async () => {
+      try {
+        setIsLoading(true);
+        
+        // Validar user_id
+        const userId = sessionStorage.getItem("user_id");
+        if (!userId) {
+          console.error("User ID não encontrado, redirecionando para login");
+          navigate("/");
+          return;
+        }
+
+        // Carregar nome do usuário do localStorage
+        const storedUserName = sessionStorage.getItem("user_name");
+        if (storedUserName) {
+          setUserName(storedUserName);
+        }
+
+        // Aquecer modelo/FAISS em background
+        // TODO: Desabilitado temporariamente - conflitando com preindex
+        // fetch("/warmup", { method: "POST" }).catch(() => {
+        //   // Silenciar erro de warmup
+        // });
+
+        // Verificar se há sincronização em andamento
+        await waitForSync(userId);
+
+        // Pré-indexar matérias em background para reduzir latência do primeiro chat
+        fetch("/preindex", {
+          method: "POST",
+          headers: {
+            "X-User-ID": userId,
+          },
+        }).catch(() => {
+          // Silenciar erro de preindex
+        });
+
+        // Buscar matérias diretamente da API para garantir isolamento por user_id
+        const response = await fetch("/subjects", {
+          headers: {
+            "X-User-ID": userId,
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setMaterias(data.subjects || []);
+          // Atualizar localStorage com dados frescos
+          sessionStorage.setItem("subjects", JSON.stringify(data.subjects || []));
+        } else {
+          console.error("Erro ao buscar matérias:", response.status);
+          // Fallback: usar localStorage se API falhar
+          const storedSubjects = sessionStorage.getItem("subjects");
+          if (storedSubjects) {
+            setMaterias(JSON.parse(storedSubjects));
+          }
+        }
+      } catch (error) {
+        console.error("Erro ao carregar dados do usuário:", error);
+        // Fallback: usar localStorage se houver erro
+        const storedSubjects = sessionStorage.getItem("subjects");
+        if (storedSubjects) {
+          setMaterias(JSON.parse(storedSubjects));
+        }
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadUserData();
+  }, [navigate]);
 
   const handleMateriaClick = (subject: string) => {
     navigate(`/chat/${encodeURIComponent(subject)}`);
+  };
+
+  const handleLogout = () => {
+    // Limpar TODOS os dados do usuário do localStorage
+    sessionStorage.removeItem("user_id");
+    sessionStorage.removeItem("user_name");
+    sessionStorage.removeItem("subjects");
+    navigate("/");
   };
 
   return (
@@ -83,7 +210,8 @@ const Dashboard = () => {
               variant="ghost"
               size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
-              onClick={() => navigate("/")}
+              onClick={handleLogout}
+              title="Sair"
             >
               <LogOut className="h-5 w-5" />
             </Button>
@@ -132,8 +260,44 @@ const Dashboard = () => {
                 </div>
 
                 {/* Grid de Matérias */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {materias.map((subject, index) => (
+                {isLoading || isSyncing ? (
+                  <div className="text-center py-16">
+                    <div className="inline-flex flex-col items-center gap-4">
+                      <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                      <div className="text-center">
+                        <p className="text-lg font-medium text-foreground">
+                          {isSyncing ? "Sincronizando suas matérias do SIGAA..." : "Carregando suas matérias..."}
+                        </p>
+                        {isSyncing && (
+                          <>
+                            <div className="mt-4 w-64 mx-auto bg-muted rounded-full h-2 overflow-hidden">
+                              <div 
+                                className="bg-primary h-full transition-all duration-300"
+                                style={{ width: `${syncProgress}%` }}
+                              />
+                            </div>
+                            <p className="text-sm text-muted-foreground mt-2">
+                              {syncMessage || `${syncProgress}% concluído`}
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Aguarde, isso pode levar alguns minutos...
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : materias.length === 0 ? (
+                  <div className="text-center py-16 text-muted-foreground">
+                    <BookOpen className="h-16 w-16 mx-auto mb-4 opacity-50" />
+                    <p className="text-lg font-medium">Nenhuma matéria encontrada</p>
+                    <p className="text-sm mt-2">
+                      Faça login no SIGAA para sincronizar suas matérias
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {materias.map((subject, index) => (
                     <Card
                       key={index}
                       className="group cursor-pointer border-0 shadow-card hover:shadow-card-hover transition-all duration-300 hover:-translate-y-1 animate-slide-up"
@@ -166,8 +330,9 @@ const Dashboard = () => {
                         </div>
                       </CardContent>
                     </Card>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </main>
             </TabsContent>
 
