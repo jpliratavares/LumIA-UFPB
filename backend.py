@@ -5,9 +5,20 @@ import threading
 _MODEL_CACHE: Dict[str, object] = {}
 _MODEL_LOCK = threading.Lock()
 
+# Diretório compartilhado para materiais enviados via upload
+SHARED_DIR_NAME = "shared"
 
-def load_documents(data_dir: Path, subject: str = "") -> List[Dict[str, str]]:
+
+def load_documents(data_dir: Path, subject: str = "", include_shared: bool = True) -> List[Dict[str, str]]:
+    """
+    Carrega documentos de uma matéria.
+    
+    Se include_shared=True, também carrega documentos da pasta compartilhada (data/shared/<subject>/).
+    Isso permite que uploads feitos por um usuário sejam vistos por todos os usuários com a mesma matéria.
+    """
     docs: List[Dict[str, str]] = []
+    
+    # Carregar documentos específicos do usuário
     if data_dir.exists():
         for path in sorted(data_dir.glob('**/*')):
             if path.is_file() and path.suffix.lower() in {'.txt', '.md'}:
@@ -15,6 +26,18 @@ def load_documents(data_dir: Path, subject: str = "") -> List[Dict[str, str]]:
                 if text:
                     source = f"{subject}/{path.name}" if subject else str(path.name)
                     docs.append({'text': text, 'source': source})
+    
+    # Carregar documentos compartilhados (uploads de qualquer usuário)
+    if include_shared and subject:
+        shared_subject_dir = data_dir.parent.parent / SHARED_DIR_NAME / subject
+        if shared_subject_dir.exists():
+            for path in sorted(shared_subject_dir.glob('**/*')):
+                if path.is_file() and path.suffix.lower() in {'.txt', '.md'}:
+                    text = path.read_text(encoding='utf-8', errors='ignore').strip()
+                    if text:
+                        source = f"{subject}/{path.name}"
+                        docs.append({'text': text, 'source': source})
+    
     return docs
 
 

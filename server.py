@@ -490,6 +490,15 @@ def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)
     return {"status": "ok", "subject": body.subject, "file": str(target_path)}
 
 
+def _invalidate_all_user_caches(course_name: str) -> None:
+    """Invalida o cache de uma matéria para TODOS os usuários após upload compartilhado"""
+    for user_id in list(_stores.keys()):
+        user_stores = _stores.get(user_id, {})
+        user_metas = _store_meta.get(user_id, {})
+        user_stores.pop(course_name, None)
+        user_metas.pop(course_name, None)
+
+
 @app.post("/admin/upload-file")
 async def upload_file(
     file: UploadFile = File(...),
@@ -497,7 +506,7 @@ async def upload_file(
     course_name: str = Form(...),
     user_id: str = Depends(require_user_id)
 ):
-    """Upload de arquivo para uma matéria específica"""
+    """Upload de arquivo para uma matéria específica - salva em pasta compartilhada"""
     if not file.filename:
         raise HTTPException(status_code=400, detail="Nome do arquivo é obrigatório")
 
@@ -507,8 +516,9 @@ async def upload_file(
     if file_ext not in allowed_extensions:
         raise HTTPException(status_code=400, detail=f"Apenas arquivos PDF e TXT são permitidos. Recebido: {file_ext}")
 
-    # Criar diretório se não existir
-    target_dir = DATA_DIR / user_id / course_name
+    # Salvar em pasta COMPARTILHADA: data/shared/<course_name>/
+    from backend import SHARED_DIR_NAME
+    target_dir = DATA_DIR / SHARED_DIR_NAME / course_name
     target_dir.mkdir(parents=True, exist_ok=True)
 
     # Sanitizar nome do arquivo
@@ -522,11 +532,8 @@ async def upload_file(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro ao salvar arquivo: {str(e)}")
 
-    # Invalidar caches para reindexar
-    user_stores = _stores.get(user_id, {})
-    user_metas = _store_meta.get(user_id, {})
-    user_stores.pop(course_name, None)
-    user_metas.pop(course_name, None)
+    # Invalidar caches de TODOS os usuários para essa matéria
+    _invalidate_all_user_caches(course_name)
 
     return {
         "status": "ok",
@@ -536,7 +543,8 @@ async def upload_file(
             "tipo": file_ext[1:].upper(),  # Remove o ponto e deixa maiúsculo
             "url": str(target_path),
             "course_id": course_id,
-            "course_name": course_name
+            "course_name": course_name,
+            "compartilhado": True
         }
     }
 
@@ -553,9 +561,10 @@ async def upload_from_url(
     body: UrlUploadRequest,
     user_id: str = Depends(require_user_id)
 ):
-    """Baixa arquivo/página de uma URL e salva na matéria especificada"""
+    """Baixa arquivo/página de uma URL e salva na matéria especificada (compartilhado)"""
     import httpx
     from bs4 import BeautifulSoup
+    from backend import SHARED_DIR_NAME
     
     # Validar URL
     try:
@@ -574,8 +583,8 @@ async def upload_from_url(
         url_path = unquote(parsed_url.path)
         filename = Path(url_path).name or "documento"
     
-    # Criar diretório se não existir
-    target_dir = DATA_DIR / user_id / body.course_name
+    # Criar diretório COMPARTILHADO se não existir: data/shared/<course_name>/
+    target_dir = DATA_DIR / SHARED_DIR_NAME / body.course_name
     target_dir.mkdir(parents=True, exist_ok=True)
 
     # Baixar conteúdo
@@ -645,11 +654,8 @@ async def upload_from_url(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro ao processar conteúdo: {str(e)}")
 
-    # Invalidar caches para reindexar
-    user_stores = _stores.get(user_id, {})
-    user_metas = _store_meta.get(user_id, {})
-    user_stores.pop(body.course_name, None)
-    user_metas.pop(body.course_name, None)
+    # Invalidar caches de TODOS os usuários para essa matéria
+    _invalidate_all_user_caches(body.course_name)
 
     return {
         "status": "ok",
@@ -659,7 +665,8 @@ async def upload_from_url(
             "tipo": file_ext[1:].upper(),
             "url": str(target_path),
             "course_id": body.course_id,
-            "course_name": body.course_name
+            "course_name": body.course_name,
+            "compartilhado": True
         }
     }
 
