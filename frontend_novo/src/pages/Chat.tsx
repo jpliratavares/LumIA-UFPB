@@ -20,7 +20,8 @@ interface Message {
   type: "user" | "ai";
   content: string;
   timestamp: Date;
-  sources?: string[]; // Fontes dos materiais usados
+  sources?: string[];
+  model?: string; // Qual modelo de IA gerou a resposta
 }
 
 interface Material {
@@ -42,6 +43,7 @@ interface MessageResponse {
     score: number;
   }>;
   log?: string;
+  model?: string; // Qual modelo de IA gerou a resposta
 }
 
 const Chat = () => {
@@ -241,7 +243,8 @@ const Chat = () => {
         type: "ai",
         content: messageData.answer,
         timestamp: new Date(),
-        sources: sources.length > 0 ? [...new Set(sources)] : undefined // Remove duplicatas
+        sources: sources.length > 0 ? [...new Set(sources)] : undefined, // Remove duplicatas
+        model: messageData.model // Armazenar qual modelo foi usado
       };
 
       setMessages((prev) => [...prev, aiMessage]);
@@ -422,18 +425,25 @@ const Chat = () => {
                         </div>
                       </div>
                     )}
-                    <p
-                      className={`text-xs mt-2 ${
-                        message.type === "user"
-                          ? "text-primary-foreground/70"
-                          : "text-muted-foreground"
-                      }`}
-                    >
-                      {message.timestamp.toLocaleTimeString("pt-BR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 mt-2">
+                      <p
+                        className={`text-xs ${
+                          message.type === "user"
+                            ? "text-primary-foreground/70"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {message.timestamp.toLocaleTimeString("pt-BR", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                      {message.type === "ai" && message.model && (
+                        <p className="text-xs text-muted-foreground/60 italic">
+                          via {message.model}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

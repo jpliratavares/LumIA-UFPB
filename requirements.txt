@@ -5,3 +5,7 @@ numpy
 python-dotenv
 fastapi
 uvicorn
+httpx
+groq
+python-multipart
+beautifulsoup4

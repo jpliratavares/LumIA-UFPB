@@ -45,6 +45,121 @@ _stores: Dict[str, Dict[str, VectorStore]] = {}
 _store_meta: Dict[str, Dict[str, Dict[str, int]]] = {}
 _chats: Dict[str, Dict[str, Dict[str, List[Dict[str, str]]]]] = {}
 
+# arquivo de configuracao de limites de tokens
+TOKEN_LIMITS_FILE = Path(__file__).parent / "token_limits.json"
+_token_limits_cache: Dict[str, Dict[str, Any]] = {}  # cache em memoria
+
+
+def _load_token_limits() -> Dict[str, Dict[str, Any]]:
+    """Carrega limites de tokens do arquivo JSON"""
+    global _token_limits_cache
+    if TOKEN_LIMITS_FILE.exists():
+        try:
+            with open(TOKEN_LIMITS_FILE, 'r', encoding='utf-8') as f:
+                _token_limits_cache = json.load(f)
+        except Exception as e:
+            print(f"[token_limits] Erro ao carregar limites: {e}")
+            _token_limits_cache = {}
+    else:
+        _token_limits_cache = {}
+    return _token_limits_cache
+
+
+def _save_token_limits() -> None:
+    """Salva limites de tokens no arquivo JSON"""
+    try:
+        TOKEN_LIMITS_FILE.write_text(json.dumps(_token_limits_cache, indent=2), encoding='utf-8')
+    except Exception as e:
+        print(f"[token_limits] Erro ao salvar limites: {e}")
+
+
+def get_user_daily_limit(user_id: str) -> int:
+    """Retorna o limite diario de tokens para um usuario"""
+    limits = _load_token_limits()
+    default_limit = 100  # limite padrao se nao configurado
+    return limits.get(user_id, {}).get("daily_limit", default_limit)
+
+
+def get_user_usage_today(user_id: str) -> int:
+    """Retorna quantas perguntas/tokens o usuario ja usou hoje"""
+    from datetime import datetime
+    limits = _load_token_limits()
+    user_data = limits.get(user_id, {})
+    
+    # Verificar se a data eh de hoje
+    today = datetime.now().strftime("%Y-%m-%d")
+    if user_data.get("last_reset_date") != today:
+        # Reset counter se for um novo dia
+        user_data["last_reset_date"] = today
+        user_data["usage_today"] = 0
+        limits[user_id] = user_data
+        _save_token_limits()
+    
+    return user_data.get("usage_today", 0)
+
+
+def increment_user_usage(user_id: str) -> None:
+    """Incrementa o contador de uso de tokens do usuario para hoje"""
+    from datetime import datetime
+    limits = _load_token_limits()
+    user_data = limits.get(user_id, {})
+    
+    # Garantir que tem um limite padrao
+    if "daily_limit" not in user_data:
+        user_data["daily_limit"] = 100
+    
+    # Verificar se precisa fazer reset
+    today = datetime.now().strftime("%Y-%m-%d")
+    if user_data.get("last_reset_date") != today:
+        user_data["last_reset_date"] = today
+        user_data["usage_today"] = 0
+    
+    user_data["usage_today"] = user_data.get("usage_today", 0) + 1
+    limits[user_id] = user_data
+    _save_token_limits()
+
+
+def set_user_daily_limit(user_id: str, limit: int) -> None:
+    """Define o limite diario de tokens para um usuario"""
+    limits = _load_token_limits()
+    if user_id not in limits:
+        limits[user_id] = {}
+    limits[user_id]["daily_limit"] = limit
+    _save_token_limits()
+
+
+def check_token_limit(user_id: str) -> Tuple[bool, str]:
+    """
+    Verifica se o usuario pode enviar uma mensagem.
+    Retorna (pode_enviar, mensagem_descriptiva)
+    """
+    daily_limit = get_user_daily_limit(user_id)
+    usage_today = get_user_usage_today(user_id)
+    
+    if usage_today >= daily_limit:
+        remaining_seconds = _seconds_until_midnight()
+        return False, f"Limite diario atingido! Voce usou {usage_today}/{daily_limit} perguntas. Tente novamente amanha (em ~{remaining_seconds // 3600}h)."
+    
+    return True, f"Perguntas: {usage_today + 1}/{daily_limit}"
+
+
+def _seconds_until_midnight() -> int:
+    """Retorna quantidade de segundos ate a proxima meia-noite"""
+    from datetime import datetime, date
+    now = datetime.now()
+    midnight = datetime.combine(date.today(), datetime.min.time()).replace(day=date.today().day + 1)
+    if date.today().month == 12 and date.today().day == 31:
+        midnight = datetime.combine(date.today().replace(year=date.today().year + 1, month=1, day=1), datetime.min.time())
+    else:
+        midnight = datetime.combine(date.today().replace(day=date.today().day + 1), datetime.min.time())
+    
+    delta = midnight - now
+    return int(delta.total_seconds())
+
+
+# Carregar limites ao iniciar
+_load_token_limits()
+
 
 class CreateChatRequest(BaseModel):
     subject: str
@@ -69,6 +184,7 @@ class MessageResponse(BaseModel):
     answer: str
     hits: List[Hit]
     log: str | None = None
+    model: str = "FAISS"
 
 
 class UploadRequest(BaseModel):
@@ -165,13 +281,15 @@ Responda em portugues brasileiro. Seja direto e cordial.
     ]
 
 
-def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Dict[str, str]]) -> Tuple[str, str | None]:
+def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Dict[str, str]]) -> Tuple[str, str | None, str]:
+    """Retorna (resposta, erro_msg, modelo_usado)"""
     if not hits:
-        return "Nao tenho informacoes suficientes sobre o assunto.", None
+        return "Nao tenho informacoes suficientes sobre o assunto.", None, "FAISS"
     if not GROQ_API_KEY:
         return (
             "Nao tenho informacoes suficientes sobre o assunto.",
             "Groq desabilitado: defina GROQ_API_KEY no .env",
+            "FAISS",
         )
     try:
         from groq import Groq
@@ -187,9 +305,9 @@ def answer_with_groq(question: str, hits: List[Dict[str, str]], history: List[Di
         if hits:
             fontes = ", ".join({h["source"] for h in hits})
             text += f"\n\nFontes: {fontes}"
-        return text, None
+        return text, None, GROQ_MODEL
     except Exception as exc:
-        return "Nao tenho informacoes suficientes sobre o assunto.", f"Groq falhou: {exc}."
+        return "Nao tenho informacoes suficientes sobre o assunto.", f"Groq falhou: {exc}.", "FAISS"
 
 
 def list_subjects(user_id: str) -> List[str]:
@@ -455,6 +573,14 @@ def create_chat(body: CreateChatRequest, user_id: str = Depends(require_user_id)
 
 @app.post("/chat/{chat_id}/message", response_model=MessageResponse)
 def send_message(chat_id: str, body: MessageRequest, user_id: str = Depends(require_user_id)):
+    # Verificar se o usuário pode enviar uma mensagem (limite de tokens)
+    can_use, limit_message = check_token_limit(user_id)
+    if not can_use:
+        raise HTTPException(
+            status_code=429,  # Too Many Requests
+            detail=limit_message
+        )
+    
     user_chats = _chats.get(user_id, {})
     chat = user_chats.get(chat_id)
     if not chat:
@@ -466,12 +592,15 @@ def send_message(chat_id: str, body: MessageRequest, user_id: str = Depends(requ
     chat["messages"].append(user_msg)
 
     hits = store.search(body.message, TOP_K)
-    answer, log_msg = answer_with_groq(body.message, hits, chat["messages"])
+    answer, log_msg, model_used = answer_with_groq(body.message, hits, chat["messages"])
 
     assistant_msg = {"role": "assistant", "content": answer}
     chat["messages"].append(assistant_msg)
+    
+    # Incrementar uso de tokens/perguntas do usuário
+    increment_user_usage(user_id)
 
-    return {"answer": answer, "hits": hits, "log": log_msg}
+    return {"answer": answer, "hits": hits, "log": log_msg, "model": model_used}
 
 
 @app.post("/admin/material", dependencies=[Depends(require_admin)])
@@ -744,6 +873,103 @@ def download_sigaa_file(course_id: str, file_index: int, user_id: str = Depends(
         "status": "download_initiated",
         "file": file_info,
         "message": "Download será implementado em breve"
+    }
+
+
+# ======================== ENDPOINTS DE ADMIN - GERENCIAMENTO DE LIMITES ========================
+
+class SetTokenLimitRequest(BaseModel):
+    daily_limit: int
+
+
+class UserTokenStats(BaseModel):
+    user_id: str
+    daily_limit: int
+    usage_today: int
+    last_reset_date: str | None
+
+
+@app.get("/api/admin/users/token-limits", dependencies=[Depends(require_admin)])
+def list_all_user_limits():
+    """Lista todos os usuários e seus limites de tokens - APENAS ADMIN"""
+    limits = _load_token_limits()
+    
+    users_list = []
+    for user_id, user_data in limits.items():
+        users_list.append({
+            "user_id": user_id,
+            "daily_limit": user_data.get("daily_limit", 100),
+            "usage_today": user_data.get("usage_today", 0),
+            "last_reset_date": user_data.get("last_reset_date", None)
+        })
+    
+    return {"users": users_list}
+
+
+@app.get("/api/admin/users/{user_id}/token-stats", dependencies=[Depends(require_admin)])
+def get_user_token_stats(user_id: str):
+    """Retorna estatísticas de tokens de um usuário específico - APENAS ADMIN"""
+    limits = _load_token_limits()
+    user_data = limits.get(user_id, {})
+    
+    return {
+        "user_id": user_id,
+        "daily_limit": user_data.get("daily_limit", 100),
+        "usage_today": user_data.get("usage_today", 0),
+        "last_reset_date": user_data.get("last_reset_date", None)
+    }
+
+
+@app.post("/api/admin/users/{user_id}/token-limit", dependencies=[Depends(require_admin)])
+def set_user_token_limit(user_id: str, body: SetTokenLimitRequest):
+    """Define o limite diário de tokens para um usuário - APENAS ADMIN"""
+    if body.daily_limit <= 0:
+        raise HTTPException(status_code=400, detail="Limite deve ser maior que 0")
+    
+    set_user_daily_limit(user_id, body.daily_limit)
+    
+    return {
+        "status": "ok",
+        "user_id": user_id,
+        "daily_limit": body.daily_limit,
+        "message": f"Limite de {body.daily_limit} perguntas/dia definido para {user_id}"
+    }
+
+
+@app.post("/api/admin/users/{user_id}/reset-usage", dependencies=[Depends(require_admin)])
+def reset_user_usage(user_id: str):
+    """Reseta o contador de uso diário de um usuário - APENAS ADMIN"""
+    from datetime import datetime
+    limits = _load_token_limits()
+    
+    if user_id not in limits:
+        limits[user_id] = {}
+    
+    limits[user_id]["usage_today"] = 0
+    limits[user_id]["last_reset_date"] = datetime.now().strftime("%Y-%m-%d")
+    _save_token_limits()
+    
+    return {
+        "status": "ok",
+        "user_id": user_id,
+        "message": f"Contador de uso resetado para {user_id}"
+    }
+
+
+@app.get("/api/user/token-info", )
+def get_user_token_info(user_id: str = Depends(require_user_id)):
+    """Retorna informação de limites e uso para o usuário atual"""
+    daily_limit = get_user_daily_limit(user_id)
+    usage_today = get_user_usage_today(user_id)
+    can_use, message = check_token_limit(user_id)
+    
+    return {
+        "user_id": user_id,
+        "daily_limit": daily_limit,
+        "usage_today": usage_today,
+        "can_use": can_use,
+        "message": message,
+        "remaining": max(0, daily_limit - usage_today)
     }
 
 

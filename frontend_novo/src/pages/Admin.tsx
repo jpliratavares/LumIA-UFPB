@@ -16,6 +16,8 @@ import {
   X,
   CheckCircle,
   AlertCircle,
+  Lock,
+  Users,
 } from "lucide-react";
 
 interface Material {
@@ -34,6 +36,13 @@ interface Course {
   source?: 'sigaa' | 'filesystem';
 }
 
+interface UserTokenLimit {
+  user_id: string;
+  daily_limit: number;
+  usage_today: number;
+  last_reset_date: string | null;
+}
+
 const Admin = () => {
   const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[]>([]);
@@ -41,6 +50,14 @@ const Admin = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+
+  // Estados para limites de tokens
+  const [userLimits, setUserLimits] = useState<UserTokenLimit[]>([]);
+  const [isLoadingLimits, setIsLoadingLimits] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [newLimitValue, setNewLimitValue] = useState<number>(100);
+  const [adminUser, setAdminUser] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
 
   // Novo material sendo adicionado
   const [newMaterial, setNewMaterial] = useState({
@@ -128,6 +145,115 @@ const Admin = () => {
       setMessage({ type: 'error', text: 'Erro ao carregar cursos e matérias' });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadUserLimits = async () => {
+    if (!adminUser || !adminPassword) {
+      setMessage({ type: 'error', text: 'Credenciais de admin são obrigatórias' });
+      return;
+    }
+
+    try {
+      setIsLoadingLimits(true);
+      const auth = btoa(`${adminUser}:${adminPassword}`);
+      
+      const response = await fetch('/api/admin/users/token-limits', {
+        headers: {
+          'Authorization': `Basic ${auth}`
+        }
+      });
+
+      if (!response.ok) {
+        if (response.status === 403) {
+          throw new Error('Credenciais de admin inválidas');
+        }
+        throw new Error(`Erro ao carregar limites: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setUserLimits(data.users || []);
+      setMessage({ type: 'success', text: 'Limites carregados com sucesso!' });
+      setTimeout(() => setMessage(null), 3000);
+    } catch (error) {
+      console.error("Erro ao carregar limites:", error);
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Erro ao carregar limites' });
+    } finally {
+      setIsLoadingLimits(false);
+    }
+  };
+
+  const handleSetLimit = async (userId: string, newLimit: number) => {
+    if (newLimit <= 0) {
+      setMessage({ type: 'error', text: 'Limite deve ser maior que 0' });
+      return;
+    }
+
+    if (!adminUser || !adminPassword) {
+      setMessage({ type: 'error', text: 'Credenciais de admin são obrigatórias' });
+      return;
+    }
+
+    try {
+      const auth = btoa(`${adminUser}:${adminPassword}`);
+      
+      const response = await fetch(`/api/admin/users/${userId}/token-limit`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Basic ${auth}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ daily_limit: newLimit })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erro ao definir limite: ${response.status}`);
+      }
+
+      // Atualizar lista local
+      setUserLimits(prev => prev.map(u => 
+        u.user_id === userId ? { ...u, daily_limit: newLimit } : u
+      ));
+      
+      setEditingUserId(null);
+      setMessage({ type: 'success', text: `Limite de ${newLimit} perguntas/dia definido para ${userId}` });
+      setTimeout(() => setMessage(null), 3000);
+    } catch (error) {
+      console.error("Erro ao definir limite:", error);
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Erro ao definir limite' });
+    }
+  };
+
+  const handleResetUsage = async (userId: string) => {
+    if (!adminUser || !adminPassword) {
+      setMessage({ type: 'error', text: 'Credenciais de admin são obrigatórias' });
+      return;
+    }
+
+    try {
+      const auth = btoa(`${adminUser}:${adminPassword}`);
+      
+      const response = await fetch(`/api/admin/users/${userId}/reset-usage`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Basic ${auth}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erro ao resetar uso: ${response.status}`);
+      }
+
+      // Atualizar lista local
+      setUserLimits(prev => prev.map(u => 
+        u.user_id === userId ? { ...u, usage_today: 0 } : u
+      ));
+      
+      setMessage({ type: 'success', text: `Uso diário resetado para ${userId}` });
+      setTimeout(() => setMessage(null), 3000);
+    } catch (error) {
+      console.error("Erro ao resetar uso:", error);
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Erro ao resetar uso' });
     }
   };
 
@@ -430,9 +556,10 @@ const Admin = () => {
         )}
 
         <Tabs defaultValue="materials" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="materials">Gerenciar Materiais</TabsTrigger>
             <TabsTrigger value="courses">Visualizar Cursos</TabsTrigger>
+            <TabsTrigger value="tokens">Limites de Tokens</TabsTrigger>
           </TabsList>
 
           <TabsContent value="materials" className="space-y-6">
@@ -718,6 +845,172 @@ const Admin = () => {
                   </Card>
                 ))}
               </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="tokens" className="space-y-6">
+            {/* Autenticação Admin */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-5 w-5" />
+                  Autenticação de Admin
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">
+                      Usuário Admin
+                    </label>
+                    <Input
+                      type="text"
+                      placeholder="admin"
+                      value={adminUser}
+                      onChange={(e) => setAdminUser(e.target.value)}
+                      disabled={userLimits.length > 0}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">
+                      Senha Admin
+                    </label>
+                    <Input
+                      type="password"
+                      placeholder="••••••••"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      disabled={userLimits.length > 0}
+                    />
+                  </div>
+                </div>
+                <Button
+                  onClick={loadUserLimits}
+                  disabled={isLoadingLimits || userLimits.length > 0}
+                  className="w-full"
+                >
+                  {isLoadingLimits ? 'Carregando...' : 'Carregar Limites de Usuários'}
+                </Button>
+                {userLimits.length > 0 && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setUserLimits([]);
+                      setAdminUser("");
+                      setAdminPassword("");
+                    }}
+                    className="w-full"
+                  >
+                    Desconectar
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Lista de Usuários e seus Limites */}
+            {userLimits.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5" />
+                    Limites de Tokens dos Usuários
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground mt-2">
+                    Total de usuários: {userLimits.length}
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3 max-h-96 overflow-y-auto">
+                    {userLimits.map((user) => (
+                      <div
+                        key={user.user_id}
+                        className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition"
+                      >
+                        <div className="flex-1">
+                          <p className="font-medium">{user.user_id}</p>
+                          <div className="text-sm text-muted-foreground mt-1">
+                            <p>
+                              Usou hoje: <span className="font-semibold text-foreground">{user.usage_today}/{user.daily_limit}</span> perguntas
+                            </p>
+                            {user.last_reset_date && (
+                              <p className="text-xs mt-1">
+                                Último reset: {user.last_reset_date}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {editingUserId === user.user_id ? (
+                            <div className="flex items-center gap-2">
+                              <Input
+                                type="number"
+                                min="1"
+                                value={newLimitValue}
+                                onChange={(e) => setNewLimitValue(parseInt(e.target.value))}
+                                className="w-20"
+                              />
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={() => handleSetLimit(user.user_id, newLimitValue)}
+                              >
+                                <Save className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setEditingUserId(null)}
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="text-right">
+                                <Badge variant="secondary" className="text-base px-3 py-1">
+                                  {user.daily_limit} /dia
+                                </Badge>
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditingUserId(user.user_id);
+                                  setNewLimitValue(user.daily_limit);
+                                }}
+                              >
+                                Editar
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleResetUsage(user.user_id)}
+                                title="Resetar uso diário"
+                              >
+                                Resetar
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {userLimits.length === 0 && adminUser && adminPassword && !isLoadingLimits && (
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center py-8">
+                    <Users className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
+                    <p className="text-muted-foreground">
+                      Nenhum usuário encontrado.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
             )}
           </TabsContent>
         </Tabs>
