@@ -6,12 +6,17 @@ from urllib.parse import unquote
 
 import httpx
 from bs4 import BeautifulSoup
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
+from app.services.materials_service import list_subject_files
 from app.schemas import UploadRequest, UrlUploadRequest, SetTokenLimitRequest
-from app.security import require_admin_or_uploader, require_user_id, sanitize_filename, validate_path_component, validate_url
-from app.services.rag_service import invalidate_shared
+from app.security import require_admin_or_uploader, require_professor_or_admin, require_user_id, sanitize_filename, validate_path_component, validate_url
+from app.services.professor_service import get_professor_subjects, is_professor_of
+from app.services.questions_service import get_subjects_with_questions
+from app.services.analytics_service import get_analytics_by_subject
+from app.services.rag_service import invalidate_shared, trigger_index_subject, trigger_index_user_subject
+from app.services.backoffice_service import get_backoffice_stats
 from app.services.token_service import (
     get_all_limits,
     get_user_daily_limit,
@@ -22,11 +27,62 @@ from app.services.token_service import (
 )
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin_or_uploader)])
+router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-@router.post("/material")
-def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)):
+def _admin_deps():
+    return Depends(require_admin_or_uploader)
+
+
+@router.get("/backoffice", dependencies=[Depends(require_admin_or_uploader)])
+def get_backoffice():
+    """Métricas gerais do LumIA: documentos indexados, chunks, usuários, perguntas, tokens."""
+    return get_backoffice_stats()
+
+
+@router.get("/analytics")
+def get_analytics(
+    user_id: str = Depends(require_professor_or_admin),
+    subject: str | None = None,  # query param: filtrar por matéria
+):
+    """
+    Retorna analytics completo por matéria: total_questions, unique_users,
+    top_questions, by_category, by_period, questions_sample.
+    Acesso: admin ou professor (PROFESSOR_DEV_IDS em dev).
+    """
+    available = get_subjects_with_questions()
+    if user_id == "admin":
+        subjects = available
+    else:
+        prof_subjects = get_professor_subjects(user_id)
+        subjects = prof_subjects if prof_subjects else available
+
+    if subject:
+        if user_id != "admin" and not is_professor_of(user_id, subject):
+            raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
+        subjects = [subject] if subject in available else []
+
+    result = []
+    for subj in subjects:
+        data = get_analytics_by_subject(subj)
+        result.append({
+            "subject": data["subject"],
+            "total_questions": data["total_questions"],
+            "unique_users": data["unique_users"],
+            "top_questions": data["top_questions"],
+            "by_category": data["by_category"],
+            "by_period": data["by_period"],
+            "questions_sample": data["questions_sample"],
+        })
+    return {"subjects": result}
+
+
+@router.post("/material", dependencies=[Depends(require_admin_or_uploader)])
+def upload_material(
+    background_tasks: BackgroundTasks,
+    body: UploadRequest,
+    user_id: str = Depends(require_user_id),
+):
     user_id = validate_path_component(user_id)
     subject = validate_path_component(body.subject)
     filename = sanitize_filename(body.filename) or "sem_nome"
@@ -37,8 +93,9 @@ def upload_material(body: UploadRequest, user_id: str = Depends(require_user_id)
     target_path.write_text(body.content, encoding="utf-8")
 
     invalidate_shared(subject)
+    background_tasks.add_task(trigger_index_user_subject, user_id, subject)
     logger.info("Material salvo em %s", target_path)
-    return {"status": "ok", "subject": subject, "file": str(target_path)}
+    return {"status": "ok", "indexing_status": "in_progress", "subject": subject, "file": str(target_path)}
 
 
 def _normalize_subject_for_folder(name: str) -> str:
@@ -49,54 +106,17 @@ def _normalize_subject_for_folder(name: str) -> str:
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
 
 
-@router.get("/subjects/{subject}/files")
-def list_subject_files(subject: str, user_id: str = Depends(require_user_id)):
-    """Lista arquivos de uma matéria (shared + pasta do usuário)."""
+@router.get("/subjects/{subject}/files", dependencies=[Depends(require_admin_or_uploader)])
+def admin_list_subject_files(subject: str, user_id: str = Depends(require_user_id)):
+    """Lista arquivos de uma matéria (shared + pasta do usuário). Acesso admin/uploader."""
     user_id = validate_path_component(user_id)
     subject = validate_path_component(subject)
-    subject_norm = _normalize_subject_for_folder(subject)
-    # Tentar variações (CALCULO_I vs CALCULO I) para compatibilidade
-    candidates = [subject_norm, subject_norm.replace("_", " "), subject.replace(" ", "_")]
-
-    files: list[dict] = []
-    seen_names: set[str] = set()
-    seen_dirs: set[str] = set()
-
-    def add_from_dir(base_dir: Path, subject_folder: str) -> None:
-        target = base_dir / subject_folder
-        if not target.exists() or not target.is_dir():
-            return
-        if str(target) in seen_dirs:
-            return
-        seen_dirs.add(str(target))
-        for path in sorted(target.glob("**/*")):
-            if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS:
-                name = path.name
-                if name in seen_names:
-                    continue
-                seen_names.add(name)
-                ext = path.suffix.lower()
-                tipo = ext[1:].upper() if len(ext) > 1 else "TXT"
-                files.append({
-                    "id": str(uuid.uuid4()),
-                    "nome": name,
-                    "tipo": tipo,
-                    "url": str(path),
-                    "course_id": f"local_{subject_norm.lower()}",
-                    "course_name": subject_norm.replace("_", " "),
-                    "compartilhado": base_dir.name == SHARED_DIR_NAME,
-                })
-
-    for cand in candidates:
-        add_from_dir(DATA_DIR / SHARED_DIR_NAME, cand)
-    for cand in candidates:
-        add_from_dir(DATA_DIR / user_id, cand)
-
-    return {"files": files}
+    return {"files": list_subject_files(user_id, subject)}
 
 
-@router.post("/upload-file")
+@router.post("/upload-file", dependencies=[Depends(require_admin_or_uploader)])
 async def upload_file(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     course_id: str = Form(...),
     course_name: str = Form(...),
@@ -130,8 +150,10 @@ async def upload_file(
         raise HTTPException(status_code=500, detail=f"Erro ao salvar: {e}")
 
     invalidate_shared(course_name)
+    background_tasks.add_task(trigger_index_subject, course_name)
     return {
         "status": "ok",
+        "indexing_status": "in_progress",
         "file": {
             "id": str(uuid.uuid4()),
             "nome": safe_name,
@@ -144,8 +166,12 @@ async def upload_file(
     }
 
 
-@router.post("/upload-url")
-async def upload_from_url(body: UrlUploadRequest, user_id: str = Depends(require_user_id)):
+@router.post("/upload-url", dependencies=[Depends(require_admin_or_uploader)])
+async def upload_from_url(
+    background_tasks: BackgroundTasks,
+    body: UrlUploadRequest,
+    user_id: str = Depends(require_user_id),
+):
     user_id = validate_path_component(user_id)
     course_name = validate_path_component(body.course_name)
     course_name = _normalize_subject_for_folder(course_name)
@@ -205,8 +231,10 @@ async def upload_from_url(body: UrlUploadRequest, user_id: str = Depends(require
         raise HTTPException(status_code=500, detail=f"Erro ao processar: {e}")
 
     invalidate_shared(course_name)
+    background_tasks.add_task(trigger_index_subject, course_name)
     return {
         "status": "ok",
+        "indexing_status": "in_progress",
         "file": {
             "id": str(uuid.uuid4()),
             "nome": safe_name,
@@ -217,5 +245,4 @@ async def upload_from_url(body: UrlUploadRequest, user_id: str = Depends(require
             "compartilhado": True,
         },
     }
-
 

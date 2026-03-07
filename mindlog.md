@@ -1,0 +1,22 @@
+Contexto rápido (para reabrir em outro chat)
+- Projeto: LumIA-UFPB (não confundir com sigaa-api-master). Node 20.19.6 em WSL. Backend FastAPI + frontend Vite.
+- Objetivo: logar no SIGAA UFPB e baixar materiais. URL oficial: https://sigaa.ufpb.br.
+- sigaa_sync.js: força SigaaLoginUFPB, polyfill File, base URL forçada, cookies persistidos em data/<user_id>/cookies.json, logs de base URL/início de login. Salva landing.html em data/<user_id>/_debug no erro/sucesso do login.
+- Patches no node_modules (em LumIA-UFPB/node_modules/sigaa-api/dist):
+  - sigaa-login-ufpb.js: envia form:width/height/entrar; logs snippet em erro.
+  - sigaa-main.js: loginInstance forçado para SigaaLoginUFPB.
+  - sigaa-page.js: ignora redirect expirada.jsp (não lança erro) e loga redirects.
+  - sigaa-http.js followAllRedirect: evita redirects para outro host/expirada; corrigido para usar this.httpSession.getURL('/') ou httpSession.url com null-check e loga baseUrl indefinido. Em redirects para outro host/expirada, força GET no host base mantendo path; se baseUrl indefinido, segue redirect bruto.
+  - sigaa-login-ufpb.js: loga url/status do getLoginForm; quando não há action salva logon-debug.html. Se o GET inicial vier com redirect para outro host (ex: ifsc), re-faz GET no host base forçado.
+  - sigaa-http.js (requestPage): antes de criar SigaaPage, se Location apontar para host diferente ou expirada.jsp, remove o header (para não seguir redirect externo).
+  - sigaa-http-session.js: construtor agora força URL base contendo ufpb; se não for, redefine para https://sigaa.ufpb.br.
+- Sintoma atual: script ainda recebe 302 para https://sigaa.ifsc.edu.br/sigaa/expirada.jsp e, após ignorar, parseLoginForm falha com "No action form on login page" (landing.html salva mostra página pública com banner "Sua sessão foi expirada"). curl -I https://sigaa.ufpb.br/sigaa/logon.jsf retorna 200 no WSL.
+- Última tentativa de login: node sigaa_sync.js ... => 302 redirect ifsc/expirada, landing sem form de login, erro "No action form on login page."
+- chat-log: ../LumIA-UFPB/chat-log.md resume o histórico.
+Atualizacao 2025-12-06
+- Acrescentados logs de status/location/bodyLen em sigaa-http.js; followAllRedirect usa session em vez de httpSession apenas.
+- sigaa-login-ufpb.js agora for�a form:width/height, salva login-invalid.html com snippet, loga payload (sem senha) e remove retry autom�tico; desktopLogin loga username/senhaLen.
+- sigaa_sync.js loga bodyLen do landing e salva landing.html quando err.page existe.
+- Execu��es mostraram que antes havia retry postando credenciais vazias; retry removido. Ainda assim o servidor retorna p�gina de login com banner "Usuario e/ou senha invalidos" (ver login-invalid.html e data/<user>/_debug/landing.html).
+- �ltimo run mostrou uma chamada a desktopLogin com username vazio antes da tentativa correta; motivo ainda a investigar (poss�vel chamada duplicada).
+- cookies.json ainda n�o existe porque o login n�o concluiu.

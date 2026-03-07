@@ -45,6 +45,17 @@ app.include_router(sigaa.router)
 async def startup():
     _load_token_limits()
     asyncio.create_task(_periodic_save())
+    # Pré-carregar modelo de embeddings em background (evita ~2 min na 1ª requisição)
+    def _preload_embeddings():
+        try:
+            from app.config import USE_CHROMADB, EMBEDDING_MODEL
+            if USE_CHROMADB:
+                from app.core.vectorstore import _load_embedding_model
+                _load_embedding_model(EMBEDDING_MODEL)
+                logger.info("Modelo de embeddings pré-carregado")
+        except Exception as e:
+            logger.warning("Pré-carga de embeddings falhou: %s", e)
+    asyncio.get_event_loop().run_in_executor(None, _preload_embeddings)
     logger.info("LumIA API iniciada")
 
 

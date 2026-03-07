@@ -46,6 +46,57 @@ def require_admin(
     )
 
 
+def require_professor_or_admin(
+    authorization: Optional[str] = Header(None),
+    x_admin_user: Optional[str] = Header(None),
+    x_admin_pass: Optional[str] = Header(None),
+    x_user_id: Optional[str] = Header(None),
+) -> str:
+    """
+    Permite acesso se: (a) admin OU (b) professor (PROFESSOR_DEV_IDS ou professor_subjects).
+    Retorna user_id para uso na rota. Admin sem user_id retorna 'admin'.
+    """
+    from app.services.professor_service import is_professor_of
+
+    # 1. Admin
+    if authorization and authorization.lower().startswith("basic "):
+        try:
+            decoded = base64.b64decode(authorization.split(" ", 1)[1]).decode()
+            user, pwd = decoded.split(":", 1)
+            _check_admin(user, pwd)
+            return "admin"
+        except HTTPException:
+            pass
+    if x_admin_user and x_admin_pass:
+        try:
+            _check_admin(x_admin_user, x_admin_pass)
+            return "admin"
+        except HTTPException:
+            pass
+
+    # 2. Professor (token ou X-User-Id)
+    user_id = None
+    if authorization and authorization.lower().startswith("bearer "):
+        try:
+            token = authorization.split(" ", 1)[1]
+            user_id = decode_token(token)
+        except HTTPException:
+            pass
+    elif x_user_id:
+        try:
+            user_id = validate_path_component(x_user_id)
+        except HTTPException:
+            pass
+
+    if user_id and is_professor_of(user_id):
+        return user_id
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Acesso restrito a professores ou administradores.",
+    )
+
+
 def require_admin_or_uploader(
     authorization: Optional[str] = Header(None),
     x_admin_user: Optional[str] = Header(None),

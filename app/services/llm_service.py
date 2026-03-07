@@ -48,7 +48,7 @@ async def classify_prompt(question: str) -> Tuple[PromptTipo, str]:
 
     client = _get_groq_client()
     system = (
-        "Você classifica mensagens de usuário para um assistente acadêmico. "
+        "Você classifica mensagens de usuário para o LumIA (assistente acadêmico da UFPB). "
         "Responda APENAS com JSON: {\"tipo\": \"quick\" ou \"rag\", \"query\": \"texto\"}. "
         "quick = saudação, despedida, mensagem curta sem pergunta de conteúdo, fora do escopo. "
         "rag = pergunta sobre conceitos, definições, exercícios, conteúdo dos materiais da disciplina. "
@@ -129,7 +129,7 @@ def _split_hits_into_chunks(
         "Contexto recuperado:\n\nResponda em portugues brasileiro."
     )
     system_tokens = _estimate_tokens(
-        "Você é um assistente acadêmico para a UFPB. Responda APENAS usando o contexto fornecido."
+        "Você é o LumIA, assistente acadêmico da UFPB. Responda APENAS usando o contexto fornecido."
     )
     budget_per_chunk = max_tokens - overhead - system_tokens - 100  # margem
 
@@ -175,7 +175,7 @@ Historico recente:
 Responda em portugues brasileiro. Seja cordial e breve.
 """
         system_content = (
-            "Você é um assistente acadêmico para a UFPB. "
+            "Você é o LumIA, assistente acadêmico da UFPB. "
             "O usuário enviou uma saudação ou mensagem que não requer busca nos materiais. "
             "Responda de forma cordial e convide-o a fazer uma pergunta sobre o conteúdo da disciplina. "
             "Mantenha-se no escopo: você ajuda com dúvidas sobre os materiais das disciplinas."
@@ -204,7 +204,7 @@ Historico recente:
 Responda em portugues brasileiro. Seja direto e cordial.
 """
         system_content = (
-            "Você é um assistente acadêmico para a UFPB. "
+            "Você é o LumIA, assistente acadêmico da UFPB. "
             "Responda APENAS usando o contexto fornecido dos materiais da disciplina. "
             "Nunca invente informações ou responda sobre assuntos fora dos materiais. "
             "Se não houver contexto suficiente, diga que a pergunta está fora do escopo "
@@ -320,3 +320,46 @@ async def answer_with_groq(
         else:
             msg = "Nao tenho informacoes suficientes sobre o assunto."
         return msg, f"Groq falhou: {exc}.", "FAISS"
+
+
+def extract_topics_from_questions(questions: List[str]) -> List[str]:
+    """
+    Extrai o tópico principal de cada pergunta via LLM (2-5 palavras).
+    Retorna lista de tópicos na mesma ordem. Em caso de erro, retorna a pergunta truncada.
+    """
+    if not questions or not GROQ_API_KEY:
+        return [q[:40] + "…" if len(q) > 40 else q for q in questions] if questions else []
+
+    try:
+        from groq import Groq
+        client = Groq(api_key=GROQ_API_KEY)
+    except Exception:
+        return [q[:40] + "…" if len(q) > 40 else q for q in questions]
+
+    numbered = "\n".join(f"{i+1}. {q[:200]}" for i, q in enumerate(questions))
+    system = (
+        "Você extrai o tópico principal de perguntas acadêmicas. "
+        "Para cada pergunta, retorne APENAS o tópico em 2-5 palavras (ex: 'Limites', 'Derivadas', 'Regra da cadeia'). "
+        "Responda com os tópicos na MESMA ORDEM, um por linha, sem numeração."
+    )
+    user = f"Perguntas:\n{numbered}\n\nListe os tópicos, um por linha:"
+
+    try:
+        completion = client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=0.1,
+            max_tokens=300,
+        )
+        text = completion.choices[0].message.content.strip()
+        lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
+        while len(lines) < len(questions):
+            q = questions[len(lines)]
+            lines.append(q[:40] + "…" if len(q) > 40 else q)
+        return lines[: len(questions)]
+    except Exception as exc:
+        logger.warning("Falha ao extrair tópicos: %s", exc)
+        return [q[:40] + "…" if len(q) > 40 else q for q in questions]

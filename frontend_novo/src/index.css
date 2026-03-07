@@ -35,6 +35,13 @@
     
     --radius: 0.75rem;
     
+    /* Chart colors */
+    --chart-1: 215 76% 26%;
+    --chart-2: 37 89% 60%;
+    --chart-3: 215 60% 50%;
+    --chart-4: 160 60% 45%;
+    --chart-5: 280 65% 55%;
+    
     /* Custom tokens */
     --ufpb-blue: 215 76% 26%;
     --ufpb-gold: 37 89% 60%;
@@ -81,6 +88,12 @@
     --border: 215 40% 22%;
     --input: 215 40% 22%;
     --ring: 37 89% 60%;
+    
+    --chart-1: 37 89% 60%;
+    --chart-2: 215 76% 45%;
+    --chart-3: 215 60% 55%;
+    --chart-4: 160 60% 50%;
+    --chart-5: 280 65% 60%;
     
     --ufpb-blue: 215 76% 45%;
     --ufpb-gold: 37 89% 60%;

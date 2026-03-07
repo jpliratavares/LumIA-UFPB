@@ -19,6 +19,7 @@ import {
   AlertCircle,
   Lock,
   Users,
+  LayoutDashboard,
 } from "lucide-react";
 
 interface Material {
@@ -385,8 +386,11 @@ const Admin = () => {
       // Limpar input de arquivo
       event.target.value = '';
 
-      setMessage({ type: 'success', text: 'Arquivo enviado com sucesso!' });
-      setTimeout(() => setMessage(null), 3000);
+      const msg = result.indexing_status === 'in_progress'
+        ? 'Arquivo enviado com sucesso! Indexação em andamento...'
+        : 'Arquivo enviado com sucesso!';
+      setMessage({ type: 'success', text: msg });
+      setTimeout(() => setMessage(null), 5000);
 
     } catch (error) {
       console.error("Erro no upload:", error);
@@ -443,8 +447,11 @@ const Admin = () => {
       // Limpar formulário
       setNewMaterial({ nome: "", tipo: "PDF", url: "" });
 
-      setMessage({ type: 'success', text: 'Documentação baixada com sucesso!' });
-      setTimeout(() => setMessage(null), 3000);
+      const msg = result.indexing_status === 'in_progress'
+        ? 'Documentação baixada com sucesso! Indexação em andamento...'
+        : 'Documentação baixada com sucesso!';
+      setMessage({ type: 'success', text: msg });
+      setTimeout(() => setMessage(null), 5000);
 
     } catch (error) {
       console.error("Erro no upload de URL:", error);
@@ -545,12 +552,24 @@ const Admin = () => {
               </p>
             </div>
           </div>
-          <Badge
-            variant="secondary"
-            className="bg-primary-foreground/20 text-primary-foreground border-0"
-          >
-            Admin
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/backoffice")}
+              title="Backoffice"
+            >
+              <LayoutDashboard className="h-4 w-4 mr-1" />
+              Backoffice
+            </Button>
+            <Badge
+              variant="secondary"
+              className="bg-primary-foreground/20 text-primary-foreground border-0"
+            >
+              Admin
+            </Badge>
+          </div>
         </div>
       </header>
 

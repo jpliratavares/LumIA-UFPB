@@ -16,6 +16,8 @@ import {
   Users,
   LogOut,
   Settings,
+  BarChart3,
+  LayoutDashboard,
 } from "lucide-react";
 
 const Dashboard = () => {
@@ -187,7 +189,26 @@ const Dashboard = () => {
               variant="ghost"
               size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/analytics")}
+              title="Analytics"
+            >
+              <BarChart3 className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/backoffice")}
+              title="Backoffice"
+            >
+              <LayoutDashboard className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/admin")}
+              title="Admin"
             >
               <Settings className="h-5 w-5" />
             </Button>
@@ -246,7 +267,7 @@ const Dashboard = () => {
                     Selecione uma Matéria
                   </h2>
                   <p className="text-muted-foreground">
-                    Escolha uma disciplina para conversar com o assistente de estudos por IA
+                    Escolha uma disciplina para conversar com o LumIA
                   </p>
                 </div>
 

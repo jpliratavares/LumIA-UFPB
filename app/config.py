@@ -32,6 +32,17 @@ GROQ_MAX_TOKENS = int(os.getenv("GROQ_MAX_TOKENS", "5500"))
 GROQ_MAX_CONTEXT_CHARS = int(os.getenv("GROQ_MAX_CONTEXT_CHARS", "18000"))
 GROQ_MAX_CHARS_PER_HIT = int(os.getenv("GROQ_MAX_CHARS_PER_HIT", "800"))
 
+# ChromaDB (Docker: CHROMA_HOST=localhost CHROMA_PORT=8001)
+CHROMA_HOST = os.getenv("CHROMA_HOST")
+CHROMA_PORT = int(os.getenv("CHROMA_PORT", "8001"))
+CHROMA_PERSIST_PATH = os.getenv("CHROMA_PERSIST_PATH", str(DATA_DIR / "chroma"))
+USE_CHROMADB = os.getenv("USE_CHROMADB", "true").lower() in ("1", "true", "yes")
+PROFESSOR_DEV_IDS = [
+    u.strip().lower()
+    for u in os.getenv("PROFESSOR_DEV_IDS", "joao.tavares").split(",")
+    if u.strip()
+]
+
 # Admin
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS") or os.getenv("ADMIN_PASSWORD", "")

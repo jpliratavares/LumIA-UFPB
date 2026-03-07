@@ -1,0 +1,15 @@
+services:
+  chromadb:
+    image: chromadb/chroma:1.5.3
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma-data:/data
+      - ./chroma.docker.yaml:/chroma/config.yaml:ro
+    restart: unless-stopped
+    environment:
+      - ANONYMIZED_TELEMETRY=false
+      - CONFIG_PATH=/chroma/config.yaml
+
+volumes:
+  chroma-data:

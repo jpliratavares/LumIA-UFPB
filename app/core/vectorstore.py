@@ -1,6 +1,7 @@
-"""VectorStore com FAISS, persistência e score threshold.
+"""VectorStore com FAISS, ChromaDB, persistência e score threshold.
 Otimizações: multi-threading PyTorch, encode paralelo via ProcessPoolExecutor.
-LazyVectorStore: indexação sob demanda (BM25 → embed só chunks relevantes)."""
+LazyVectorStore: indexação sob demanda (BM25 → embed só chunks relevantes).
+ChromaVectorStore: persistência em ChromaDB (Docker ou local)."""
 import logging
 import os
 import pickle
@@ -20,6 +21,10 @@ from app.config import (
     LAZY_INDEX_THRESHOLD,
     LAZY_TOP_K,
     MIN_SCORE_THRESHOLD,
+    CHROMA_HOST,
+    CHROMA_PORT,
+    CHROMA_PERSIST_PATH,
+    USE_CHROMADB,
 )
 from app.core.chunking import chunk_documents
 
@@ -199,6 +204,164 @@ class VectorStore:
         except Exception as e:
             logger.warning("Falha ao carregar índice em %s: %s", path, e)
             return False
+
+
+def _sanitize_collection_name(name: str) -> str:
+    """Sanitiza nome para coleção ChromaDB (apenas alfanum, underscore, hífen)."""
+    return re.sub(r"[^a-zA-Z0-9_-]", "_", name).strip("_") or "default"
+
+
+class _SentenceTransformerEmbeddingFunction:
+    """Embedding function para ChromaDB usando SentenceTransformer."""
+
+    def __init__(self, model_name: str):
+        self.model = _load_embedding_model(model_name)
+        self._model_name = model_name
+
+    def name(self) -> str:
+        """Requerido pelo ChromaDB para validação de embedding function."""
+        return "sentence-transformer"
+
+    def __call__(self, input: List[str]) -> List[List[float]]:
+        if not input:
+            return []
+        emb = self.model.encode(
+            input,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            batch_size=EMBEDDING_BATCH_SIZE,
+            show_progress_bar=False,
+        )
+        return emb.tolist()
+
+    def embed_query(self, input: str | List[str]):
+        """Requerido pelo ChromaDB para queries. Retorna lista de arrays numpy (ChromaDB chama .tolist() em cada)."""
+        if not input:
+            return []
+        texts = [input] if isinstance(input, str) else input
+        emb = self.model.encode(
+            texts,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            batch_size=EMBEDDING_BATCH_SIZE,
+            show_progress_bar=False,
+        )
+        return [emb[i] for i in range(len(emb))]
+
+
+class ChromaVectorStore:
+    """Store vetorial com ChromaDB (Docker ou persistente local)."""
+
+    def __init__(
+        self,
+        collection_name: str,
+        model_name: str = EMBEDDING_MODEL,
+        chunk_size: int = CHUNK_SIZE,
+        chunk_overlap: int = CHUNK_OVERLAP,
+    ) -> None:
+        self.collection_name = _sanitize_collection_name(collection_name)
+        self.model_name = model_name
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+        self.model = _load_embedding_model(model_name)
+        self.embedding_fn = _SentenceTransformerEmbeddingFunction(model_name)
+        self._client = None
+        self._collection = None
+        self.chunks: List[Dict[str, str]] = []
+
+    def _get_client(self):
+        if self._client is not None:
+            return self._client
+        try:
+            import chromadb
+            if CHROMA_HOST:
+                self._client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT)
+            else:
+                Path(CHROMA_PERSIST_PATH).mkdir(parents=True, exist_ok=True)
+                self._client = chromadb.PersistentClient(path=CHROMA_PERSIST_PATH)
+            return self._client
+        except Exception as e:
+            logger.error("ChromaDB não disponível: %s", e)
+            raise
+
+    def _get_collection(self):
+        if self._collection is not None:
+            return self._collection
+        client = self._get_client()
+        self._collection = client.get_or_create_collection(
+            name=self.collection_name,
+            embedding_function=self.embedding_fn,
+            metadata={"hnsw:space": "cosine"},
+        )
+        return self._collection
+
+    def build(self, docs: List[Dict[str, str]]) -> None:
+        """Constrói índice ChromaDB a partir dos documentos."""
+        logger.info("ChromaVectorStore: chunking %d docs...", len(docs))
+        self.chunks = chunk_documents(docs, self.chunk_size, self.chunk_overlap)
+        if not self.chunks:
+            return
+        coll = self._get_collection()
+        ids = [f"chunk_{i}" for i in range(len(self.chunks))]
+        documents = [c["text"] for c in self.chunks]
+        metadatas = [{"source": c["source"]} for c in self.chunks]
+        existing = coll.get()
+        if existing and existing.get("ids"):
+            coll.delete(existing["ids"])
+        coll.add(ids=ids, documents=documents, metadatas=metadatas)
+        logger.info("ChromaVectorStore: índice pronto com %d vetores", len(self.chunks))
+
+    def search(
+        self,
+        query: str,
+        top_k: int,
+        min_score: float = MIN_SCORE_THRESHOLD,
+    ) -> List[Dict[str, str]]:
+        """Busca top-k chunks com score acima do threshold."""
+        coll = self._get_collection()
+        if coll.count() == 0:
+            return []
+        results = coll.query(
+            query_texts=[query],
+            n_results=top_k,
+            include=["documents", "metadatas", "distances"],
+        )
+        # ChromaDB retorna distances (menor = mais similar para cosine)
+        # Converter para score: 1 - (distance / 2) para cosine L2
+        out: List[Dict[str, str]] = []
+        if results["documents"] and results["documents"][0]:
+            for i, doc in enumerate(results["documents"][0]):
+                dist = results["distances"][0][i] if results["distances"] else 0
+                score = max(0, 1 - (dist / 2)) if dist else 1.0
+                if score >= min_score:
+                    meta = (results["metadatas"][0] or [{}])[i] or {}
+                    out.append({
+                        "text": doc,
+                        "source": meta.get("source", "?"),
+                        "score": float(score),
+                    })
+        return out
+
+    def save(self, path: Path) -> None:
+        """ChromaDB persiste automaticamente (Docker ou PersistentClient)."""
+        pass
+
+    def load(self, path: Path) -> bool:
+        """Verifica se a coleção existe e tem dados."""
+        try:
+            coll = self._get_collection()
+            n = coll.count()
+            if n > 0:
+                # Recuperar chunks para compatibilidade com ensure_store
+                res = coll.get(include=["documents", "metadatas"])
+                self.chunks = [
+                    {"text": d, "source": (m or {}).get("source", "?")}
+                    for d, m in zip(res["documents"] or [], res["metadatas"] or [])
+                ]
+                return True
+        except Exception as e:
+            logger.warning("ChromaVectorStore load: %s", e)
+        return False
 
 
 def _tokenize(text: str) -> List[str]:

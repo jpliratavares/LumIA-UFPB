@@ -51,7 +51,7 @@ Historico recente:
 Responda em portugues brasileiro. Seja direto e cordial.
 """
     system_content = (
-        "Voce e um assistente para a UFPB. "
+        "Voce e o LumIA, assistente da UFPB. "
         "Se houver contexto fornecido, use-o para responder. "
         "Se nao houver contexto, responda de forma geral (conversa ou duvidas comuns), "
         "mas nao invente fatos especificos da UFPB sem base."

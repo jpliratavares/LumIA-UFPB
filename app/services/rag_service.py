@@ -15,17 +15,18 @@ from app.config import (
     SHARED_DIR_NAME,
     TOP_K,
     TOP_K_FINAL,
+    USE_CHROMADB,
 )
 from app.core.chunking import chunk_documents
-from app.core.document_loader import load_documents
-from app.core.vectorstore import LazyVectorStore, VectorStore
+from app.core.document_loader import load_documents, SUPPORTED_EXTENSIONS
+from app.core.vectorstore import ChromaVectorStore, LazyVectorStore, VectorStore
 
 logger = logging.getLogger(__name__)
 
 # Store compartilhado por matéria (evita duplicação entre usuários)
-_shared_stores: Dict[str, VectorStore | LazyVectorStore] = {}
+_shared_stores: Dict[str, VectorStore | LazyVectorStore | ChromaVectorStore] = {}
 # Store por usuário (documentos pessoais)
-_user_stores: Dict[str, Dict[str, VectorStore | LazyVectorStore]] = {}
+_user_stores: Dict[str, Dict[str, VectorStore | LazyVectorStore | ChromaVectorStore]] = {}
 # Metadados
 _store_meta: Dict[str, Dict[str, Dict[str, int]]] = {}
 # Chats em memória (por usuário)
@@ -55,28 +56,77 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
     if subject in _shared_stores:
         return _shared_stores[subject], _store_meta.setdefault("shared", {}).get(subject, {})
 
+    index_path = _index_path("shared", subject)
+    use_chroma = False
+    store = None
+    force_reindex = False
+
+    # ChromaDB: verificar índice PRIMEIRO (evita extrair PDF de 900+ páginas a cada request)
+    if USE_CHROMADB:
+        try:
+            store = ChromaVectorStore(
+                collection_name=f"rag_shared_{subject}",
+                model_name=EMBEDDING_MODEL,
+                chunk_size=CHUNK_SIZE,
+                chunk_overlap=CHUNK_OVERLAP,
+            )
+            loaded = store.load(index_path)
+            if loaded and store.chunks:
+                # Validar: índice compatível com arquivos atuais? (sem extrair PDF)
+                shared_dir = _resolve_shared_dir(subject)
+                if shared_dir and shared_dir.exists():
+                    current_files = [
+                        f.name for f in shared_dir.iterdir()
+                        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
+                    ]
+                    indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
+                    min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)
+                    missing_files = set(current_files) - indexed_sources
+                    if len(store.chunks) >= min_chunks and not missing_files:
+                        logger.info("Índice shared/%s carregado do ChromaDB: %d chunks (sem extrair PDF)", subject, len(store.chunks))
+                        meta = {"docs": 0, "chunks": len(store.chunks)}
+                        _shared_stores[subject] = store
+                        _store_meta.setdefault("shared", {})[subject] = meta
+                        return store, meta
+                    logger.info(
+                        "Índice shared/%s incompleto ou desatualizado (%d chunks, %d arquivos, faltam %s) -> reindexando",
+                        subject, len(store.chunks), len(current_files), missing_files or "chunks insuficientes",
+                    )
+                    force_reindex = True
+                else:
+                    # shared_dir não existe - usar cache (não há como validar)
+                    logger.info("Índice shared/%s carregado do ChromaDB: %d chunks", subject, len(store.chunks))
+                    meta = {"docs": 0, "chunks": len(store.chunks)}
+                    _shared_stores[subject] = store
+                    _store_meta.setdefault("shared", {})[subject] = meta
+                    return store, meta
+            use_chroma = True
+        except Exception as e:
+            logger.warning("ChromaDB indisponível, usando FAISS: %s", e)
+
+    # Índice não existe ou não é ChromaDB: carregar docs e indexar
     shared_dir = _resolve_shared_dir(subject)
     docs = []
     if shared_dir is not None:
         logger.info("RAG: carregando shared/%s...", subject)
         docs = load_documents(shared_dir, subject, include_shared=False, base_dir=DATA_DIR)
 
-    index_path = _index_path("shared", subject)
     chunks_preview = chunk_documents(docs, CHUNK_SIZE, CHUNK_OVERLAP) if docs else []
-    use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD
+    use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD and not USE_CHROMADB
 
-    store: VectorStore | LazyVectorStore = (
-        LazyVectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
-        if use_lazy
-        else VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
-    )
-    loaded = store.load(index_path)
+    if not use_chroma:
+        store = (
+            LazyVectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+            if use_lazy
+            else VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+        )
+    loaded = store.load(index_path) if store else False
     min_chunks_expected = max(1, len(docs) * 2)
     if loaded and docs and len(store.chunks) < min_chunks_expected:
         logger.info("Índice shared/%s desatualizado (%d chunks para %d docs), reindexando", subject, len(store.chunks), len(docs))
         loaded = False
-    if not loaded or not docs:
-        mode = "lazy (BM25 sob demanda)" if use_lazy else "FAISS"
+    if not loaded or not docs or force_reindex:
+        mode = "ChromaDB" if use_chroma else ("lazy (BM25)" if use_lazy else "FAISS")
         logger.info("Indexando shared/%s: %d docs -> %s (%d chunks)", subject, len(docs), mode, len(chunks_preview))
         store.build(docs)
         if docs:
@@ -102,24 +152,64 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
     if not subject_dir.exists() or not subject_dir.is_dir():
         raise FileNotFoundError(f"Materia não encontrada: {subject}")
 
+    index_path = _index_path("user", subject, user_id)
+    use_chroma = False
+    store = None
+    force_reindex = False
+
+    # ChromaDB: verificar índice PRIMEIRO (evita extrair PDF a cada request)
+    if USE_CHROMADB:
+        try:
+            store = ChromaVectorStore(
+                collection_name=f"rag_user_{user_id}_{subject}",
+                model_name=EMBEDDING_MODEL,
+                chunk_size=CHUNK_SIZE,
+                chunk_overlap=CHUNK_OVERLAP,
+            )
+            loaded = store.load(index_path)
+            if loaded and store.chunks:
+                # Validar: índice compatível com arquivos atuais? (user + shared)
+                user_files = [f.name for f in subject_dir.iterdir() if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS]
+                shared_dir = _resolve_shared_dir(subject)
+                shared_files = [f.name for f in shared_dir.iterdir() if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS] if shared_dir and shared_dir.exists() else []
+                current_files = list(dict.fromkeys(user_files + shared_files))
+                indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
+                min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)
+                missing_files = set(current_files) - indexed_sources
+                if len(store.chunks) >= min_chunks and not missing_files:
+                    logger.info("Índice %s/%s carregado do ChromaDB: %d chunks (sem extrair PDF)", user_id, subject, len(store.chunks))
+                    meta = {"docs": 0, "chunks": len(store.chunks)}
+                    user_stores[subject] = store
+                    user_metas[subject] = meta
+                    return store, meta
+                logger.info(
+                    "Índice %s/%s incompleto (%d chunks, %d arquivos, faltam %s) -> reindexando",
+                    user_id, subject, len(store.chunks), len(current_files), missing_files or "chunks insuficientes",
+                )
+                force_reindex = True
+            use_chroma = True
+        except Exception as e:
+            logger.warning("ChromaDB indisponível, usando FAISS: %s", e)
+
+    # Índice não existe: carregar docs e indexar
     logger.info("RAG: carregando documentos de %s/%s...", user_id, subject)
     docs = load_documents(subject_dir, subject, include_shared=True, base_dir=DATA_DIR)
-    index_path = _index_path("user", subject, user_id)
     chunks_preview = chunk_documents(docs, CHUNK_SIZE, CHUNK_OVERLAP) if docs else []
-    use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD
+    use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD and not USE_CHROMADB
 
-    store = (
-        LazyVectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
-        if use_lazy
-        else VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
-    )
-    loaded = store.load(index_path)
+    if not use_chroma:
+        store = (
+            LazyVectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+            if use_lazy
+            else VectorStore(EMBEDDING_MODEL, CHUNK_SIZE, CHUNK_OVERLAP)
+        )
+    loaded = store.load(index_path) if store else False
     min_chunks_expected = max(1, len(docs) * 2)
     if loaded and docs and len(store.chunks) < min_chunks_expected:
         logger.info("Índice user %s/%s desatualizado (%d chunks para %d docs), reindexando", user_id, subject, len(store.chunks), len(docs))
         loaded = False
-    if not loaded or not docs:
-        mode = "lazy (BM25 sob demanda)" if use_lazy else "FAISS"
+    if not loaded or not docs or force_reindex:
+        mode = "ChromaDB" if use_chroma else ("lazy (BM25)" if use_lazy else "FAISS")
         logger.info("Indexando user %s/%s: %d docs -> %s (%d chunks)", user_id, subject, len(docs), mode, len(chunks_preview))
         store.build(docs)
         if docs:
@@ -159,6 +249,59 @@ def search(user_id: str, subject: str, query: str) -> List[Dict[str, str]]:
     return hits[:TOP_K_FINAL]
 
 
+def trigger_index_subject(subject: str) -> None:
+    """
+    Dispara indexação em background para a matéria (shared).
+    Carrega documentos, reconstrói o índice e persiste em disco (FAISS) ou ChromaDB.
+    Chamado após upload para indexar imediatamente.
+    """
+    try:
+        _get_shared_store(subject)
+        logger.info("Indexação concluída para shared/%s", subject)
+    except Exception as e:
+        logger.exception("Erro ao indexar shared/%s: %s", subject, e)
+
+
+def trigger_index_user_subject(user_id: str, subject: str) -> None:
+    """
+    Dispara indexação em background para matéria do usuário.
+    Usado após upload em data/<user_id>/<subject>/.
+    """
+    try:
+        _get_user_store(user_id, subject)
+        logger.info("Indexação concluída para user %s/%s", user_id, subject)
+    except Exception as e:
+        logger.exception("Erro ao indexar user %s/%s: %s", user_id, subject, e)
+
+
+def _clear_chromadb_collection(collection_name: str) -> None:
+    """Limpa coleção ChromaDB para forçar reindexação."""
+    if not USE_CHROMADB:
+        return
+    try:
+        from app.config import CHROMA_HOST, CHROMA_PORT, CHROMA_PERSIST_PATH
+        import chromadb
+        from app.core.vectorstore import _sanitize_collection_name
+
+        name = _sanitize_collection_name(collection_name)
+        if CHROMA_HOST:
+            client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT)
+        else:
+            from pathlib import Path
+            Path(CHROMA_PERSIST_PATH).mkdir(parents=True, exist_ok=True)
+            client = chromadb.PersistentClient(path=CHROMA_PERSIST_PATH)
+        try:
+            coll = client.get_collection(name)
+            ids = coll.get()["ids"]
+            if ids:
+                coll.delete(ids)
+                logger.info("ChromaDB coleção %s limpa (%d docs)", name, len(ids))
+        except Exception as e:
+            logger.debug("ChromaDB coleção %s não existe ou vazia: %s", name, e)
+    except Exception as e:
+        logger.warning("Erro ao limpar ChromaDB %s: %s", collection_name, e)
+
+
 def invalidate_shared(subject: str) -> None:
     """Invalida cache compartilhado após upload e remove índice em disco para forçar reindexação."""
     _shared_stores.pop(subject, None)
@@ -166,6 +309,8 @@ def invalidate_shared(subject: str) -> None:
     for uid in list(_user_stores.keys()):
         _user_stores[uid].pop(subject, None)
         _store_meta.get(uid, {}).pop(subject, None)
+    # ChromaDB: limpar coleção shared
+    _clear_chromadb_collection(f"rag_shared_{subject}")
     # Remove índice shared em disco para que a próxima requisição reconstrua com os novos documentos
     shared_index = _index_path("shared", subject)
     if shared_index.exists():
@@ -186,6 +331,7 @@ def invalidate_shared(subject: str) -> None:
                         logger.info("Índice user %s/%s removido para reindexação", uid_dir.name, subject)
                     except OSError as e:
                         logger.warning("Não foi possível remover índice em %s: %s", user_subj_index, e)
+                _clear_chromadb_collection(f"rag_user_{uid_dir.name}_{subject}")
     logger.info("Cache invalidado para matéria: %s", subject)
 
 

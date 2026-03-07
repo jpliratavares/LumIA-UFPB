@@ -65,7 +65,6 @@ const Chat = () => {
       try {
         setIsLoadingMateriais(true);
 
-        // Primeiro, buscar todos os cursos para encontrar o course_id
         const userId = sessionStorage.getItem("user_id");
         if (!userId) {
           console.error("User ID não encontrado");
@@ -73,56 +72,33 @@ const Chat = () => {
           return;
         }
 
-        const coursesResponse = await fetch(`/api/sigaa/courses`, {
-          headers: getAuthHeaders(),
-        });
-
-        if (!coursesResponse.ok) {
-          console.error("Erro ao buscar cursos:", coursesResponse.status);
-          setIsLoadingMateriais(false);
-          return;
-        }
-
-        const coursesData = await coursesResponse.json();
-        const courses = coursesData.courses || [];
-
-        // Encontrar o curso que corresponde ao nome da matéria
-        const currentCourse = courses.find((course: any) =>
-          course.course_name?.toLowerCase().includes(subjectName.toLowerCase()) ||
-          subjectName.toLowerCase().includes(course.course_name?.toLowerCase())
+        // Buscar materiais upados (shared + usuário) - não disponíveis no SIGAA
+        const subjectForApi = subjectName.replace(/\s+/g, "_");
+        const filesResponse = await fetch(
+          `/subjects/${encodeURIComponent(subjectForApi)}/files`,
+          { headers: getAuthHeaders() }
         );
 
-        if (!currentCourse) {
-          console.log("Curso não encontrado para:", subjectName);
-          setIsLoadingMateriais(false);
-          return;
-        }
-
-        setCourseId(currentCourse.course_id);
-
-        // Agora buscar os arquivos do curso específico
-        const filesResponse = await fetch(`/api/sigaa/courses/${currentCourse.course_id}/files`, {
-          headers: getAuthHeaders(),
-        });
-
         if (!filesResponse.ok) {
-          console.error("Erro ao buscar arquivos:", filesResponse.status);
+          console.error("Erro ao buscar materiais:", filesResponse.status);
+          setMateriais([]);
           setIsLoadingMateriais(false);
           return;
         }
 
-        const courseFiles = await filesResponse.json();
+        const data = await filesResponse.json();
+        const files = data.files || [];
 
-        // Converter para o formato Material
-        const materiaisConvertidos: Material[] = courseFiles.files.map((file: any, index: number) => ({
+        const materiaisConvertidos: Material[] = files.map((file: any, index: number) => ({
           id: index + 1,
-          nome: file.name,
-          tipo: file.file_type.toUpperCase() || "Arquivo"
+          nome: file.nome || file.name || "Arquivo",
+          tipo: (file.tipo || file.file_type || "PDF").toUpperCase(),
         }));
 
         setMateriais(materiaisConvertidos);
       } catch (error) {
         console.error("Erro ao carregar materiais:", error);
+        setMateriais([]);
       } finally {
         setIsLoadingMateriais(false);
       }
@@ -135,14 +111,13 @@ const Chat = () => {
     {
       id: 1,
       type: "ai",
-      content: `Olá! 👋 Sou o assistente de estudos de **${subjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
+      content: `Olá! 👋 Sou o LumIA, assistente de **${subjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
       timestamp: new Date(),
     },
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [materiais, setMateriais] = useState<Material[]>([]);
-  const [courseId, setCourseId] = useState<string>("");
   const [isLoadingMateriais, setIsLoadingMateriais] = useState(true);
   const [chatId, setChatId] = useState<string | null>(null);
   const [isInitializingChat, setIsInitializingChat] = useState(false);
@@ -285,7 +260,7 @@ const Chat = () => {
                 {subjectName}
               </h1>
               <p className="text-primary-foreground/70 text-xs">
-                Assistente IA
+                LumIA
               </p>
             </div>
           </div>
@@ -333,7 +308,7 @@ const Chat = () => {
                     Nenhum material encontrado para esta matéria.
                   </p>
                   <p className="text-sm text-muted-foreground/70 mt-2">
-                    Os materiais aparecerão aqui após a sincronização com o SIGAA.
+                    Os materiais enviados pelo professor ou admin aparecerão aqui.
                   </p>
                 </div>
               ) : (
@@ -490,7 +465,7 @@ const Chat = () => {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground text-center mt-3">
-                O assistente IA usa Groq e FAISS para responder baseado nos materiais de {subjectName}
+                O LumIA usa Groq e FAISS para responder baseado nos materiais de {subjectName}
               </p>
             </div>
           </div>

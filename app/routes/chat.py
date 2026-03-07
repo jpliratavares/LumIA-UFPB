@@ -14,6 +14,8 @@ from app.schemas import (
 )
 from app.security import require_user_id, validate_path_component
 from app.services.llm_service import answer_with_groq, classify_prompt
+from app.services.questions_service import save_question
+from app.services.materials_service import list_subject_files as get_subject_files
 from app.services.rag_service import (
     ensure_store,
     search,
@@ -76,6 +78,15 @@ def preindex(
 def get_subjects(user_id: str = Depends(require_user_id)):
     user_id = validate_path_component(user_id)
     return {"subjects": list_subjects(user_id)}
+
+
+@router.get("/subjects/{subject}/files")
+def get_subject_materials(subject: str, user_id: str = Depends(require_user_id)):
+    """Lista materiais upados (shared + usuário) para uma matéria. Acesso para qualquer usuário autenticado."""
+    user_id = validate_path_component(user_id)
+    subject = validate_path_component(subject)
+    files = get_subject_files(user_id, subject)
+    return {"files": files}
 
 
 @router.get("/api/user/token-info")
@@ -150,6 +161,10 @@ async def send_message(
         answer, log_msg, model_used = await answer_with_groq(
             body.message, hits, chat["messages"]
         )
+        try:
+            save_question(user_id, subject, body.message, chat_id)
+        except Exception as exc:
+            logger.warning("Falha ao salvar pergunta: %s", exc)
 
     assistant_msg = {"role": "assistant", "content": answer}
     chat["messages"].append(assistant_msg)
