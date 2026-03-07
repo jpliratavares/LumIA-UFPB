@@ -1,0 +1,322 @@
+"""Serviço LLM com Groq assíncrono."""
+import json
+import logging
+from typing import Dict, List, Literal, Tuple
+
+from app.config import (
+    GROQ_API_KEY,
+    GROQ_MODEL,
+    GROQ_MAX_CONTEXT_CHARS,
+    GROQ_MAX_CHARS_PER_HIT,
+    GROQ_MAX_TOKENS,
+)
+
+# Aproximação: ~4 caracteres por token (pt-BR)
+CHARS_PER_TOKEN = 4
+
+logger = logging.getLogger(__name__)
+
+_groq_client = None
+
+# Resultado da análise prévia do prompt
+PromptTipo = Literal["quick", "rag"]
+
+
+def _get_groq_client():
+    global _groq_client
+    if _groq_client is None and GROQ_API_KEY:
+        try:
+            from groq import AsyncGroq
+            _groq_client = AsyncGroq(api_key=GROQ_API_KEY)
+        except ImportError:
+            logger.warning("groq package não suporta AsyncGroq, usando síncrono")
+            from groq import Groq
+            _groq_client = Groq(api_key=GROQ_API_KEY)
+    return _groq_client
+
+
+async def classify_prompt(question: str) -> Tuple[PromptTipo, str]:
+    """
+    Análise prévia do prompt com LLM.
+    Retorna (tipo, query_expandida):
+    - tipo: "quick" = resposta rápida sem RAG (saudação, fora do escopo)
+    - tipo: "rag" = precisa buscar nos materiais (pergunta de conteúdo)
+    - query_expandida: termos-chave para busca mais eficiente (quando rag)
+    """
+    if not GROQ_API_KEY:
+        return "rag", question
+
+    client = _get_groq_client()
+    system = (
+        "Você classifica mensagens de usuário para um assistente acadêmico. "
+        "Responda APENAS com JSON: {\"tipo\": \"quick\" ou \"rag\", \"query\": \"texto\"}. "
+        "quick = saudação, despedida, mensagem curta sem pergunta de conteúdo, fora do escopo. "
+        "rag = pergunta sobre conceitos, definições, exercícios, conteúdo dos materiais da disciplina. "
+        "Se rag: em \"query\" extraia os termos-chave e conceitos para busca (ex: \"o que é derivada\" -> \"derivada definição conceito\"). "
+        "Se quick: query pode ser vazia ou a mensagem original."
+    )
+    try:
+        if hasattr(client, "chat") and hasattr(client.chat.completions, "create"):
+            completion = await client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": question},
+                ],
+                temperature=0.1,
+                max_tokens=150,
+            )
+        else:
+            import asyncio
+            def _sync():
+                return client.chat.completions.create(
+                    model=GROQ_MODEL,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": question},
+                    ],
+                    temperature=0.1,
+                    max_tokens=150,
+                )
+            completion = await asyncio.get_event_loop().run_in_executor(None, _sync)
+
+        text = completion.choices[0].message.content.strip()
+        # Extrair JSON da resposta (pode vir com markdown)
+        if "```" in text:
+            text = text.split("```")[1].replace("json", "").strip()
+        data = json.loads(text)
+        tipo = data.get("tipo", "rag")
+        query_exp = data.get("query", question).strip() or question
+        if tipo not in ("quick", "rag"):
+            tipo = "rag"
+        logger.info("Classificador: %s (query: %s)", tipo, (query_exp[:50] + "…") if query_exp and len(query_exp) > 50 else (query_exp or "-"))
+        return tipo, query_exp
+    except Exception as exc:
+        logger.warning("Classificador falhou, usando RAG: %s", exc)
+        return "rag", question
+
+
+def _estimate_tokens(text: str) -> int:
+    """Estima tokens (~4 chars/token para pt-BR)."""
+    if not text:
+        return 0
+    return max(1, len(text) // CHARS_PER_TOKEN)
+
+
+def _truncate_for_groq(text: str, max_chars: int) -> str:
+    """Trunca texto para caber no limite de tokens do Groq (~4 chars/token)."""
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 3].rstrip() + "…"
+
+
+def _split_hits_into_chunks(
+    hits: List[Dict[str, str]],
+    question: str,
+    history: List[Dict[str, str]],
+    max_tokens: int = GROQ_MAX_TOKENS,
+) -> List[List[Dict[str, str]]]:
+    """
+    Divide hits em blocos que cabem no limite de tokens.
+    Cada bloco terá system + question + history + contexto dos hits do bloco.
+    """
+    history_msgs = history[-4:]
+    history_block = "\n".join(
+        f"{m['role']}: {_truncate_for_groq(m['content'], 400)}" for m in history_msgs
+    )
+    overhead = _estimate_tokens(
+        f"Pergunta do usuario: {question}\n\nHistorico recente:\n{history_block}\n\n"
+        "Contexto recuperado:\n\nResponda em portugues brasileiro."
+    )
+    system_tokens = _estimate_tokens(
+        "Você é um assistente acadêmico para a UFPB. Responda APENAS usando o contexto fornecido."
+    )
+    budget_per_chunk = max_tokens - overhead - system_tokens - 100  # margem
+
+    chunks: List[List[Dict[str, str]]] = []
+    current: List[Dict[str, str]] = []
+    current_tokens = 0
+
+    for h in hits:
+        txt = _truncate_for_groq(h.get("text", ""), GROQ_MAX_CHARS_PER_HIT)
+        block = f"Fonte: {h.get('source', '?')}\nTrecho: {txt}\n\n"
+        hit_tokens = _estimate_tokens(block)
+        if current_tokens + hit_tokens > budget_per_chunk and current:
+            chunks.append(current)
+            current = []
+            current_tokens = 0
+        current.append(h)
+        current_tokens += hit_tokens
+
+    if current:
+        chunks.append(current)
+    return chunks if chunks else [[]]
+
+
+def build_groq_prompt(
+    question: str,
+    hits: List[Dict[str, str]],
+    history: List[Dict[str, str]],
+    quick_mode: bool = False,
+    chunk_info: Tuple[int, int] | None = None,
+) -> list:
+    """Monta mensagens para o Groq, truncando contexto para respeitar limite de tokens."""
+    history_msgs = history[-4:]
+    history_block = "\n".join(
+        f"{m['role']}: {_truncate_for_groq(m['content'], 400)}" for m in history_msgs
+    )
+    if quick_mode:
+        user_content = f"""
+Mensagem do usuario: {question}
+
+Historico recente:
+{history_block}
+
+Responda em portugues brasileiro. Seja cordial e breve.
+"""
+        system_content = (
+            "Você é um assistente acadêmico para a UFPB. "
+            "O usuário enviou uma saudação ou mensagem que não requer busca nos materiais. "
+            "Responda de forma cordial e convide-o a fazer uma pergunta sobre o conteúdo da disciplina. "
+            "Mantenha-se no escopo: você ajuda com dúvidas sobre os materiais das disciplinas."
+        )
+    else:
+        parts = []
+        budget = GROQ_MAX_CONTEXT_CHARS - len(question) - len(history_block) - 500
+        per_hit = min(GROQ_MAX_CHARS_PER_HIT, max(200, budget // max(len(hits), 1)))
+        for h in hits:
+            txt = _truncate_for_groq(h.get("text", ""), per_hit)
+            parts.append(f"Fonte: {h.get('source', '?')}\nTrecho: {txt}")
+        context_block = "\n\n".join(parts)
+        chunk_hint = ""
+        if chunk_info:
+            idx, total = chunk_info
+            chunk_hint = f"\n[Trecho {idx} de {total} do material. Responda com base apenas neste trecho. Seja objetivo.]\n"
+        user_content = f"""
+Pergunta do usuario: {question}
+{chunk_hint}
+Contexto recuperado:
+{context_block if context_block else 'Nenhum contexto encontrado.'}
+
+Historico recente:
+{history_block}
+
+Responda em portugues brasileiro. Seja direto e cordial.
+"""
+        system_content = (
+            "Você é um assistente acadêmico para a UFPB. "
+            "Responda APENAS usando o contexto fornecido dos materiais da disciplina. "
+            "Nunca invente informações ou responda sobre assuntos fora dos materiais. "
+            "Se não houver contexto suficiente, diga que a pergunta está fora do escopo "
+            "e peça uma pergunta relacionada aos materiais da disciplina."
+        )
+    return [
+        {"role": "system", "content": system_content},
+        {"role": "user", "content": user_content},
+    ]
+
+
+def _estimate_messages_tokens(messages: list) -> int:
+    """Estima tokens totais de uma lista de mensagens."""
+    total = 0
+    for m in messages:
+        if isinstance(m, dict) and "content" in m:
+            total += _estimate_tokens(str(m["content"]))
+    return total
+
+
+async def _call_groq(client, messages: list) -> str:
+    """Chamada única ao Groq. Retorna o texto da resposta."""
+    if hasattr(client, "chat") and hasattr(client.chat.completions, "create"):
+        completion = await client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=messages,
+            temperature=0.3,
+        )
+    else:
+        import asyncio
+        def _sync():
+            return client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=messages,
+                temperature=0.3,
+            )
+        completion = await asyncio.get_event_loop().run_in_executor(None, _sync)
+    return completion.choices[0].message.content.strip()
+
+
+async def answer_with_groq(
+    question: str,
+    hits: List[Dict[str, str]],
+    history: List[Dict[str, str]],
+    quick_mode: bool = False,
+) -> Tuple[str, str | None, str]:
+    """Retorna (resposta, erro_msg, modelo_usado). Usa AsyncGroq quando disponível."""
+    if not hits and not quick_mode:
+        return (
+            "Não encontrei informações nos materiais para essa pergunta. "
+            "Tente perguntar algo relacionado ao conteúdo da disciplina.",
+            None,
+            "FAISS",
+        )
+    if not GROQ_API_KEY:
+        return (
+            "Nao tenho informacoes suficientes sobre o assunto.",
+            "Groq desabilitado: defina GROQ_API_KEY no .env",
+            "FAISS",
+        )
+
+    client = _get_groq_client()
+
+    try:
+        if quick_mode:
+            messages = build_groq_prompt(question, [], history, quick_mode=True)
+            text = await _call_groq(client, messages)
+            return text, None, GROQ_MODEL
+
+        # Análise de tokens: se estourar, processar em blocos
+        messages = build_groq_prompt(question, hits, history)
+        estimated = _estimate_messages_tokens(messages)
+
+        if estimated <= GROQ_MAX_TOKENS:
+            # Cabe em uma única requisição
+            text = await _call_groq(client, messages)
+        else:
+            # Chunking: dividir hits em blocos, processar cada um, concatenar
+            chunks = _split_hits_into_chunks(hits, question, history)
+            if not chunks or not any(chunks):
+                text = await _call_groq(client, messages)
+            else:
+                parts = []
+                for i, hit_group in enumerate(chunks):
+                    if not hit_group:
+                        continue
+                    msgs = build_groq_prompt(
+                        question, hit_group, history,
+                        chunk_info=(i + 1, len(chunks)),
+                    )
+                    part = await _call_groq(client, msgs)
+                    parts.append(part)
+                text = "\n\n".join(parts)
+                logger.info("Resposta montada a partir de %d blocos (est. %d tokens)", len(chunks), estimated)
+
+        if hits and not quick_mode:
+            fontes = ", ".join({h["source"] for h in hits})
+            text += f"\n\nFontes: {fontes}"
+        return text, None, GROQ_MODEL
+    except Exception as exc:
+        logger.exception("Groq falhou: %s", exc)
+        err_str = str(exc).lower()
+        if "413" in err_str or "too large" in err_str or "too many tokens" in err_str:
+            msg = (
+                "O limite de tokens da API foi excedido. "
+                "Tente uma pergunta mais curta ou inicie um novo chat."
+            )
+        elif hits:
+            msg = (
+                "Ocorreu um erro ao processar a resposta. "
+                "Os materiais foram encontrados, mas a API não conseguiu responder. Tente novamente."
+            )
+        else:
+            msg = "Nao tenho informacoes suficientes sobre o assunto."
+        return msg, f"Groq falhou: {exc}.", "FAISS"

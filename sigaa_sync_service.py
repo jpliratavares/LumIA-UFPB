@@ -41,7 +41,7 @@ class CourseFiles(BaseModel):
 
 class SIGAASyncService:
     def __init__(self):
-        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.executor = ThreadPoolExecutor(max_workers=4)
         self.status: Dict[str, SyncStatus] = {}  # user_id -> status
         self.course_files: Dict[str, Dict[str, CourseFiles]] = {}  # user_id -> course_id -> files
         self.active_sessions: Dict[str, dict] = {}  # user_id -> session info
@@ -92,7 +92,8 @@ class SIGAASyncService:
         from pathlib import Path
 
         user_files = {}
-        data_dir = Path(__file__).parent / "data" / user_id
+        base = Path(__file__).parent
+        data_dir = base / os.getenv("DATA_DIR", "data") / user_id
 
         if not data_dir.exists():
             return user_files

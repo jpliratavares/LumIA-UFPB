@@ -1,5 +1,6 @@
 streamlit
 faiss-cpu
+rank-bm25
 sentence-transformers
 numpy
 python-dotenv
@@ -9,3 +10,5 @@ httpx
 groq
 python-multipart
 beautifulsoup4
+pymupdf
+python-jose[cryptography]

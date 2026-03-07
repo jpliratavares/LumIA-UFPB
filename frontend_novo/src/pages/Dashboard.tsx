@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getAuthHeaders, clearAuth } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,9 +31,7 @@ const Dashboard = () => {
   const checkSyncStatus = async (userId: string): Promise<boolean> => {
     try {
       const response = await fetch("/api/sigaa/sync/status", {
-        headers: {
-          "X-User-ID": userId,
-        },
+        headers: getAuthHeaders(false),
       });
 
       if (response.ok) {
@@ -85,9 +84,9 @@ const Dashboard = () => {
       try {
         setIsLoading(true);
         
-        // Validar user_id
         const userId = sessionStorage.getItem("user_id");
-        if (!userId) {
+        const token = sessionStorage.getItem("token");
+        if (!userId && !token) {
           console.error("User ID não encontrado, redirecionando para login");
           navigate("/");
           return;
@@ -106,23 +105,18 @@ const Dashboard = () => {
         // });
 
         // Verificar se há sincronização em andamento
-        await waitForSync(userId);
+        await waitForSync(userId || "");
 
         // Pré-indexar matérias em background para reduzir latência do primeiro chat
         fetch("/preindex", {
           method: "POST",
-          headers: {
-            "X-User-ID": userId,
-          },
+          headers: getAuthHeaders(),
         }).catch(() => {
           // Silenciar erro de preindex
         });
 
-        // Buscar matérias diretamente da API para garantir isolamento por user_id
         const response = await fetch("/subjects", {
-          headers: {
-            "X-User-ID": userId,
-          },
+          headers: getAuthHeaders(),
         });
 
         if (response.ok) {
@@ -158,10 +152,7 @@ const Dashboard = () => {
   };
 
   const handleLogout = () => {
-    // Limpar TODOS os dados do usuário do localStorage
-    sessionStorage.removeItem("user_id");
-    sessionStorage.removeItem("user_name");
-    sessionStorage.removeItem("subjects");
+    clearAuth();
     navigate("/");
   };
 

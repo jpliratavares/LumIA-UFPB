@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { getAuthHeaders } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -73,9 +74,7 @@ const Chat = () => {
         }
 
         const coursesResponse = await fetch(`/api/sigaa/courses`, {
-          headers: {
-            'X-User-ID': userId
-          }
+          headers: getAuthHeaders(),
         });
 
         if (!coursesResponse.ok) {
@@ -103,9 +102,7 @@ const Chat = () => {
 
         // Agora buscar os arquivos do curso específico
         const filesResponse = await fetch(`/api/sigaa/courses/${currentCourse.course_id}/files`, {
-          headers: {
-            'X-User-ID': userId
-          }
+          headers: getAuthHeaders(),
         });
 
         if (!filesResponse.ok) {
@@ -170,10 +167,7 @@ const Chat = () => {
 
       const response = await fetch('/chat', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-User-ID': userId
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           subject: subjectName
         })
@@ -220,10 +214,7 @@ const Chat = () => {
 
       const response = await fetch(`/chat/${chatId}/message`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-User-ID': userId
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           message: currentInput
         })
@@ -454,6 +445,7 @@ const Chat = () => {
                     <Bot className="h-4 w-4 text-primary" />
                   </div>
                   <div className="bg-card border border-border rounded-2xl rounded-tl-md px-4 py-3 shadow-sm">
+                    <div className="flex flex-col gap-2">
                     <div className="flex gap-1">
                       <span className="w-2 h-2 bg-muted-foreground/50 rounded-full animate-pulse-soft" />
                       <span
@@ -464,6 +456,8 @@ const Chat = () => {
                         className="w-2 h-2 bg-muted-foreground/50 rounded-full animate-pulse-soft"
                         style={{ animationDelay: "0.4s" }}
                       />
+                    </div>
+                    <p className="text-xs text-muted-foreground">Documentos grandes podem levar alguns minutos...</p>
                     </div>
                   </div>
                 </div>

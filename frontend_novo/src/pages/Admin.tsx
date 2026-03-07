@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { getAuthHeaders } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,9 +22,11 @@ import {
 } from "lucide-react";
 
 interface Material {
-  id: string;
-  nome: string;
-  tipo: string;
+  id?: string;
+  nome?: string;
+  name?: string;  // SIGAA usa "name"
+  tipo?: string;
+  file_type?: string;  // SIGAA usa "file_type"
   url?: string;
   course_id: string;
   course_name: string;
@@ -87,9 +90,7 @@ const Admin = () => {
 
       // Carregar cursos do SIGAA
       const coursesResponse = await fetch(`/api/sigaa/courses`, {
-        headers: {
-          'X-User-ID': userId
-        }
+        headers: getAuthHeaders(),
       });
 
       let sigaaCourses = [];
@@ -100,9 +101,7 @@ const Admin = () => {
 
       // Carregar matérias existentes do sistema de arquivos
       const subjectsResponse = await fetch(`/subjects`, {
-        headers: {
-          'X-User-ID': userId
-        }
+        headers: getAuthHeaders(),
       });
 
       let existingSubjects = [];
@@ -263,14 +262,30 @@ const Admin = () => {
     if (!courseId) return;
 
     const selectedCourseData = courses.find(c => c.course_id === courseId);
-    if (!selectedCourseData || selectedCourseData.source !== 'filesystem') return;
+    if (!selectedCourseData) return;
 
-    // Carregar arquivos existentes da matéria do sistema de arquivos
+    // Carregar arquivos do shared (uploads via Admin) para exibir junto
+    const subjectForApi = (selectedCourseData.course_name || '').replace(/\s+/g, '_');
+    if (!subjectForApi) return;
+
     try {
-      const userId = sessionStorage.getItem("user_id");
-      // Para matérias do sistema de arquivos, vamos tentar carregar via API de arquivos
-      // Por enquanto, vamos deixar vazio e o usuário pode adicionar novos arquivos
-      console.log("Matéria do sistema de arquivos selecionada:", selectedCourseData.course_name);
+      const res = await fetch(`/admin/subjects/${encodeURIComponent(subjectForApi)}/files`, {
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const sharedFiles = data.files || [];
+        setCourses(prev => prev.map(c => {
+          if (c.course_id !== courseId) return c;
+          if (c.source === 'filesystem') {
+            return { ...c, files: sharedFiles };
+          }
+          // SIGAA: mesclar arquivos do shared com os do SIGAA (evitar duplicatas por nome)
+          const sigaaNames = new Set((c.files || []).map((f: Material) => (f.nome || f.name) || ''));
+          const extra = sharedFiles.filter((f: Material) => !sigaaNames.has(f.nome || f.name || ''));
+          return { ...c, files: [...(c.files || []), ...extra] };
+        }));
+      }
     } catch (error) {
       console.error("Erro ao carregar arquivos da matéria:", error);
     }
@@ -341,11 +356,15 @@ const Admin = () => {
       formData.append('course_id', selectedCourse);
       formData.append('course_name', selectedCourseData?.course_name || '');
 
+      const headers: Record<string, string> = {};
+      const token = sessionStorage.getItem("token");
+      const uid = sessionStorage.getItem("user_id");
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      else if (uid) headers["X-User-Id"] = uid;
+
       const response = await fetch('/admin/upload-file', {
         method: 'POST',
-        headers: {
-          'X-User-ID': userId || ''
-        },
+        headers,
         body: formData
       });
 
@@ -398,10 +417,7 @@ const Admin = () => {
 
       const response = await fetch('/admin/upload-url', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-User-ID': userId || ''
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           url: newMaterial.url,
           course_id: selectedCourse,
@@ -481,12 +497,14 @@ const Admin = () => {
     }
   };
 
-  const handleRemoveMaterial = async (courseId: string, materialId: string) => {
+  const handleRemoveMaterial = async (courseId: string, materialId: string | undefined, materialName?: string) => {
     try {
       // Em produção, isso seria uma chamada para a API
       setCourses(prev => prev.map(course =>
         course.course_id === courseId
-          ? { ...course, files: course.files.filter(f => f.id !== materialId) }
+          ? { ...course, files: course.files.filter(f =>
+              materialId ? f.id !== materialId : (f.nome || f.name) !== materialName
+            ) }
           : course
       ));
 
@@ -752,24 +770,24 @@ const Admin = () => {
                     </p>
                   ) : (
                     <div className="space-y-3">
-                      {selectedCourseData.files.map((material) => (
+                      {selectedCourseData.files.map((material, idx) => (
                         <div
-                          key={material.id}
+                          key={material.id ?? material.name ?? idx}
                           className="flex items-center justify-between p-3 border border-border rounded-lg"
                         >
                           <div className="flex items-center gap-3">
                             <div className="bg-destructive/10 p-2 rounded">
                               <FileText className="h-4 w-4 text-destructive" />
                             </div>
-                            <div>
-                              <p className="font-medium">{material.nome}</p>
-                              <p className="text-sm text-muted-foreground">{material.tipo}</p>
-                            </div>
+                          <div>
+                              <p className="font-medium">{material.nome || material.name || "Arquivo sem nome"}</p>
+                              <p className="text-sm text-muted-foreground">{material.tipo || material.file_type || "—"}</p>
+                          </div>
                           </div>
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleRemoveMaterial(selectedCourse, material.id)}
+                            onClick={() => handleRemoveMaterial(selectedCourse, material.id, material.nome || material.name)}
                             className="text-destructive hover:text-destructive hover:bg-destructive/10"
                           >
                             <Trash2 className="h-4 w-4" />

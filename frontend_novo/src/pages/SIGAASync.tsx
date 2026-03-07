@@ -55,7 +55,13 @@ const SIGAASync = () => {
 
   const fetchStatus = async () => {
     try {
-      const response = await fetch('/api/sigaa/sync/status');
+      const token = sessionStorage.getItem("token");
+      const userId = sessionStorage.getItem("user_id");
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      else if (userId) headers["X-User-Id"] = userId;
+
+      const response = await fetch('/api/sigaa/sync/status', { headers });
       if (response.ok) {
         const data = await response.json();
         setStatus(data);
@@ -67,7 +73,13 @@ const SIGAASync = () => {
 
   const fetchCourses = async () => {
     try {
-      const response = await fetch('/api/sigaa/courses');
+      const token = sessionStorage.getItem("token");
+      const userId = sessionStorage.getItem("user_id");
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      else if (userId) headers["X-User-Id"] = userId;
+
+      const response = await fetch('/api/sigaa/courses', { headers });
       if (response.ok) {
         const data = await response.json();
         setCourses(data.courses);
@@ -89,13 +101,17 @@ const SIGAASync = () => {
 
     setIsStarting(true);
     try {
+      const userId = sessionStorage.getItem("user_id") || credentials.username;
+      const token = sessionStorage.getItem("token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      else if (userId) headers["X-User-Id"] = userId;
+
       const response = await fetch('/api/sigaa/sync/start', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify({
-          user_id: '20250104501', // hardcoded for now
+          user_id: userId,
           username: credentials.username,
           password: credentials.password
         })
@@ -131,8 +147,15 @@ const SIGAASync = () => {
 
   const downloadFile = async (courseId: string, fileIndex: number) => {
     try {
+      const token = sessionStorage.getItem("token");
+      const userId = sessionStorage.getItem("user_id");
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      else if (userId) headers["X-User-Id"] = userId;
+
       const response = await fetch(`/api/sigaa/download/${courseId}/${fileIndex}`, {
-        method: 'POST'
+        method: 'POST',
+        headers
       });
 
       if (response.ok) {

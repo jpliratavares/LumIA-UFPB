@@ -27,7 +27,7 @@ const Login = () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          user_id: username, // Usar username como user_id único
+          user_id: username,
           username: username,
           password: password,
         }),
@@ -35,9 +35,12 @@ const Login = () => {
 
       if (response.ok) {
         const data = await response.json();
-        sessionStorage.setItem("user_id", username); // Usar username como user_id
+        sessionStorage.setItem("user_id", data.user_id || username);
         sessionStorage.setItem("user_name", data.user_name || "Usuário");
-        sessionStorage.setItem("subjects", JSON.stringify(data.subjects));
+        sessionStorage.setItem("subjects", JSON.stringify(data.subjects || []));
+        if (data.token) {
+          sessionStorage.setItem("token", data.token);
+        }
         navigate("/dashboard");
       } else {
         const errorData = await response.json();

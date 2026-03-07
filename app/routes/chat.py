@@ -1,0 +1,166 @@
+"""Rotas de chat."""
+import asyncio
+import logging
+import uuid
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+
+from app.schemas import (
+    CreateChatRequest,
+    MessageRequest,
+    ChatResponse,
+    MessageResponse,
+    Hit,
+)
+from app.security import require_user_id, validate_path_component
+from app.services.llm_service import answer_with_groq, classify_prompt
+from app.services.rag_service import (
+    ensure_store,
+    search,
+    get_chat,
+    set_chat,
+    get_chats,
+    list_subjects,
+    invalidate_user,
+)
+from app.services.token_service import (
+    check_token_limit,
+    get_user_daily_limit,
+    get_user_usage_today,
+    increment_user_usage,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["chat"])
+
+
+def _find_matching_subject(requested: str, available: list) -> str | None:
+    if requested in available:
+        return requested
+    for s in available:
+        if s.lower() == requested.lower():
+            return s
+
+    def norm(name: str) -> str:
+        return "".join(c for c in name.lower() if c.isalnum())
+
+    rn = norm(requested)
+    for s in available:
+        if norm(s) == rn:
+            return s
+    return None
+
+
+def _preindex_user(user_id: str) -> None:
+    try:
+        for subject in list_subjects(user_id):
+            try:
+                ensure_store(user_id, subject)
+            except Exception as exc:
+                logger.warning("Preindex falhou para %s: %s", subject, exc)
+    except Exception as exc:
+        logger.warning("Preindex falhou: %s", exc)
+
+
+@router.post("/preindex")
+def preindex(
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(require_user_id),
+):
+    user_id = validate_path_component(user_id)
+    background_tasks.add_task(_preindex_user, user_id)
+    return {"status": "ok", "started": True}
+
+
+@router.get("/subjects")
+def get_subjects(user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    return {"subjects": list_subjects(user_id)}
+
+
+@router.get("/api/user/token-info")
+def get_user_token_info(user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    daily_limit = get_user_daily_limit(user_id)
+    usage_today = get_user_usage_today(user_id)
+    can_use, message = check_token_limit(user_id)
+    return {
+        "user_id": user_id,
+        "daily_limit": daily_limit,
+        "usage_today": usage_today,
+        "can_use": can_use,
+        "message": message,
+        "remaining": max(0, daily_limit - usage_today),
+    }
+
+
+@router.post("/chat", response_model=ChatResponse)
+def create_chat(body: CreateChatRequest, user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    subjects = list_subjects(user_id)
+    matching = _find_matching_subject(body.subject, subjects)
+    if not matching:
+        raise HTTPException(status_code=404, detail="Materia nao encontrada")
+
+    chat_id = str(uuid.uuid4())
+    set_chat(user_id, chat_id, matching, [])
+    return ChatResponse(chat_id=chat_id, subject=matching)
+
+
+@router.post("/chat/{chat_id}/message", response_model=MessageResponse)
+async def send_message(
+    chat_id: str,
+    body: MessageRequest,
+    user_id: str = Depends(require_user_id),
+):
+    user_id = validate_path_component(user_id)
+
+    can_use, msg = check_token_limit(user_id)
+    if not can_use:
+        raise HTTPException(status_code=429, detail=msg)
+
+    chat = get_chat(user_id, chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat nao encontrado")
+
+    subject = chat["subject"]
+    logger.info("Chat: processando mensagem para %s/%s", user_id, subject)
+
+    user_msg = {"role": "user", "content": body.message}
+    chat["messages"].append(user_msg)
+
+    # Análise prévia: quick (saudação) vs rag (pergunta de conteúdo)
+    prompt_tipo, query_expandida = await classify_prompt(body.message)
+
+    if prompt_tipo == "quick":
+        # Resposta rápida sem indexar/buscar
+        hits = []
+        answer, log_msg, model_used = await answer_with_groq(
+            body.message, hits, chat["messages"], quick_mode=True
+        )
+        logger.info("Chat: resposta quick para %s (modelo: %s)", subject, model_used)
+    else:
+        # RAG: indexar e buscar com query expandida
+        loop = asyncio.get_event_loop()
+        store, meta = await loop.run_in_executor(None, lambda: ensure_store(user_id, subject))
+        logger.info("Chat: índice pronto para %s - %d chunks", subject, meta.get("chunks", 0))
+
+        hits = await loop.run_in_executor(None, lambda: search(user_id, subject, query_expandida))
+        logger.info("Chat: busca retornou %d hits para %s (query: %s)", len(hits), subject, query_expandida[:50])
+        answer, log_msg, model_used = await answer_with_groq(
+            body.message, hits, chat["messages"]
+        )
+
+    assistant_msg = {"role": "assistant", "content": answer}
+    chat["messages"].append(assistant_msg)
+
+    logger.info("Chat: resposta enviada para %s (modelo: %s)", subject, model_used)
+    increment_user_usage(user_id)
+
+    hit_models = [Hit(text=h["text"], source=h["source"], score=h.get("score")) for h in hits]
+    return MessageResponse(
+        answer=answer,
+        hits=hit_models,
+        log=log_msg,
+        model=model_used,
+    )
