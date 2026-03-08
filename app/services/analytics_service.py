@@ -88,33 +88,51 @@ def get_analytics_by_subject(subject: str) -> Dict[str, Any]:
         key = text.lower().strip()
         key_to_cat[key] = categorize_question(text)
 
-    questions_sample = []
-    top_10 = top_questions[:10]
-    qtexts = [tq.get("question", "") for tq in top_10]
+    top_15 = top_questions[:15]
+    qtexts = [tq.get("question", "") for tq in top_15]
     topics = extract_topics_from_questions(qtexts) if qtexts else []
 
-    for i, tq in enumerate(top_10):
+    # Agrupar por tópico (dúvida ampla): soma counts e mantém pergunta exemplo
+    topic_to_data: Dict[str, Dict[str, Any]] = {}
+    for i, tq in enumerate(top_15):
         qtext = tq.get("question", "")
         count = tq.get("count", 0)
         key = qtext.lower().strip()
         cat = key_to_cat.get(key, "outros")
         topic = topics[i] if i < len(topics) else (qtext[:40] + "…" if len(qtext) > 40 else qtext)
-        questions_sample.append({
-            "question": qtext,
-            "count": count,
-            "category": cat,
-            "topic": topic,
-        })
+        topic_key = topic.strip().lower()
+        if topic_key not in topic_to_data:
+            topic_to_data[topic_key] = {
+                "topic": topic,
+                "question": qtext,
+                "count": 0,
+                "category": cat,
+            }
+        topic_to_data[topic_key]["count"] += count
+        if len(qtext) > len(topic_to_data[topic_key]["question"]):
+            topic_to_data[topic_key]["question"] = qtext
 
-    top_questions_with_topic = []
-    for i, tq in enumerate(top_10):
-        qtext = tq.get("question", "")
-        topic = topics[i] if i < len(topics) else (qtext[:40] + "…" if len(qtext) > 40 else qtext)
-        top_questions_with_topic.append({
-            "question": qtext,
-            "topic": topic,
-            "count": tq.get("count", 0),
-        })
+    # Ordenar por count e pegar top 10 tópicos
+    sorted_topics = sorted(
+        topic_to_data.values(),
+        key=lambda x: x["count"],
+        reverse=True,
+    )[:10]
+
+    top_questions_with_topic = [
+        {"question": t["question"], "topic": t["topic"], "count": t["count"]}
+        for t in sorted_topics
+    ]
+
+    questions_sample = [
+        {
+            "question": t["question"],
+            "count": t["count"],
+            "category": t["category"],
+            "topic": t["topic"],
+        }
+        for t in sorted_topics
+    ]
 
     return {
         "subject": subject,

@@ -338,11 +338,14 @@ def extract_topics_from_questions(questions: List[str]) -> List[str]:
 
     numbered = "\n".join(f"{i+1}. {q[:200]}" for i, q in enumerate(questions))
     system = (
-        "Você extrai o tópico principal de perguntas acadêmicas. "
-        "Para cada pergunta, retorne APENAS o tópico em 2-5 palavras (ex: 'Limites', 'Derivadas', 'Regra da cadeia'). "
-        "Responda com os tópicos na MESMA ORDEM, um por linha, sem numeração."
+        "Você extrai o TÓPICO/ASSUNTO da dúvida de forma AMPLA e GERAL, não a pergunta exata. "
+        "Para cada pergunta, retorne o tema da dúvida em 2-6 palavras, como um professor categorizaria. "
+        "Exemplos: 'como calculo limites?' -> 'Cálculo de Limites'; 'E, integrais?' -> 'Cálculo de Integrais'; "
+        "'o que é aritmética?' -> 'O que é Aritmética'; 'me dá exemplos de derivadas' -> 'Exemplos de Derivadas'. "
+        "Use forma substantiva (Cálculo de X, O que são Y, Exemplos de Z). "
+        "Responda com os tópicos na MESMA ORDEM das perguntas, um por linha, sem numeração."
     )
-    user = f"Perguntas:\n{numbered}\n\nListe os tópicos, um por linha:"
+    user = f"Perguntas dos estudantes:\n{numbered}\n\nListe os tópicos amplos, um por linha:"
 
     try:
         completion = client.chat.completions.create(
