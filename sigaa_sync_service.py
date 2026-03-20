@@ -167,15 +167,11 @@ class SIGAASyncService:
         import time
         import logging
 
-        # Configura logging para arquivo também
-        log_file = Path(__file__).parent / f"sigaa_sync_{user_id}_{int(time.time())}.log"
+        # Configura logging apenas para console (sem criar arquivos)
         logging.basicConfig(
             level=logging.INFO,
             format='%(asctime)s - %(levelname)s - %(message)s',
-            handlers=[
-                logging.FileHandler(log_file),
-                logging.StreamHandler()  # Também para console
-            ]
+            handlers=[logging.StreamHandler()]
         )
 
         logger = logging.getLogger(f'sigaa_sync_{user_id}')
