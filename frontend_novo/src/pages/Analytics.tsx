@@ -42,9 +42,16 @@ interface TopQuestion {
   count: number;
 }
 
+interface PeriodDay {
+  date: string;
+  count: number;
+  most_frequent_question?: string;
+  most_frequent_count?: number;
+}
+
 interface QuestionSample {
   question: string;
-  topic?: string;
+  topic: string;
   count: number;
   category: string;
 }
@@ -55,8 +62,9 @@ interface SubjectAnalytics {
   unique_users: number;
   top_questions: TopQuestion[];
   by_category: Record<string, number>;
-  by_period: { date: string; count: number }[];
+  by_period: PeriodDay[];
   questions_sample: QuestionSample[];
+  period_days?: number;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -94,10 +102,17 @@ const areaChartConfig = {
   count: { label: "Perguntas", color: "hsl(var(--chart-2))" },
 };
 
+const PERIOD_OPTIONS = [
+  { value: "7", label: "7 dias" },
+  { value: "30", label: "30 dias" },
+  { value: "90", label: "90 dias" },
+] as const;
+
 const Analytics = () => {
   const navigate = useNavigate();
   const [data, setData] = useState<{ subjects: SubjectAnalytics[] }>({ subjects: [] });
   const [selectedSubject, setSelectedSubject] = useState<string>("");
+  const [period, setPeriod] = useState<string>("30");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,7 +121,7 @@ const Analytics = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await fetch("/admin/analytics", {
+        const response = await fetch(`/admin/analytics?period=${period}`, {
           headers: getAuthHeaders(),
         });
         if (!response.ok) {
@@ -132,7 +147,7 @@ const Analytics = () => {
       }
     };
     fetchAnalytics();
-  }, []);
+  }, [period]);
 
   const current = data.subjects.find((s) => s.subject === selectedSubject) ?? data.subjects[0];
 
@@ -156,6 +171,8 @@ const Analytics = () => {
       date: format(new Date(p.date), "dd/MM", { locale: ptBR }),
       fullDate: p.date,
       count: p.count,
+      mostFrequentQuestion: p.most_frequent_question ?? "",
+      mostFrequentCount: p.most_frequent_count ?? 0,
     })) ?? [];
 
   return (
@@ -207,24 +224,41 @@ const Analytics = () => {
           </Card>
         ) : (
           <div className="space-y-6">
-            {/* Seletor de matéria */}
-            {data.subjects.length > 1 && (
+            {/* Seletores: matéria e período */}
+            <div className="flex flex-wrap items-center gap-4">
+              {data.subjects.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">Matéria:</span>
+                  <Select value={selectedSubject} onValueChange={setSelectedSubject}>
+                    <SelectTrigger className="w-[280px]">
+                      <SelectValue placeholder="Selecione uma matéria" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {data.subjects.map((s) => (
+                        <SelectItem key={s.subject} value={s.subject}>
+                          {s.subject.replace(/_/g, " ")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">Matéria:</span>
-                <Select value={selectedSubject} onValueChange={setSelectedSubject}>
-                  <SelectTrigger className="w-[280px]">
-                    <SelectValue placeholder="Selecione uma matéria" />
+                <span className="text-sm font-medium">Período:</span>
+                <Select value={period} onValueChange={setPeriod}>
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {data.subjects.map((s) => (
-                      <SelectItem key={s.subject} value={s.subject}>
-                        {s.subject.replace(/_/g, " ")}
+                    {PERIOD_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            )}
+            </div>
 
             {/* Cards de resumo */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -358,7 +392,9 @@ const Analytics = () => {
               {lineData.length > 0 && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Perguntas por dia (últimos 30 dias)</CardTitle>
+                    <CardTitle>
+                      Perguntas por dia (últimos {current?.period_days ?? 30} dias)
+                    </CardTitle>
                   </CardHeader>
                   <CardContent>
                     <ChartContainer config={areaChartConfig} className="h-[250px] w-full">
@@ -370,15 +406,38 @@ const Analytics = () => {
                           content={
                             <ChartTooltipContent
                               formatter={(value) => [value, "Perguntas"]}
-                              labelFormatter={(_, payload) =>
-                                payload?.[0]?.payload?.fullDate
-                                  ? format(
-                                      new Date(payload[0].payload.fullDate),
-                                      "dd 'de' MMMM",
-                                      { locale: ptBR }
-                                    )
-                                  : ""
-                              }
+                              labelFormatter={(_, payload) => {
+                                const p = payload?.[0]?.payload;
+                                if (!p?.fullDate) return "";
+                                const dateStr = format(
+                                  new Date(p.fullDate),
+                                  "dd 'de' MMMM",
+                                  { locale: ptBR }
+                                );
+                                if (p.mostFrequentQuestion && p.mostFrequentCount > 0) {
+                                  const q = p.mostFrequentQuestion.length > 55
+                                    ? p.mostFrequentQuestion.slice(0, 55) + "…"
+                                    : p.mostFrequentQuestion;
+                                  return (
+                                    <span className="block">
+                                      <strong>{dateStr}</strong>
+                                      <br />
+                                      {p.count} pergunta(s)
+                                      <br />
+                                      <span className="text-muted-foreground">
+                                        Dúvida mais frequente: {q} ({p.mostFrequentCount}x)
+                                      </span>
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span className="block">
+                                    <strong>{dateStr}</strong>
+                                    <br />
+                                    {p.count} pergunta(s)
+                                  </span>
+                                );
+                              }}
                             />
                           }
                         />

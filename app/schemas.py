@@ -1,6 +1,6 @@
 """Schemas Pydantic centralizados."""
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Dict, Literal
 
 
 class CreateChatRequest(BaseModel):
@@ -67,3 +67,61 @@ class LoginResponse(BaseModel):
     user_id: str
     user_name: str
     subjects: List[str]
+
+
+class TopQuestionAnalytics(BaseModel):
+    question: str
+    topic: str
+    count: int
+    category: str
+
+
+class PeriodAnalyticsPoint(BaseModel):
+    date: str
+    count: int
+    most_frequent_question: str = ""
+    most_frequent_count: int = 0
+
+
+class DetailedQuestionSample(BaseModel):
+    question: str
+    topic: str
+    count: int
+    category: str
+    similar_questions: List[str] = []
+
+
+class SubjectAnalyticsResponse(BaseModel):
+    subject: str
+    total_questions: int
+    unique_users: int
+    top_questions: List[TopQuestionAnalytics]
+    by_category: Dict[str, int]
+    by_period: List[PeriodAnalyticsPoint]
+    questions_sample: List[DetailedQuestionSample]
+    period_days: int
+
+
+class AnalyticsResponse(BaseModel):
+    subjects: List[SubjectAnalyticsResponse]
+
+
+class InnovationSuggestion(BaseModel):
+    id: str
+    kind: Literal["duvida", "abordagem"]
+    title: str
+    prompt: str
+    reason: str
+    priority: Literal["alta", "media", "baixa"]
+    related_topic: str
+    category: str
+
+
+class InnovationSubjectResponse(BaseModel):
+    subject: str
+    period_days: int
+    suggestions: List[InnovationSuggestion]
+
+
+class InnovationAnalyticsResponse(BaseModel):
+    subjects: List[InnovationSubjectResponse]

@@ -44,10 +44,13 @@ def get_backoffice():
 def get_analytics(
     user_id: str = Depends(require_professor_or_admin),
     subject: str | None = None,  # query param: filtrar por matéria
+    period: str | None = None,  # "7", "30" ou "90" dias
 ):
     """
     Retorna analytics completo por matéria: total_questions, unique_users,
-    top_questions, by_category, by_period, questions_sample.
+    top_questions (clusterizados), by_category, by_period (com dúvida mais frequente/dia),
+    questions_sample.
+    period: 7, 30 ou 90 dias (default 30).
     Acesso: admin ou professor (PROFESSOR_DEV_IDS em dev).
     """
     available = get_subjects_with_questions()
@@ -62,9 +65,12 @@ def get_analytics(
             raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
         subjects = [subject] if subject in available else []
 
+    days_map = {"7": 7, "30": 30, "90": 90}
+    days = days_map.get(period or "30", 30)
+
     result = []
     for subj in subjects:
-        data = get_analytics_by_subject(subj)
+        data = get_analytics_by_subject(subj, days=days)
         result.append({
             "subject": data["subject"],
             "total_questions": data["total_questions"],
@@ -73,6 +79,7 @@ def get_analytics(
             "by_category": data["by_category"],
             "by_period": data["by_period"],
             "questions_sample": data["questions_sample"],
+            "period_days": data.get("period_days", days),
         })
     return {"subjects": result}
 
