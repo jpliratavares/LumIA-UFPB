@@ -1,8 +1,12 @@
-"""
-Entry point legado - usa a nova aplicação modular em app.main.
-Para rodar: uvicorn server:app --reload --port 8000
-Ou: python run.py
-"""
-from app.main import app
+﻿"""Compat entrypoint for uvicorn server:app from repository root."""
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parent
+API_ROOT = ROOT / "apps" / "api"
+if str(API_ROOT) not in sys.path:
+    sys.path.insert(0, str(API_ROOT))
+
+from app.main import app  # noqa: E402
 
 __all__ = ["app"]

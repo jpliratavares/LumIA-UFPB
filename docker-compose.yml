@@ -11,5 +11,55 @@ services:
       - ANONYMIZED_TELEMETRY=false
       - CONFIG_PATH=/chroma/config.yaml
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./apps/api:/app/apps/api
+      - /app/apps/api/node_modules
+      - ./data:/app/data
+      - ./docs:/app/docs
+      - ./token_limits.json:/app/token_limits.json
+    environment:
+      - APP_ENV=development
+      - DATA_DIR=/app/data
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - USE_CHROMADB=true
+      - ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080
+      - EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+      - EMBEDDING_WORKERS=1
+      - EMBEDDING_BATCH_SIZE=64
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-llama3-8b-8192}
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production-use-long-random-string}
+      - PROFESSOR_DEV_IDS=${PROFESSOR_DEV_IDS:-joao.tavares}
+      - ADMIN_UPLOADERS=${ADMIN_UPLOADERS:-joao.tavares}
+    depends_on:
+      - chromadb
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+    environment:
+      - VITE_API_TARGET=http://api:8000
+    depends_on:
+      - api
+    command: npm run dev -- --host 0.0.0.0
+    restart: unless-stopped
+
 volumes:
   chroma-data:
