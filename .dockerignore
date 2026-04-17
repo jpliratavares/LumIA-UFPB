@@ -1,0 +1,13 @@
+.git
+.vscode
+__pycache__
+*.pyc
+.pytest_cache
+node_modules
+apps/web/node_modules
+apps/web/dist
+logs
+data/_indices
+data/chroma
+backups
+.env

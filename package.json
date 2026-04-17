@@ -1,17 +1,12 @@
-{
-  "name": "lumia-ufpb",
-  "version": "1.0.0",
-  "description": "Aplicacao Streamlit simples para MVP que indexa documentos locais em um vector store FAISS e responde usando busca vetorial dos documentos passados.",
-  "main": "index.js",
+﻿{
+  "name": "lumia-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "puppeteer": "^24.32.0",
-    "sigaa-api": "^1.0.34"
+    "web:dev": "npm --prefix apps/web run dev",
+    "web:build": "npm --prefix apps/web run build"
   }
 }

@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+httpx
+groq
+python-multipart
+beautifulsoup4
+pymupdf
+python-jose[cryptography]
+python-dotenv
+chromadb
+rank-bm25
+numpy
+scikit-learn
+sentence-transformers
