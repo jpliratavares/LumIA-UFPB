@@ -18,6 +18,7 @@ import {
   Settings,
   BarChart3,
   LayoutDashboard,
+  Lightbulb,
 } from "lucide-react";
 
 const Dashboard = () => {
@@ -193,6 +194,15 @@ const Dashboard = () => {
               title="Analytics"
             >
               <BarChart3 className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/suggestions")}
+              title="Sugestões"
+            >
+              <Lightbulb className="h-5 w-5" />
             </Button>
             <Button
               variant="ghost"

@@ -9,12 +9,14 @@ from bs4 import BeautifulSoup
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
+from app.config import PROFESSOR_DEV_IDS
 from app.services.materials_service import list_subject_files
-from app.schemas import UploadRequest, UrlUploadRequest, SetTokenLimitRequest
+from app.schemas import UploadRequest, UrlUploadRequest, SetTokenLimitRequest, InnovationDecisionRequest
 from app.security import require_admin_or_uploader, require_professor_or_admin, require_user_id, sanitize_filename, validate_path_component, validate_url
 from app.services.professor_service import get_professor_subjects, is_professor_of
 from app.services.questions_service import get_subjects_with_questions
 from app.services.analytics_service import get_analytics_by_subject
+from app.services.innovation_service import build_subject_innovation_suggestions, save_intervention_feedback
 from app.services.rag_service import invalidate_shared, trigger_index_subject, trigger_index_user_subject
 from app.services.backoffice_service import get_backoffice_stats
 from app.services.token_service import (
@@ -84,6 +86,75 @@ def get_analytics(
             "period_days": data.get("period_days", days),
         })
     return {"subjects": result}
+
+
+@router.get("/analytics/innovation")
+def get_innovation_analytics(
+    user_id: str = Depends(require_professor_or_admin),
+    subject: str | None = None,
+    period: str | None = None,
+):
+    """
+    Sugestoes de intervencao pedagógica baseadas nas dúvidas recorrentes.
+    Inclui materiais sugeridos (novos e existentes) e status da decisão do professor.
+    """
+    available = get_subjects_with_questions()
+    if user_id == "admin":
+        subjects = available
+    else:
+        prof_subjects = get_professor_subjects(user_id)
+        # Em dev, professores em PROFESSOR_DEV_IDS podem testar com todas as matérias.
+        if user_id.lower() in PROFESSOR_DEV_IDS:
+            subjects = available
+        else:
+            # Para produção, evita fallback global e exige mapeamento explícito.
+            subjects = prof_subjects if prof_subjects else []
+
+    if subject:
+        if user_id != "admin" and not is_professor_of(user_id, subject):
+            raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
+        subjects = [subject] if subject in available else []
+
+    days_map = {"7": 7, "30": 30, "90": 90}
+    days = days_map.get(period or "30", 30)
+
+    result = []
+    for subj in subjects:
+        analytics = get_analytics_by_subject(subj, days=days)
+        files = list_subject_files(user_id, subj)
+        result.append(
+            build_subject_innovation_suggestions(
+                user_id=user_id,
+                subject=subj,
+                analytics=analytics,
+                files=files,
+            )
+        )
+
+    return {"subjects": result}
+
+
+@router.post("/analytics/innovation/decision")
+def post_innovation_decision(
+    body: InnovationDecisionRequest,
+    user_id: str = Depends(require_professor_or_admin),
+):
+    """Registra se o professor vai aplicar (ou não) a intervenção sugerida."""
+    subject = validate_path_component(body.subject)
+    if user_id != "admin" and not is_professor_of(user_id, subject):
+        raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
+
+    try:
+        saved = save_intervention_feedback(
+            user_id=user_id,
+            subject=subject,
+            suggestion_id=body.suggestion_id,
+            decision=body.decision,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return {"status": "ok", "feedback": saved}
 
 
 @router.post("/material", dependencies=[Depends(require_admin_or_uploader)])

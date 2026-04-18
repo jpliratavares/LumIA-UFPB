@@ -125,6 +125,8 @@ class InnovationSuggestion(BaseModel):
     priority: Literal["alta", "media", "baixa"]
     related_topic: str
     category: str
+    resources: List[Dict[str, str]] = []
+    teacher_decision: Literal["pendente", "aceitar", "recusar"] = "pendente"
 
 
 class InnovationSubjectResponse(BaseModel):
@@ -135,3 +137,9 @@ class InnovationSubjectResponse(BaseModel):
 
 class InnovationAnalyticsResponse(BaseModel):
     subjects: List[InnovationSubjectResponse]
+
+
+class InnovationDecisionRequest(BaseModel):
+    suggestion_id: str
+    subject: str
+    decision: Literal["aceitar", "recusar"]
