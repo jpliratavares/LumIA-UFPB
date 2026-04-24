@@ -8,6 +8,24 @@ from datetime import datetime
 from typing import Any, Dict, List
 
 from app.config import DATA_DIR
+from sentence_transformers import SentenceTransformer
+import faiss
+
+# Initialize FAISS index and Sentence Transformer
+MODEL_NAME = "all-MiniLM-L6-v2"
+model = SentenceTransformer(MODEL_NAME)
+index = faiss.IndexFlatL2(384)  # 384 is the embedding size for the model
+
+# Function to add data to FAISS index
+def add_to_index(data: List[str]):
+    embeddings = model.encode(data)
+    index.add(embeddings)
+
+# Function to retrieve relevant data
+def retrieve_context(query: str, top_k: int = 5) -> List[str]:
+    query_embedding = model.encode([query])
+    distances, indices = index.search(query_embedding, top_k)
+    return [data[i] for i in indices[0] if i < len(data)]
 
 INTERVENTION_FEEDBACK_FILE = DATA_DIR / "_indices" / "intervention_feedback.json"
 

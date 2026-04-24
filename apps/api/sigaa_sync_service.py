@@ -17,6 +17,15 @@ def _clean_arg(value: str | None) -> str:
     return (value or "").translate(_INVISIBLE_CHARS).strip()
 
 
+import unicodedata
+
+def normalize_course_name(course_name: str) -> str:
+    """Normalize course name by replacing underscores with spaces and removing accents."""
+    course_name = course_name.replace("_", " ")
+    course_name = unicodedata.normalize("NFKD", course_name).encode("ASCII", "ignore").decode("utf-8")
+    return course_name
+
+
 class SyncStatus(BaseModel):
     status: str  # 'idle', 'running', 'completed', 'error'
     progress: float  # 0.0 to 1.0
@@ -115,7 +124,12 @@ class SIGAASyncService:
             for course_dir in data_dir.iterdir():
                 if course_dir.is_dir() and not course_dir.name.startswith('_'):
                     course_name = course_dir.name
-                    course_id = course_name_to_id.get(course_name, course_name)  # fallback para o nome se não encontrar
+                    # Substituir underscores e normalizar caracteres para exibição
+                    course_name_display = normalize_course_name(course_name)
+                    course_id = course_name_to_id.get(course_name, course_name_display)  # fallback para o nome se não encontrar
+
+                    # Atualizar o nome exibido
+                    course_name = course_name_display
 
                     files = []
                     for file_path in course_dir.glob('*'):

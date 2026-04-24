@@ -12,6 +12,8 @@ RUN apt-get update \
 COPY apps/api/requirements.docker.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
+RUN pip install --no-cache-dir faiss-cpu sentence-transformers
+
 COPY apps/api/package*.json /tmp/api-node/
 RUN cd /tmp/api-node \
     && PUPPETEER_SKIP_DOWNLOAD=true npm ci --omit=dev --ignore-scripts \
