@@ -285,3 +285,19 @@ Assim, a LumIA sai de uma implementação inicial de chatbot com RAG e caminha p
 - Existe uma mudança local não commitada em `token_limits.json`, atualizando `joao.tavares` de `2026-04-15`/`26` para `2026-04-17`/`7`.
 - O histórico inicial inclui muitos arquivos de dependência e artefatos gerados. A organização atual reduz esse ruído ao separar melhor código, documentação e ferramentas.
 - Alguns documentos antigos apresentam sinais de encoding legado; vale normalizar isso em uma etapa separada se a documentação for usada para entrega formal.
+
+## April 2026
+
+### Integration of RAG Model
+- **Date**: April 18, 2026
+- **Description**: Integrated a Retrieval-Augmented Generation (RAG) model into the intervention pipeline.
+  - **Components**:
+    - FAISS for context retrieval.
+    - Sentence Transformers for embedding generation.
+    - GROQ model leveraged for generating responses.
+  - **Pipeline Updates**:
+    - Retrieval of relevant context for student questions.
+    - Generation of suggestions based on retrieved context.
+    - Feedback loop for refining suggestions.
+  - **Docker Updates**:
+    - Added dependencies for FAISS and Sentence Transformers.
