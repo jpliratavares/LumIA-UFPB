@@ -52,10 +52,12 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./apps/web:/app
-      - /app/node_modules
+      - ./apps/web:/apps/web
+      - /apps/web/node_modules
     environment:
       - VITE_API_TARGET=http://api:8000
+      - CHOKIDAR_USEPOLLING=true
+      - CHOKIDAR_INTERVAL=300
     depends_on:
       - api
     command: npm run dev -- --host 0.0.0.0

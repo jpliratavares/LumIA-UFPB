@@ -34,6 +34,7 @@ import {
   MessageSquare,
   Users,
   TrendingUp,
+  Lightbulb,
 } from "lucide-react";
 
 interface TopQuestion {
@@ -104,7 +105,7 @@ const barChartConfig = {
 };
 
 const pieChartConfig = {
-  category: { label: "Tipo" },
+  category: { label: "Tema" },
   value: { label: "Quantidade" },
 };
 
@@ -151,6 +152,7 @@ const Analytics = () => {
         }
         const result = await response.json();
         setData(result);
+
         if (result.subjects?.length > 0) {
           const hasSelected = result.subjects.some((s) => s.subject === selectedSubject);
           if (!hasSelected) setSelectedSubject(result.subjects[0].subject);
@@ -176,11 +178,21 @@ const Analytics = () => {
     })) ?? [];
 
   const pieData =
-    current?.by_category &&
-    Object.entries(current.by_category).map(([category, value]) => ({
-      category: CATEGORY_LABELS[category] ?? category,
-      value,
-    }));
+    current?.top_questions &&
+    Object.entries(
+      current.top_questions.reduce<Record<string, number>>((acc, q) => {
+        const topic = (q.topic || "").trim();
+        const fallback = q.question.length > 45 ? q.question.slice(0, 45) + "…" : q.question;
+        const key = topic || fallback;
+        acc[key] = (acc[key] ?? 0) + q.count;
+        return acc;
+      }, {})
+    )
+      .map(([category, value]) => ({
+        category,
+        value,
+      }))
+      .sort((a, b) => b.value - a.value);
 
   const lineData =
     current?.by_period?.map((p) => ({
@@ -213,6 +225,15 @@ const Analytics = () => {
           >
             <ArrowLeft className="h-4 w-4" />
             Voltar
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate("/suggestions")}
+            className="flex items-center gap-2"
+          >
+            <Lightbulb className="h-4 w-4" />
+            Sugestões
           </Button>
         </div>
 
@@ -379,7 +400,7 @@ const Analytics = () => {
               {pieData && pieData.length > 0 && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Distribuição por tipo de dúvida</CardTitle>
+                    <CardTitle>Distribuição por tema de dúvida</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <ChartContainer config={pieChartConfig} className="h-[250px] w-full">
@@ -581,6 +602,7 @@ const Analytics = () => {
                 </CardContent>
               </Card>
             )}
+
           </div>
         )}
       </div>

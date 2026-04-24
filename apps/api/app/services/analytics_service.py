@@ -59,6 +59,23 @@ def categorize_question(question: str) -> str:
     return "outros"
 
 
+def _build_question_answer_map(questions: List[Dict[str, Any]]) -> Dict[str, str]:
+    """Mapeia pergunta normalizada para uma resposta representativa (mais longa)."""
+    key_to_answer: Dict[str, str] = {}
+    for q in questions:
+        question = (q.get("question") or "").strip()
+        if not question:
+            continue
+        answer = (q.get("answer") or "").strip()
+        if not answer:
+            continue
+        key = question.lower().strip()
+        prev = key_to_answer.get(key, "")
+        if len(answer) > len(prev):
+            key_to_answer[key] = answer
+    return key_to_answer
+
+
 def _cluster_questions_by_embedding(
     questions_with_counts: List[Tuple[str, int]],
     n_clusters_target: int = 10,
@@ -188,6 +205,7 @@ def get_analytics_by_subject(subject: str, days: int = 30) -> Dict[str, Any]:
         text = (q.get("question") or "").strip()
         if text:
             key_to_cat[text.lower().strip()] = categorize_question(text)
+    key_to_answer = _build_question_answer_map(questions)
 
     qtexts = [c["question"] for c in clustered]
     topics = extract_topics_from_questions(qtexts) if qtexts else []
@@ -199,12 +217,20 @@ def get_analytics_by_subject(subject: str, days: int = 30) -> Dict[str, Any]:
         count = c["count"]
         topic = topics[i] if i < len(topics) else (qtext[:40] + "…" if len(qtext) > 40 else qtext)
         cat = key_to_cat.get(qtext.lower().strip(), "outros")
-        top_questions_with_topic.append({"question": qtext, "topic": topic, "count": count, "category": cat})
+        sample_answer = key_to_answer.get(qtext.lower().strip(), "")
+        top_questions_with_topic.append({
+            "question": qtext,
+            "topic": topic,
+            "count": count,
+            "category": cat,
+            "sample_answer": sample_answer,
+        })
         questions_sample.append({
             "question": qtext,
             "count": count,
             "category": cat,
             "topic": topic,
+            "sample_answer": sample_answer,
         })
 
     return {

@@ -11,6 +11,7 @@ import SIGAASync from "./pages/SIGAASync";
 import Admin from "./pages/Admin";
 import Analytics from "./pages/Analytics";
 import Backoffice from "./pages/Backoffice";
+import Suggestions from "./pages/Suggestions";
 
 const queryClient = new QueryClient();
 
@@ -27,6 +28,7 @@ const App = () => (
           <Route path="/sigaa-sync" element={<SIGAASync />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/analytics" element={<Analytics />} />
+          <Route path="/suggestions" element={<Suggestions />} />
           <Route path="/backoffice" element={<Backoffice />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

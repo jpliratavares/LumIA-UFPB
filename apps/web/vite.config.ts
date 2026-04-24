@@ -8,6 +8,10 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
+    watch: {
+      usePolling: true,
+      interval: 300,
+    },
     proxy: {
       "/admin": process.env.VITE_API_TARGET ?? "http://localhost:8000",
       "/api": process.env.VITE_API_TARGET ?? "http://localhost:8000",
