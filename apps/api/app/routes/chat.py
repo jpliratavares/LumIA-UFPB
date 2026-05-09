@@ -139,15 +139,16 @@ async def send_message(
 
     user_msg = {"role": "user", "content": body.message}
     chat["messages"].append(user_msg)
+    set_chat(user_id, chat_id, subject, chat["messages"])
 
     # Análise prévia: quick (saudação) vs rag (pergunta de conteúdo)
-    prompt_tipo, query_expandida = await classify_prompt(body.message)
+    prompt_tipo, query_expandida = await classify_prompt(body.message, subject=subject)
 
     if prompt_tipo == "quick":
         # Resposta rápida sem indexar/buscar
         hits = []
         answer, log_msg, model_used = await answer_with_groq(
-            body.message, hits, chat["messages"], quick_mode=True
+            body.message, hits, chat["messages"], quick_mode=True, subject=subject
         )
         logger.info("Chat: resposta quick para %s (modelo: %s)", subject, model_used)
     else:
@@ -159,7 +160,7 @@ async def send_message(
         hits = await loop.run_in_executor(None, lambda: search(user_id, subject, query_expandida))
         logger.info("Chat: busca retornou %d hits para %s (query: %s)", len(hits), subject, query_expandida[:50])
         answer, log_msg, model_used = await answer_with_groq(
-            body.message, hits, chat["messages"]
+            body.message, hits, chat["messages"], subject=subject
         )
         try:
             save_question(user_id, subject, body.message, chat_id, answer)
@@ -168,6 +169,7 @@ async def send_message(
 
     assistant_msg = {"role": "assistant", "content": answer}
     chat["messages"].append(assistant_msg)
+    set_chat(user_id, chat_id, subject, chat["messages"])
 
     logger.info("Chat: resposta enviada para %s (modelo: %s)", subject, model_used)
     increment_user_usage(user_id)

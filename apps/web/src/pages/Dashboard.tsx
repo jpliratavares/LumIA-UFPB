@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders, clearAuth } from "@/lib/api";
+import { formatSubjectName } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -336,8 +337,11 @@ const Dashboard = () => {
                           </Badge>
                         </div>
                         <div className="mt-3">
-                          <CardTitle className="text-lg font-display mt-1 group-hover:text-primary transition-colors">
-                            {subject}
+                          <CardTitle
+                            className="text-lg font-display mt-1 leading-snug group-hover:text-primary transition-colors break-words"
+                            title={subject}
+                          >
+                            {formatSubjectName(subject)}
                           </CardTitle>
                         </div>
                       </CardHeader>

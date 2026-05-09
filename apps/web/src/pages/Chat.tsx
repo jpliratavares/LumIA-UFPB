@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
+import { formatFileName, formatSubjectName } from "@/lib/format";
+import { MessageContent } from "@/components/MessageContent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -51,6 +53,7 @@ const Chat = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const subjectName = decodeURIComponent(id || "Matéria Desconhecida");
+  const displaySubjectName = formatSubjectName(subjectName);
   const [userName, setUserName] = useState<string>("Usuário");
 
   useEffect(() => {
@@ -111,7 +114,7 @@ const Chat = () => {
     {
       id: 1,
       type: "ai",
-      content: `Olá! 👋 Sou o LumIA, assistente de **${subjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
+      content: `Olá! Sou o LumIA, assistente de **${displaySubjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
       timestamp: new Date(),
     },
   ]);
@@ -257,7 +260,7 @@ const Chat = () => {
             </div>
             <div>
               <h1 className="font-display text-base font-bold text-primary-foreground">
-                {subjectName}
+                {displaySubjectName}
               </h1>
               <p className="text-primary-foreground/70 text-xs">
                 LumIA
@@ -323,7 +326,7 @@ const Chat = () => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">
-                          {material.nome}
+                          {formatFileName(material.nome)}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {material.tipo}
@@ -369,9 +372,13 @@ const Chat = () => {
                         : "bg-card border border-border rounded-tl-md shadow-sm"
                     }`}
                   >
-                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                      {message.content}
-                    </p>
+                    {message.type === "ai" ? (
+                      <MessageContent content={message.content} />
+                    ) : (
+                      <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                        {message.content}
+                      </p>
+                    )}
                     {message.type === "ai" && message.sources && message.sources.length > 0 && (
                       <div className="mt-3 pt-3 border-t border-border/50">
                         <p className="text-xs text-muted-foreground mb-2">
@@ -385,7 +392,7 @@ const Chat = () => {
                               variant="outline"
                               className="text-xs bg-muted/50"
                             >
-                              {source}
+                              {formatFileName(source)}
                             </Badge>
                           ))}
                         </div>
@@ -465,7 +472,7 @@ const Chat = () => {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground text-center mt-3">
-                O LumIA usa Groq e FAISS para responder baseado nos materiais de {subjectName}
+                O LumIA usa Groq e FAISS para responder baseado nos materiais de {displaySubjectName}
               </p>
             </div>
           </div>

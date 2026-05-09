@@ -13,6 +13,9 @@ from app.config import (
 
 # Aproximação: ~4 caracteres por token (pt-BR)
 CHARS_PER_TOKEN = 4
+HISTORY_MAX_MESSAGES = 20
+HISTORY_MAX_CHARS = 6000
+HISTORY_MAX_CHARS_PER_MESSAGE = 1200
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +23,11 @@ _groq_client = None
 
 # Resultado da análise prévia do prompt
 PromptTipo = Literal["quick", "rag"]
+
+
+def _format_subject_for_prompt(subject: str | None) -> str:
+    clean = (subject or "").replace("_", " ").strip()
+    return clean or "disciplina atual"
 
 
 def _get_groq_client():
@@ -35,7 +43,7 @@ def _get_groq_client():
     return _groq_client
 
 
-async def classify_prompt(question: str) -> Tuple[PromptTipo, str]:
+async def classify_prompt(question: str, subject: str | None = None) -> Tuple[PromptTipo, str]:
     """
     Análise prévia do prompt com LLM.
     Retorna (tipo, query_expandida):
@@ -47,6 +55,7 @@ async def classify_prompt(question: str) -> Tuple[PromptTipo, str]:
         return "rag", question
 
     client = _get_groq_client()
+    subject_label = _format_subject_for_prompt(subject)
     system = (
         "Você classifica mensagens de usuário para o LumIA (assistente acadêmico da UFPB). "
         "Responda APENAS com JSON: {\"tipo\": \"quick\" ou \"rag\", \"query\": \"texto\"}. "
@@ -54,6 +63,12 @@ async def classify_prompt(question: str) -> Tuple[PromptTipo, str]:
         "rag = pergunta sobre conceitos, definições, exercícios, conteúdo dos materiais da disciplina. "
         "Se rag: em \"query\" extraia os termos-chave e conceitos para busca (ex: \"o que é derivada\" -> \"derivada definição conceito\"). "
         "Se quick: query pode ser vazia ou a mensagem original."
+    )
+    system = (
+        f"A conversa atual esta dentro da disciplina: {subject_label}. "
+        "Se a mensagem for um tema curto que faz sentido na disciplina selecionada, classifique como rag. "
+        "Inclua o nome da disciplina na query quando isso ajudar a remover ambiguidade. "
+        + system
     )
     try:
         if hasattr(client, "chat") and hasattr(client.chat.completions, "create"):
@@ -110,22 +125,42 @@ def _truncate_for_groq(text: str, max_chars: int) -> str:
     return text[: max_chars - 3].rstrip() + "…"
 
 
+def _build_history_block(history: List[Dict[str, str]]) -> str:
+    """Monta um historico maior, respeitando um orcamento de caracteres."""
+    selected: List[str] = []
+    used = 0
+
+    for message in reversed(history[-HISTORY_MAX_MESSAGES:]):
+        role = message.get("role", "user")
+        content = _truncate_for_groq(
+            str(message.get("content", "")),
+            HISTORY_MAX_CHARS_PER_MESSAGE,
+        )
+        line = f"{role}: {content}"
+        line_len = len(line) + 1
+        if selected and used + line_len > HISTORY_MAX_CHARS:
+            break
+        selected.append(line)
+        used += line_len
+
+    return "\n".join(reversed(selected))
+
+
 def _split_hits_into_chunks(
     hits: List[Dict[str, str]],
     question: str,
     history: List[Dict[str, str]],
+    subject: str | None = None,
     max_tokens: int = GROQ_MAX_TOKENS,
 ) -> List[List[Dict[str, str]]]:
     """
     Divide hits em blocos que cabem no limite de tokens.
     Cada bloco terá system + question + history + contexto dos hits do bloco.
     """
-    history_msgs = history[-4:]
-    history_block = "\n".join(
-        f"{m['role']}: {_truncate_for_groq(m['content'], 400)}" for m in history_msgs
-    )
+    history_block = _build_history_block(history)
+    subject_label = _format_subject_for_prompt(subject)
     overhead = _estimate_tokens(
-        f"Pergunta do usuario: {question}\n\nHistorico recente:\n{history_block}\n\n"
+        f"Disciplina selecionada: {subject_label}\nPergunta do usuario: {question}\n\nHistorico recente:\n{history_block}\n\n"
         "Contexto recuperado:\n\nResponda em portugues brasileiro."
     )
     system_tokens = _estimate_tokens(
@@ -159,14 +194,14 @@ def build_groq_prompt(
     history: List[Dict[str, str]],
     quick_mode: bool = False,
     chunk_info: Tuple[int, int] | None = None,
+    subject: str | None = None,
 ) -> list:
     """Monta mensagens para o Groq, truncando contexto para respeitar limite de tokens."""
-    history_msgs = history[-4:]
-    history_block = "\n".join(
-        f"{m['role']}: {_truncate_for_groq(m['content'], 400)}" for m in history_msgs
-    )
+    history_block = _build_history_block(history)
+    subject_label = _format_subject_for_prompt(subject)
     if quick_mode:
         user_content = f"""
+Disciplina selecionada: {subject_label}
 Mensagem do usuario: {question}
 
 Historico recente:
@@ -193,6 +228,7 @@ Responda em portugues brasileiro. Seja cordial e breve.
             idx, total = chunk_info
             chunk_hint = f"\n[Trecho {idx} de {total} do material. Responda com base apenas neste trecho. Seja objetivo.]\n"
         user_content = f"""
+Disciplina selecionada: {subject_label}
 Pergunta do usuario: {question}
 {chunk_hint}
 Contexto recuperado:
@@ -210,6 +246,13 @@ Responda em portugues brasileiro. Seja direto e cordial.
             "Se não houver contexto suficiente, diga que a pergunta está fora do escopo "
             "e peça uma pergunta relacionada aos materiais da disciplina."
         )
+    subject_instruction = (
+        f"A conversa atual esta dentro da disciplina: {subject_label}. "
+        "Use esse dado como contexto obrigatorio. "
+        "Se o usuario disser apenas um tema, interprete-o dentro dessa disciplina; "
+        "nao pergunte qual e a area ou disciplina. "
+    )
+    system_content = subject_instruction + system_content
     return [
         {"role": "system", "content": system_content},
         {"role": "user", "content": user_content},
@@ -250,12 +293,14 @@ async def answer_with_groq(
     hits: List[Dict[str, str]],
     history: List[Dict[str, str]],
     quick_mode: bool = False,
+    subject: str | None = None,
 ) -> Tuple[str, str | None, str]:
     """Retorna (resposta, erro_msg, modelo_usado). Usa AsyncGroq quando disponível."""
     if not hits and not quick_mode:
+        subject_label = _format_subject_for_prompt(subject)
         return (
             "Não encontrei informações nos materiais para essa pergunta. "
-            "Tente perguntar algo relacionado ao conteúdo da disciplina.",
+            f"Tente perguntar algo relacionado ao conteúdo de {subject_label}.",
             None,
             "FAISS",
         )
@@ -270,12 +315,12 @@ async def answer_with_groq(
 
     try:
         if quick_mode:
-            messages = build_groq_prompt(question, [], history, quick_mode=True)
+            messages = build_groq_prompt(question, [], history, quick_mode=True, subject=subject)
             text = await _call_groq(client, messages)
             return text, None, GROQ_MODEL
 
         # Análise de tokens: se estourar, processar em blocos
-        messages = build_groq_prompt(question, hits, history)
+        messages = build_groq_prompt(question, hits, history, subject=subject)
         estimated = _estimate_messages_tokens(messages)
 
         if estimated <= GROQ_MAX_TOKENS:
@@ -283,7 +328,7 @@ async def answer_with_groq(
             text = await _call_groq(client, messages)
         else:
             # Chunking: dividir hits em blocos, processar cada um, concatenar
-            chunks = _split_hits_into_chunks(hits, question, history)
+            chunks = _split_hits_into_chunks(hits, question, history, subject=subject)
             if not chunks or not any(chunks):
                 text = await _call_groq(client, messages)
             else:
@@ -294,6 +339,7 @@ async def answer_with_groq(
                     msgs = build_groq_prompt(
                         question, hit_group, history,
                         chunk_info=(i + 1, len(chunks)),
+                        subject=subject,
                     )
                     part = await _call_groq(client, msgs)
                     parts.append(part)

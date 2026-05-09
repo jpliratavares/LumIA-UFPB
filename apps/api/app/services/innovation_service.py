@@ -5,27 +5,43 @@ import json
 import re
 import unicodedata
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from app.config import DATA_DIR
-from sentence_transformers import SentenceTransformer
 import faiss
+from sentence_transformers import SentenceTransformer
 
-# Initialize FAISS index and Sentence Transformer
 MODEL_NAME = "all-MiniLM-L6-v2"
-model = SentenceTransformer(MODEL_NAME)
-index = faiss.IndexFlatL2(384)  # 384 is the embedding size for the model
+EMBEDDING_SIZE = 384
 
-# Function to add data to FAISS index
-def add_to_index(data: List[str]):
-    embeddings = model.encode(data)
-    index.add(embeddings)
+_model: SentenceTransformer | None = None
+_index = faiss.IndexFlatL2(EMBEDDING_SIZE)
+_indexed_data: List[str] = []
 
-# Function to retrieve relevant data
+
+def _get_model() -> SentenceTransformer:
+    global _model
+    if _model is None:
+        _model = SentenceTransformer(MODEL_NAME)
+    return _model
+
+
+def add_to_index(data: List[str]) -> None:
+    """Adiciona textos ao indice FAISS usado como apoio contextual."""
+    if not data:
+        return
+    embeddings = _get_model().encode(data)
+    _index.add(embeddings)
+    _indexed_data.extend(data)
+
+
 def retrieve_context(query: str, top_k: int = 5) -> List[str]:
-    query_embedding = model.encode([query])
-    distances, indices = index.search(query_embedding, top_k)
-    return [data[i] for i in indices[0] if i < len(data)]
+    """Recupera textos previamente indexados, sem falhar quando o indice esta vazio."""
+    if not query.strip() or not _indexed_data:
+        return []
+    query_embedding = _get_model().encode([query])
+    _, indices = _index.search(query_embedding, min(top_k, len(_indexed_data)))
+    return [_indexed_data[i] for i in indices[0] if 0 <= i < len(_indexed_data)]
 
 INTERVENTION_FEEDBACK_FILE = DATA_DIR / "_indices" / "intervention_feedback.json"
 
@@ -95,6 +111,325 @@ def _resource_templates(subject: str, topic: str, category_label: str) -> List[D
             ),
         },
     ]
+
+
+DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
+    "conceptual_simple": {
+        "situation": "Duvida conceitual simples",
+        "title": "aprendizagem ativa com explicacao guiada",
+        "evidence": (
+            "Freeman et al. sustentam active learning para desempenho e inventarios conceituais; "
+            "Ribeiro et al. indicam Peer Instruction para conteudos conceituais."
+        ),
+        "evidence_strength": "alta",
+        "steps": [
+            "explicacao breve",
+            "analogia ou exemplo simples",
+            "pergunta diagnostica curta",
+            "verificacao em palavras proprias",
+        ],
+        "resource": {
+            "type": "active_learning_script",
+            "title": "Roteiro: explicacao ativa + pergunta guiada",
+            "description": "Estrutura para tratar uma duvida conceitual sem entregar apenas uma resposta direta.",
+            "url": "",
+            "content": (
+                "1) Explique o conceito em ate 3 frases\n"
+                "2) Use uma analogia ou exemplo proximo\n"
+                "3) Aplique uma pergunta diagnostica curta\n"
+                "4) Peca que a turma diferencie esse conceito de outro semelhante"
+            ),
+        },
+    },
+    "partial_understanding": {
+        "situation": "Duvida conceitual com compreensao parcial",
+        "title": "Peer Instruction adaptada",
+        "evidence": (
+            "Ribeiro et al. descrevem ciclos de teste conceitual, resposta individual, "
+            "debate entre pares e nova resposta."
+        ),
+        "evidence_strength": "alta",
+        "steps": ["resposta individual", "justificativa curta", "comparacao de raciocinios", "nova tentativa"],
+        "resource": {
+            "type": "peer_instruction",
+            "title": "Ciclo de Peer Instruction adaptada",
+            "description": "Pergunta conceitual objetiva para revisar uma compreensao ainda instavel.",
+            "url": "",
+            "content": (
+                "Aplique uma pergunta curta, peca justificativa individual, compare duas respostas possiveis "
+                "e reaplique uma questao semelhante apos a discussao."
+            ),
+        },
+    },
+    "collective_recurrence": {
+        "situation": "Duvida conceitual recorrente na turma",
+        "title": "intervencao coletiva orientada por dados",
+        "evidence": (
+            "Freeman et al. associam aprendizagem ativa a melhor desempenho que aulas expositivas; "
+            "Ribeiro et al. usam testes conceituais para orientar a acao docente."
+        ),
+        "evidence_strength": "alta",
+        "steps": [
+            "mini revisao de 10 a 15 minutos",
+            "questao conceitual diagnostica",
+            "discussao em grupo se houver respostas divididas",
+            "nova tentativa",
+        ],
+        "resource": {
+            "type": "class_intervention",
+            "title": "Mini revisao coletiva orientada por duvidas",
+            "description": "Plano curto para transformar recorrencia de perguntas em acao de sala.",
+            "url": "",
+            "content": (
+                "Leve exemplos reais das duvidas da turma, retome o conceito central, aplique uma questao "
+                "diagnostica e promova discussao entre pares se houver divisao."
+            ),
+        },
+    },
+    "low_understanding": {
+        "situation": "Baixa compreensao conceitual",
+        "title": "revisitacao do conceito com nova abordagem",
+        "evidence": (
+            "No fluxo de Ribeiro et al., rendimento abaixo de 30% pede revisitar o conceito, "
+            "esclarecer duvidas e aplicar nova questao."
+        ),
+        "evidence_strength": "alta",
+        "steps": [
+            "voltar ao pre-requisito imediato",
+            "reexplicar com linguagem mais simples",
+            "usar analogia",
+            "aplicar nova pergunta basica",
+        ],
+        "resource": {
+            "type": "reteaching_script",
+            "title": "Roteiro de reexplicacao com nova abordagem",
+            "description": "Intervencao para quando ainda faltam elementos minimos para argumentar.",
+            "url": "",
+            "content": (
+                "Nao avance para aplicacoes complexas. Reexplique o conceito-base, mostre um exemplo minimo "
+                "e verifique entendimento com uma pergunta direta."
+            ),
+        },
+    },
+    "intermediate_understanding": {
+        "situation": "Compreensao intermediaria da turma",
+        "title": "discussao em pequenos grupos",
+        "evidence": (
+            "Ribeiro et al. indicam discussao em grupos quando acertos ficam entre 30% e 70%, "
+            "preferencialmente com estudantes que deram respostas diferentes."
+        ),
+        "evidence_strength": "alta",
+        "steps": [
+            "formar grupos de 2 a 5 estudantes",
+            "misturar respostas diferentes",
+            "pedir defesa do raciocinio",
+            "reaplicar questao semelhante",
+        ],
+        "resource": {
+            "type": "group_discussion",
+            "title": "Discussao entre pares com nova tentativa",
+            "description": "Atividade para consolidar conceito quando a turma esta dividida.",
+            "url": "",
+            "content": (
+                "Organize duplas ou trios com respostas diferentes. Cada estudante defende sua resposta; "
+                "depois o professor reaplica questao semelhante."
+            ),
+        },
+    },
+    "high_understanding": {
+        "situation": "Alta compreensao da turma",
+        "title": "fechamento conceitual breve e avanco",
+        "evidence": (
+            "Na Peer Instruction descrita por Ribeiro et al., rendimento igual ou superior a 70% "
+            "indica fechamento dos pontos fundamentais e avanco."
+        ),
+        "evidence_strength": "alta",
+        "steps": [
+            "sintese curta do ponto-chave",
+            "registro de erro comum",
+            "material complementar para poucos alunos",
+            "avanco ao proximo topico",
+        ],
+        "resource": {
+            "type": "closure",
+            "title": "Fechamento breve",
+            "description": "Sintese para consolidar sem gastar tempo com intervencao longa.",
+            "url": "",
+            "content": (
+                "Explique o ponto central em 2 minutos, mostre um erro comum e indique apoio individual "
+                "ou material complementar aos poucos alunos com duvida."
+            ),
+        },
+    },
+    "procedural_guided_practice": {
+        "situation": "Duvida procedimental ou de resolucao de exercicio",
+        "title": "pratica guiada ativa",
+        "evidence": (
+            "Freeman et al. incluem resolucao de problemas em grupo, worksheets e tutoriais como active learning. "
+            "Forca media no mapeamento atual por faltar artigo especifico sobre worked examples/guided practice."
+        ),
+        "evidence_strength": "media",
+        "steps": [
+            "decompor o exercicio em etapas",
+            "pedir decisao sobre o proximo passo",
+            "oferecer feedback imediato",
+            "mostrar a resolucao completa apenas ao final",
+        ],
+        "resource": {
+            "type": "guided_practice",
+            "title": "Pratica guiada por etapas",
+            "description": "Roteiro para evitar resolver tudo de uma vez e manter o estudante ativo.",
+            "url": "",
+            "content": (
+                "Divida o problema em blocos. Antes de cada bloco, pergunte qual e o proximo passo e por que. "
+                "Corrija o raciocinio, avance gradualmente e feche com uma resolucao completa."
+            ),
+        },
+    },
+    "prerequisite_gap": {
+        "situation": "Duvida por possivel lacuna de pre-requisito",
+        "title": "retomada diagnostica de pre-requisito",
+        "evidence": (
+            "O mapeamento atual sustenta a retomada pela adaptacao ao nivel de compreensao em Peer Instruction, "
+            "mas marca forca media/baixa por ainda faltar referencia especifica sobre prior knowledge e scaffolding."
+        ),
+        "evidence_strength": "media/baixa",
+        "steps": [
+            "inferir o pre-requisito ausente",
+            "revisar o conceito-base",
+            "aplicar pergunta simples de verificacao",
+            "retornar ao conteudo principal",
+        ],
+        "resource": {
+            "type": "prerequisite_check",
+            "title": "Checklist de pre-requisito",
+            "description": "Diagnostico rapido antes de retomar o tema principal.",
+            "url": "",
+            "content": (
+                "Pergunte qual conteudo anterior e necessario, revise esse ponto em poucos minutos "
+                "e aplique uma pergunta basica antes de voltar ao topico atual."
+            ),
+        },
+    },
+}
+
+INTERVENTION_LIBRARY = DOCUMENT_INTERVENTION_LIBRARY
+
+
+def _choose_intervention_profile(
+    *,
+    question: str,
+    topic: str,
+    category: str,
+    sample_answer: str,
+    inferred_context: str,
+    count: int,
+    total_questions: int,
+) -> Tuple[str, Dict[str, Any], List[str]]:
+    text = _normalize_text(" ".join([question, topic, category, sample_answer]))
+    matched: List[str] = []
+    share = (count / total_questions) if total_questions > 0 else 0.0
+    is_recurring = count >= 8 or share >= 0.2
+    is_intermediate = count >= 5 or share >= 0.08
+
+    prerequisite_terms = [
+        "pre requisito",
+        "prerequisito",
+        "conteudo anterior",
+        "nao lembro do anterior",
+        "nao sei o basico",
+        "depende de que",
+        "base para comecar",
+    ]
+    if any(term in text for term in prerequisite_terms):
+        matched.append("sinais de lacuna de pre-requisito ou conteudo anterior ausente")
+        return "prerequisite_gap", INTERVENTION_LIBRARY["prerequisite_gap"], matched
+
+    low_understanding_terms = [
+        "nao sei nem por onde comecar",
+        "nao entendi nada",
+        "nao entendi esse conteudo",
+        "nao sei o que significa",
+        "estou perdido",
+        "perdido",
+    ]
+    if any(term in text for term in low_understanding_terms):
+        matched.append("manifestacao de baixa compreensao conceitual")
+        return "low_understanding", INTERVENTION_LIBRARY["low_understanding"], matched
+
+    partial_terms = [
+        "mais ou menos",
+        "acho que",
+        "nao sei explicar",
+        "sei aplicar as vezes",
+        "as vezes",
+        "quando muda o exemplo",
+        "confund",
+        "diferenca entre",
+    ]
+    if any(term in text for term in partial_terms):
+        matched.append("sinais de compreensao parcial ou instavel")
+        return "partial_understanding", INTERVENTION_LIBRARY["partial_understanding"], matched
+
+    procedural_terms = [
+        "passo a passo",
+        "como resolvo",
+        "como resolver",
+        "resolver essa questao",
+        "sei a formula",
+        "nao sei aplicar",
+        "travei",
+        "calcular",
+        "calculo",
+    ]
+    if inferred_context == "programacao":
+        matched.append("contexto de programacao tratado como duvida procedimental")
+        return "procedural_guided_practice", INTERVENTION_LIBRARY["procedural_guided_practice"], matched
+    if category in {"calculo", "exercicio"} or any(term in text for term in procedural_terms):
+        matched.append("dificuldade ligada a execucao de procedimento ou resolucao de exercicio")
+        return "procedural_guided_practice", INTERVENTION_LIBRARY["procedural_guided_practice"], matched
+
+    if is_recurring:
+        matched.append("recorrencia coletiva detectada por volume relativo ou absoluto de perguntas")
+        return "collective_recurrence", INTERVENTION_LIBRARY["collective_recurrence"], matched
+
+    if is_intermediate:
+        matched.append("recorrencia moderada sugere compreensao intermediaria da turma")
+        return "intermediate_understanding", INTERVENTION_LIBRARY["intermediate_understanding"], matched
+
+    if total_questions >= 20 and count <= 2:
+        matched.append("duvida pontual em turma com baixo sinal de recorrencia")
+        return "high_understanding", INTERVENTION_LIBRARY["high_understanding"], matched
+
+    matched.append("pergunta conceitual simples ou pedido de definicao/explicacao")
+    return "conceptual_simple", INTERVENTION_LIBRARY["conceptual_simple"], matched
+
+
+def _build_intervention_prompt(topic: str, profile: Dict[str, Any]) -> str:
+    steps = " + ".join(profile["steps"])
+    return (
+        f"Aplique uma intervencao de {profile['title']} em {topic}: {steps}. "
+        "Use ate 20 minutos e finalize com uma evidencia observavel de entendimento."
+    )
+
+
+def _build_intervention_reason(
+    *,
+    count: int,
+    share: str,
+    matched: List[str],
+    profile: Dict[str, Any],
+    reason_suffix: str,
+) -> str:
+    trigger_text = "; ".join(matched)
+    return (
+        f"Tema recorrente com {count} ocorrencias ({share}) no periodo atual. "
+        f"Criterio usado: {trigger_text}. "
+        f"Situacao mapeada: {profile['situation']}. "
+        f"Base pedagogica: {profile['evidence']} "
+        f"Forca da evidencia: {profile['evidence_strength']}."
+        f"{reason_suffix}"
+    )
 
 
 def _deterministic_template_index(topic: str, category: str) -> int:
@@ -283,11 +618,19 @@ def build_subject_innovation_suggestions(
         topic, inferred_context = _refine_topic_with_context(question, raw_topic, sample_answer)
         count = int(q.get("count") or 0)
         category = (q.get("category") or "outros").strip() or "outros"
-        category_label = category.capitalize()
-        suggestion_id = f"{subject.lower()}:{_slugify(topic)}"
+        profile_key, profile, matched_signals = _choose_intervention_profile(
+            question=question,
+            topic=topic,
+            category=category,
+            sample_answer=sample_answer,
+            inferred_context=inferred_context,
+            count=count,
+            total_questions=total_questions,
+        )
+        suggestion_id = f"{subject.lower()}:{_slugify(topic)}:{profile_key}"
 
-        templates = _resource_templates(subject, topic, category_label)
         resources: List[Dict[str, str]]
+        profile_resource = dict(profile["resource"])
 
         matches = [name for name in local_material_names if _normalize_text(topic) in _normalize_text(name)]
         if matches:
@@ -298,10 +641,11 @@ def build_subject_innovation_suggestions(
                     "description": "Recomendado para reforco imediato em aula ou monitoria.",
                     "url": "",
                     "content": "",
-                }
+                },
+                profile_resource,
             ]
         else:
-            resources = [templates[_deterministic_template_index(topic, category)]]
+            resources = [profile_resource]
 
         share = f"{(count / total_questions * 100):.1f}%" if total_questions > 0 else "0%"
         reason_suffix = ""
@@ -313,15 +657,14 @@ def build_subject_innovation_suggestions(
             {
                 "id": suggestion_id,
                 "kind": "duvida",
-                "title": f"Intervencao para reduzir duvidas em {topic}",
-                "prompt": (
-                    f"Aplique uma intervencao curta em {topic}: revisao conceitual + exercicios graduais + "
-                    "material de apoio em ate 20 minutos."
-                ),
-                "reason": (
-                    f"Tema recorrente com {count} ocorrencias ({share}) no periodo atual; "
-                    "vale reforco imediato para reduzir repeticao de duvidas."
-                    f"{reason_suffix}"
+                "title": f"{profile['situation']}: {topic}",
+                "prompt": _build_intervention_prompt(topic, profile),
+                "reason": _build_intervention_reason(
+                    count=count,
+                    share=share,
+                    matched=matched_signals,
+                    profile=profile,
+                    reason_suffix=reason_suffix,
                 ),
                 "priority": _priority_from_count(count, total_questions),
                 "related_topic": topic,
@@ -361,3 +704,4 @@ def save_intervention_feedback(
     items.append(payload)
     _save_feedback(items)
     return payload
+

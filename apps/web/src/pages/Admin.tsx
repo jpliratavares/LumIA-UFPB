@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
+import { formatFileName, formatSubjectName } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -655,7 +656,7 @@ const Admin = () => {
                       <option value="">Selecione uma matéria</option>
                       {courses.map(course => (
                         <option key={course.course_id} value={course.course_id}>
-                          {course.course_name} {course.source === 'filesystem' ? '(Sistema)' : '(SIGAA)'}
+                          {formatSubjectName(course.course_name)} {course.source === 'filesystem' ? '(Sistema)' : '(SIGAA)'}
                         </option>
                       ))}
                     </select>
@@ -779,7 +780,7 @@ const Admin = () => {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <FileText className="h-5 w-5" />
-                    Materiais de {selectedCourseData.course_name}
+                    Materiais de {formatSubjectName(selectedCourseData.course_name)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -799,7 +800,7 @@ const Admin = () => {
                               <FileText className="h-4 w-4 text-destructive" />
                             </div>
                           <div>
-                              <p className="font-medium">{material.nome || material.name || "Arquivo sem nome"}</p>
+                              <p className="font-medium">{formatFileName(material.nome || material.name || "Arquivo sem nome")}</p>
                               <p className="text-sm text-muted-foreground">{material.tipo || material.file_type || "—"}</p>
                           </div>
                           </div>
@@ -851,7 +852,7 @@ const Admin = () => {
                   <Card key={course.course_id}>
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
-                        <span>{course.course_name}</span>
+                        <span>{formatSubjectName(course.course_name)}</span>
                         <Badge variant="secondary">
                           {course.files.length} material{course.files.length !== 1 ? 's' : ''}
                         </Badge>

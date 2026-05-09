@@ -1,12 +1,22 @@
 {
   "joao.tavares": {
-    "last_reset_date": "2026-04-24",
-    "usage_today": 2,
+    "last_reset_date": "2026-05-05",
+    "usage_today": 1,
     "daily_limit": 100
   },
   "isak": {
     "last_reset_date": "2026-04-18",
     "usage_today": 8,
+    "daily_limit": 100
+  },
+  "guisvirginio": {
+    "last_reset_date": "2026-05-05",
+    "usage_today": 2,
+    "daily_limit": 100
+  },
+  "10640386466": {
+    "last_reset_date": "2026-05-05",
+    "usage_today": 1,
     "daily_limit": 100
   }
 }

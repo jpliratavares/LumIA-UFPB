@@ -1,8 +1,9 @@
 """Serviço RAG: stores compartilhados + por usuário, com persistência."""
+import json
 import logging
 import shutil
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 from app.config import (
     CHUNK_OVERLAP,
@@ -31,6 +32,54 @@ _user_stores: Dict[str, Dict[str, VectorStore | LazyVectorStore | ChromaVectorSt
 _store_meta: Dict[str, Dict[str, Dict[str, int]]] = {}
 # Chats em memória (por usuário)
 _chats: Dict[str, Dict[str, Dict[str, List[Dict[str, str]]]]] = {}
+
+
+def _chat_dir(user_id: str) -> Path:
+    return DATA_DIR / "_chats" / user_id
+
+
+def _chat_path(user_id: str, chat_id: str) -> Path:
+    return _chat_dir(user_id) / f"{chat_id}.json"
+
+
+def _load_user_chats(user_id: str) -> Dict[str, Dict[str, Any]]:
+    if user_id in _chats:
+        return _chats[user_id]
+
+    chats: Dict[str, Dict[str, Any]] = {}
+    base = _chat_dir(user_id)
+    if base.exists():
+        for path in base.glob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                subject = data.get("subject")
+                messages = data.get("messages")
+                if isinstance(subject, str) and isinstance(messages, list):
+                    chats[path.stem] = {"subject": subject, "messages": messages}
+            except (OSError, json.JSONDecodeError) as exc:
+                logger.warning("Nao foi possivel carregar chat %s: %s", path, exc)
+
+    _chats[user_id] = chats
+    return chats
+
+
+def _save_chat(user_id: str, chat_id: str, chat: Dict[str, Any]) -> None:
+    base = _chat_dir(user_id)
+    base.mkdir(parents=True, exist_ok=True)
+    path = _chat_path(user_id, chat_id)
+    tmp_path = path.with_suffix(".json.tmp")
+    payload = {
+        "subject": chat.get("subject", ""),
+        "messages": chat.get("messages", []),
+    }
+    try:
+        tmp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        tmp_path.replace(path)
+    except OSError as exc:
+        logger.warning("Nao foi possivel salvar chat %s: %s", path, exc)
 
 
 def _index_path(scope: str, subject: str, user_id: str | None = None) -> Path:
@@ -347,15 +396,17 @@ def invalidate_user(user_id: str, subject: str | None = None) -> None:
 
 
 def get_chats(user_id: str) -> Dict[str, Dict[str, List[Dict[str, str]]]]:
-    return _chats.setdefault(user_id, {})
+    return _load_user_chats(user_id)
 
 
 def set_chat(user_id: str, chat_id: str, subject: str, messages: List[Dict[str, str]]) -> None:
-    _chats.setdefault(user_id, {})[chat_id] = {"subject": subject, "messages": messages}
+    chat = {"subject": subject, "messages": messages}
+    _load_user_chats(user_id)[chat_id] = chat
+    _save_chat(user_id, chat_id, chat)
 
 
 def get_chat(user_id: str, chat_id: str) -> Dict | None:
-    return _chats.get(user_id, {}).get(chat_id)
+    return _load_user_chats(user_id).get(chat_id)
 
 
 def list_subjects(user_id: str) -> List[str]:
