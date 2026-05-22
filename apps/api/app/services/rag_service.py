@@ -100,6 +100,16 @@ def _resolve_shared_dir(subject: str) -> Path | None:
     return None
 
 
+def _list_supported_files(base_dir: Path | None) -> List[str]:
+    if not base_dir or not base_dir.exists() or not base_dir.is_dir():
+        return []
+    return [
+        f.relative_to(base_dir).as_posix()
+        for f in base_dir.glob("**/*")
+        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
+    ]
+
+
 def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
     """Retorna store compartilhado para a matéria (documentos em data/shared/<subject>/)."""
     if subject in _shared_stores:
@@ -123,11 +133,9 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
             if loaded and store.chunks:
                 # Validar: índice compatível com arquivos atuais? (sem extrair PDF)
                 shared_dir = _resolve_shared_dir(subject)
-                if shared_dir and shared_dir.exists():
-                    current_files = [
-                        f.name for f in shared_dir.iterdir()
-                        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
-                    ]
+                shared_files = [Path(f).name for f in _list_supported_files(shared_dir)]
+                current_files = list(dict.fromkeys(shared_files))
+                if current_files:
                     indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
                     min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)
                     missing_files = set(current_files) - indexed_sources
@@ -155,10 +163,13 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
 
     # Índice não existe ou não é ChromaDB: carregar docs e indexar
     shared_dir = _resolve_shared_dir(subject)
-    docs = []
-    if shared_dir is not None:
-        logger.info("RAG: carregando shared/%s...", subject)
-        docs = load_documents(shared_dir, subject, include_shared=False, base_dir=DATA_DIR)
+    logger.info("RAG: carregando shared/%s...", subject)
+    docs = load_documents(
+        shared_dir or (DATA_DIR / SHARED_DIR_NAME / subject),
+        subject,
+        include_shared=False,
+        base_dir=DATA_DIR,
+    )
 
     chunks_preview = chunk_documents(docs, CHUNK_SIZE, CHUNK_OVERLAP) if docs else []
     use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD and not USE_CHROMADB
@@ -218,9 +229,9 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
             loaded = store.load(index_path)
             if loaded and store.chunks:
                 # Validar: índice compatível com arquivos atuais? (user + shared)
-                user_files = [f.name for f in subject_dir.iterdir() if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS]
+                user_files = [Path(f).name for f in _list_supported_files(subject_dir)]
                 shared_dir = _resolve_shared_dir(subject)
-                shared_files = [f.name for f in shared_dir.iterdir() if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS] if shared_dir and shared_dir.exists() else []
+                shared_files = [Path(f).name for f in _list_supported_files(shared_dir)]
                 current_files = list(dict.fromkeys(user_files + shared_files))
                 indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
                 min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)

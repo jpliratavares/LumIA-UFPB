@@ -5,6 +5,7 @@ groq
 python-multipart
 beautifulsoup4
 pymupdf
+python-docx
 python-jose[cryptography]
 python-dotenv
 chromadb

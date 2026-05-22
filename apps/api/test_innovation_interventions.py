@@ -67,6 +67,40 @@ class TestInnovationInterventions(unittest.TestCase):
         self.assertIn("Alta compreensao", suggestion["title"])
         self.assertIn("fechamento conceitual breve", suggestion["prompt"])
 
+    def test_intervention_can_use_article_evidence(self):
+        article_docs = [
+            {
+                "source": "articles/freeman.txt",
+                "text": "Freeman active learning science engineering mathematics improves student performance.",
+            }
+        ]
+        analytics = {
+            "total_questions": 100,
+            "period_days": 30,
+            "top_questions": [
+                {
+                    "question": "O que e uma derivada?",
+                    "topic": "Derivadas",
+                    "count": 3,
+                    "category": "definicao",
+                    "sample_answer": "",
+                }
+            ],
+        }
+        with patch("app.services.innovation_service._latest_decision_map", return_value={}), patch(
+            "app.services.innovation_service.load_article_documents",
+            return_value=article_docs,
+        ), patch("app.services.innovation_service._article_docs_cache", None):
+            result = build_subject_innovation_suggestions(
+                user_id="prof",
+                subject="CALCULO_I",
+                analytics=analytics,
+                files=[],
+            )
+
+        evidence = result["suggestions"][0]["article_evidence"]
+        self.assertEqual(evidence[0]["source"], "articles/freeman.txt")
+
 
 if __name__ == "__main__":
     unittest.main()

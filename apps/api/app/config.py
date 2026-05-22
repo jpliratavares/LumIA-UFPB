@@ -22,6 +22,7 @@ def _resolve_project_path(raw: str) -> Path:
 # Diretórios
 DATA_DIR = _resolve_project_path(os.getenv("DATA_DIR", "data"))
 INDEX_DIR = DATA_DIR / "_indices"
+ARTICLES_DIR = _resolve_project_path(os.getenv("ARTICLES_DIR", "docs/articles"))
 
 # RAG
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")

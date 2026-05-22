@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Tuple
 
 from app.config import DATA_DIR
+from app.core.document_loader import load_article_documents
 import faiss
 from sentence_transformers import SentenceTransformer
 
@@ -17,6 +18,7 @@ EMBEDDING_SIZE = 384
 _model: SentenceTransformer | None = None
 _index = faiss.IndexFlatL2(EMBEDDING_SIZE)
 _indexed_data: List[str] = []
+_article_docs_cache: List[Dict[str, str]] | None = None
 
 
 def _get_model() -> SentenceTransformer:
@@ -42,6 +44,39 @@ def retrieve_context(query: str, top_k: int = 5) -> List[str]:
     query_embedding = _get_model().encode([query])
     _, indices = _index.search(query_embedding, min(top_k, len(_indexed_data)))
     return [_indexed_data[i] for i in indices[0] if 0 <= i < len(_indexed_data)]
+
+
+def _get_article_docs() -> List[Dict[str, str]]:
+    """Loads intervention-only articles. These docs are never used by student chat RAG."""
+    global _article_docs_cache
+    if _article_docs_cache is None:
+        _article_docs_cache = load_article_documents()
+    return _article_docs_cache
+
+
+def _article_evidence_for(topic: str, profile: Dict[str, Any], limit: int = 2) -> List[Dict[str, str]]:
+    query = _normalize_text(" ".join([topic, profile.get("title", ""), profile.get("evidence", "")]))
+    terms = {term for term in query.split() if len(term) >= 5}
+    if not terms:
+        return []
+
+    scored: List[Tuple[int, Dict[str, str]]] = []
+    for doc in _get_article_docs():
+        text = doc.get("text", "")
+        haystack = _normalize_text(f"{doc.get('source', '')} {text[:12000]}")
+        score = sum(1 for term in terms if term in haystack)
+        if score > 0:
+            scored.append((score, doc))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    evidence = []
+    for _, doc in scored[:limit]:
+        text = re.sub(r"\s+", " ", doc.get("text", "")).strip()
+        evidence.append({
+            "source": doc.get("source", "articles"),
+            "excerpt": text[:500],
+        })
+    return evidence
 
 INTERVENTION_FEEDBACK_FILE = DATA_DIR / "_indices" / "intervention_feedback.json"
 
@@ -115,13 +150,29 @@ def _resource_templates(subject: str, topic: str, category_label: str) -> List[D
 
 DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
     "conceptual_simple": {
+        "id": "conceptual_intervention",
+        "category": "conceitual",
         "situation": "Duvida conceitual simples",
         "title": "aprendizagem ativa com explicacao guiada",
+        "description": "Acao pedagogica voltada ao esclarecimento de conceitos, definicoes e relacoes conceituais.",
         "evidence": (
             "Freeman et al. sustentam active learning para desempenho e inventarios conceituais; "
             "Ribeiro et al. indicam Peer Instruction para conteudos conceituais."
         ),
         "evidence_strength": "alta",
+        "is_active_methodology": True,
+        "active_methodology_type": "active_learning",
+        "expected_effect": "Estudantes demonstram compreensao consistente do conceito em pergunta diagnostica.",
+        "literature_basis": [
+            "Freeman et al., 2014",
+            "Rosenshine, 2012",
+            "Novak & Canas, 2008"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando estudantes apresentam dúvidas conceituais recorrentes, "
+            "confusão entre definições, baixa precisão terminológica ou compreensão parcial de conceitos centrais. "
+            "Recomenda-se explicação direta, exemplos, contraexemplos, analogias e mapas conceituais."
+        ),
         "steps": [
             "explicacao breve",
             "analogia ou exemplo simples",
@@ -142,13 +193,29 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "partial_understanding": {
+        "id": "conceptual_intervention_partial",
+        "category": "conceitual",
         "situation": "Duvida conceitual com compreensao parcial",
         "title": "Peer Instruction adaptada",
+        "description": "Acao pedagogica voltada ao esclarecimento de conceitos atraves de discussao entre pares.",
         "evidence": (
             "Ribeiro et al. descrevem ciclos de teste conceitual, resposta individual, "
             "debate entre pares e nova resposta."
         ),
         "evidence_strength": "alta",
+        "is_active_methodology": True,
+        "active_methodology_type": "peer_instruction",
+        "expected_effect": "Estudantes aumentam taxa de acertos e clareza conceitual apos discussao entre pares.",
+        "literature_basis": [
+            "Ribeiro et al., 2005",
+            "Prince, 2004",
+            "Freeman et al., 2014"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando estudantes demonstram compreensão parcial de um conceito, "
+            "confusão interpretativa ou dificuldade em explicar o raciocínio. "
+            "Recomenda-se peer instruction, think-pair-share e discussão entre pares."
+        ),
         "steps": ["resposta individual", "justificativa curta", "comparacao de raciocinios", "nova tentativa"],
         "resource": {
             "type": "peer_instruction",
@@ -162,13 +229,28 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "collective_recurrence": {
+        "id": "conceptual_intervention_collective",
+        "category": "conceitual",
         "situation": "Duvida conceitual recorrente na turma",
         "title": "intervencao coletiva orientada por dados",
+        "description": "Acao pedagogica voltada a intervir coletivamente quando muitos estudantes compartilham a mesma duvida.",
         "evidence": (
             "Freeman et al. associam aprendizagem ativa a melhor desempenho que aulas expositivas; "
             "Ribeiro et al. usam testes conceituais para orientar a acao docente."
         ),
         "evidence_strength": "alta",
+        "is_active_methodology": True,
+        "active_methodology_type": "active_learning",
+        "expected_effect": "Turma demonstra aumento na taxa de acertos em teste conceitual apos intervencao.",
+        "literature_basis": [
+            "Freeman et al., 2014",
+            "Ribeiro et al., 2005",
+            "Black & Wiliam, 1998"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando muitos estudantes apresentam a mesma dúvida recorrente. "
+            "Recomenda-se mini-aula, revisão coletiva, discussão em grupos e atividades com feedback imediato."
+        ),
         "steps": [
             "mini revisao de 10 a 15 minutos",
             "questao conceitual diagnostica",
@@ -187,13 +269,29 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "low_understanding": {
+        "id": "reinforcement_intervention",
+        "category": "reforco",
         "situation": "Baixa compreensao conceitual",
         "title": "revisitacao do conceito com nova abordagem",
+        "description": "Acao pedagogica voltada a consolidar conteudos com baixa compreensao e alta recorrencia.",
         "evidence": (
             "No fluxo de Ribeiro et al., rendimento abaixo de 30% pede revisitar o conceito, "
             "esclarecer duvidas e aplicar nova questao."
         ),
         "evidence_strength": "alta",
+        "is_active_methodology": False,
+        "active_methodology_type": None,
+        "expected_effect": "Estudantes alcancam compreensao basica e conseguem argumentar sobre o conceito.",
+        "literature_basis": [
+            "Rosenshine, 2012",
+            "Black & Wiliam, 1998",
+            "Ribeiro et al., 2005"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando a turma apresenta baixa compreensão, dúvidas recorrentes, "
+            "erros repetidos ou lacunas em conteúdos essenciais. "
+            "Recomenda-se revisão dirigida, retomada de pré-requisitos, exercícios graduados e feedback imediato."
+        ),
         "steps": [
             "voltar ao pre-requisito imediato",
             "reexplicar com linguagem mais simples",
@@ -212,13 +310,29 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "intermediate_understanding": {
+        "id": "collaborative_intervention",
+        "category": "colaborativa",
         "situation": "Compreensao intermediaria da turma",
         "title": "discussao em pequenos grupos",
+        "description": "Acao pedagogica que utiliza interacao entre estudantes para promover explicacao coletiva.",
         "evidence": (
             "Ribeiro et al. indicam discussao em grupos quando acertos ficam entre 30% e 70%, "
             "preferencialmente com estudantes que deram respostas diferentes."
         ),
         "evidence_strength": "alta",
+        "is_active_methodology": True,
+        "active_methodology_type": "collaborative_learning",
+        "expected_effect": "Estudantes chegam a consenso atraves de discussao e melhoram compreensao mutua.",
+        "literature_basis": [
+            "Ribeiro et al., 2005",
+            "Prince, 2004",
+            "Freeman et al., 2014"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando há compreensão intermediária, respostas divergentes, "
+            "baixa participação ou potencial de aprendizagem por discussão entre pares. "
+            "Recomenda-se peer instruction, think-pair-share, tutoria entre colegas ou resolução colaborativa."
+        ),
         "steps": [
             "formar grupos de 2 a 5 estudantes",
             "misturar respostas diferentes",
@@ -237,13 +351,28 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "high_understanding": {
+        "id": "deepening_intervention",
+        "category": "aprofundamento",
         "situation": "Alta compreensao da turma",
         "title": "fechamento conceitual breve e avanco",
+        "description": "Acao pedagogica voltada a ampliar a complexidade e aplicacao de um conteudo bem compreendido.",
         "evidence": (
             "Na Peer Instruction descrita por Ribeiro et al., rendimento igual ou superior a 70% "
             "indica fechamento dos pontos fundamentais e avanco."
         ),
         "evidence_strength": "alta",
+        "is_active_methodology": True,
+        "active_methodology_type": "problem_based_learning",
+        "expected_effect": "Estudantes conseguem aplicar conceito em problemas complexos e novas situacoes.",
+        "literature_basis": [
+            "Hmelo-Silver, 2004",
+            "Freeman et al., 2014",
+            "Ribeiro et al., 2005"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando a turma já demonstra boa compreensão básica e pode avançar "
+            "para aplicações, problemas complexos, projetos, estudos de caso ou discussões de maior profundidade."
+        ),
         "steps": [
             "sintese curta do ponto-chave",
             "registro de erro comum",
@@ -262,13 +391,29 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "procedural_guided_practice": {
+        "id": "procedural_intervention",
+        "category": "procedimental",
         "situation": "Duvida procedimental ou de resolucao de exercicio",
         "title": "pratica guiada ativa",
+        "description": "Acao pedagogica voltada a orientar a execucao de procedimentos, metodos e algoritmos.",
         "evidence": (
             "Freeman et al. incluem resolucao de problemas em grupo, worksheets e tutoriais como active learning. "
             "Forca media no mapeamento atual por faltar artigo especifico sobre worked examples/guided practice."
         ),
         "evidence_strength": "media",
+        "is_active_methodology": True,
+        "active_methodology_type": "guided_practice",
+        "expected_effect": "Estudantes conseguem executar procedimento independentemente com compreensao das etapas.",
+        "literature_basis": [
+            "Freeman et al., 2014",
+            "Rosenshine, 2012",
+            "Wood, Bruner & Ross, 1976"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando estudantes compreendem parcialmente o conteúdo, mas apresentam "
+            "dificuldade na execução de procedimentos, etapas de cálculo, algoritmos, fórmulas ou métodos. "
+            "Recomenda-se resolução guiada, modelagem, checklist e prática supervisionada."
+        ),
         "steps": [
             "decompor o exercicio em etapas",
             "pedir decisao sobre o proximo passo",
@@ -287,13 +432,28 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         },
     },
     "prerequisite_gap": {
+        "id": "diagnostic_intervention",
+        "category": "diagnostica",
         "situation": "Duvida por possivel lacuna de pre-requisito",
         "title": "retomada diagnostica de pre-requisito",
+        "description": "Acao pedagogica voltada a identificar o nivel real de compreensao antes de avancar ou revisar.",
         "evidence": (
             "O mapeamento atual sustenta a retomada pela adaptacao ao nivel de compreensao em Peer Instruction, "
             "mas marca forca media/baixa por ainda faltar referencia especifica sobre prior knowledge e scaffolding."
         ),
-        "evidence_strength": "media/baixa",
+        "evidence_strength": "media",
+        "is_active_methodology": False,
+        "active_methodology_type": None,
+        "expected_effect": "Professor identifica corretamente se a lacuna esta em pre-requisito ou conteudo atual.",
+        "literature_basis": [
+            "Black & Wiliam, 1998",
+            "Wood, Bruner & Ross, 1976"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando há incerteza sobre o nível de compreensão da turma, "
+            "dúvidas muito variadas, sinais de lacunas anteriores ou baixa confiança na análise automática. "
+            "Recomenda-se quiz diagnóstico, sondagem conceitual ou teste rápido de pré-requisitos."
+        ),
         "steps": [
             "inferir o pre-requisito ausente",
             "revisar o conceito-base",
@@ -308,6 +468,131 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "content": (
                 "Pergunte qual conteudo anterior e necessario, revise esse ponto em poucos minutos "
                 "e aplique uma pergunta basica antes de voltar ao topico atual."
+            ),
+        },
+    },
+    "metacognitive_intervention": {
+        "id": "metacognitive_intervention",
+        "category": "metacognitiva",
+        "situation": "Duvida vaga ou erro recorrente sem consciencia",
+        "title": "intervencao metacognitiva com analise de erro",
+        "description": "Acao pedagogica voltada a desenvolver consciencia sobre o proprio processo de aprendizagem.",
+        "evidence": (
+            "Nicol e Macfarlane-Dick relacionam avaliacao formativa e aprendizagem autorregulada, "
+            "propondo principios de bom feedback. Hattie e Timperley argumentam que feedback influencia "
+            "fortemente aprendizagem e desempenho."
+        ),
+        "evidence_strength": "alta",
+        "is_active_methodology": False,
+        "active_methodology_type": None,
+        "expected_effect": "Estudante identifica onde travou, qual estrategia falhou e como melhorar.",
+        "literature_basis": [
+            "Nicol & Macfarlane-Dick, 2006",
+            "Hattie & Timperley, 2007"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando estudantes apresentam dúvidas vagas, baixa autonomia, "
+            "dificuldade de identificar o próprio erro ou repetição de estratégias inadequadas. "
+            "Recomenda-se análise de erro, autoavaliação, diário de aprendizagem e explicitação do raciocínio."
+        ),
+        "steps": [
+            "pedir que o aluno explique onde travou",
+            "comparar com exemplo resolvido",
+            "identificar qual estrategia foi usada",
+            "propor nova estrategia",
+        ],
+        "resource": {
+            "type": "error_analysis",
+            "title": "Roteiro de analise de erro",
+            "description": "Estrutura para que o estudante reflita sobre seu processo de aprendizagem.",
+            "url": "",
+            "content": (
+                "1) Aonde voce travou? (Qual etapa?)\n"
+                "2) O que tentou fazer naquela etapa?\n"
+                "3) Por que acha que nao deu certo?\n"
+                "4) O que faria diferente agora?"
+            ),
+        },
+    },
+    "formative_assessment_intervention": {
+        "id": "formative_assessment_intervention",
+        "category": "avaliativa_formativa",
+        "situation": "Necessidade de verificar aprendizagem e fornecer feedback imediato",
+        "title": "intervencao avaliativa com feedback imediato",
+        "description": "Acao pedagogica que usa avaliacao durante o processo de ensino para orientar ajustes imediatos.",
+        "evidence": (
+            "Black e Wiliam mostram que praticas de avaliacao formativa, especialmente com feedback frequente, "
+            "podem gerar ganhos substanciais. Hattie e Timperley analisam o impacto do feedback na aprendizagem."
+        ),
+        "evidence_strength": "alta",
+        "is_active_methodology": False,
+        "active_methodology_type": None,
+        "expected_effect": "Professor consegue decidir se a turma esta pronta para avancar ou precisa de revisao.",
+        "literature_basis": [
+            "Black & Wiliam, 1998",
+            "Hattie & Timperley, 2007"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando o professor precisa verificar aprendizagem durante o processo, "
+            "identificar erros persistentes, fornecer feedback imediato ou decidir se a turma pode avançar. "
+            "Recomenda-se quiz formativo, pergunta de saída, correção comentada ou rubrica."
+        ),
+        "steps": [
+            "aplicar atividade curta para avaliar compreensao",
+            "fornecer feedback imediato",
+            "ajustar estrategia de ensino conforme resultado",
+            "reavaliar antes de avancar",
+        ],
+        "resource": {
+            "type": "formative_assessment",
+            "title": "Quiz formativo com feedback",
+            "description": "Instrumento para verificar compreensao e orientar decisoes didaticas.",
+            "url": "",
+            "content": (
+                "Elabore 3 a 5 questoes curtas que cubram os pontos principais da aula. "
+                "Depois corrija em sala com explicacao, nao apenas marca certo/errado. "
+                "Use os erros para decidir se retoma, avanca ou oferece apoio diferenciado."
+            ),
+        },
+    },
+    "differentiated_intervention": {
+        "id": "differentiated_intervention",
+        "category": "adaptativa_diferenciada",
+        "situation": "Turma heterogenea com diferentes niveis de compreensao",
+        "title": "intervencao adaptativa com trilhas diferenciadas",
+        "description": "Acao pedagogica que adapta conteudo, processo, produto ou apoio conforme diferentes necessidades.",
+        "evidence": (
+            "Tomlinson descreve a instrucao diferenciada como resposta a diferentes niveis de prontidao, "
+            "interesses e perfis de aprendizagem dos estudantes em salas heterogeneas."
+        ),
+        "evidence_strength": "media_alta",
+        "is_active_methodology": False,
+        "active_methodology_type": None,
+        "expected_effect": "Estudantes trabalham em trilhas adequadas e conseguem avancar sem se entediar ou ficar para tras.",
+        "literature_basis": [
+            "Tomlinson, 2001",
+            "Eikeland & Ohna, 2022"
+        ],
+        "embedding_text": (
+            "Intervenção indicada quando a turma apresenta níveis diferentes de compreensão, "
+            "clusters distintos de dúvida, alta variação de desempenho ou necessidade de personalização. "
+            "Recomenda-se trilhas por nível, grupos por dificuldade, rotação por estações ou materiais diferenciados."
+        ),
+        "steps": [
+            "diagnosticar niveis de compreensao",
+            "formar grupos homogeneos por necessidade",
+            "oferecer atividades apropriadas para cada grupo",
+            "monitorar progresso e ajustar dinamicamente",
+        ],
+        "resource": {
+            "type": "differentiated_learning",
+            "title": "Plano de trilhas diferenciadas",
+            "description": "Estrutura para atender alunos com diferentes velocidades e profundidades.",
+            "url": "",
+            "content": (
+                "Trilha A (Reforco): exercicios basicos, revisao de pre-requisito, pratica supervisionada.\n"
+                "Trilha B (Pratica): exercicios intermediarios, discussao de exemplos, aplicacoes.\n"
+                "Trilha C (Desafio): problemas complexos, estudo de caso, extensoes e variacoes."
             ),
         },
     },
@@ -628,6 +913,7 @@ def build_subject_innovation_suggestions(
             total_questions=total_questions,
         )
         suggestion_id = f"{subject.lower()}:{_slugify(topic)}:{profile_key}"
+        article_evidence = _article_evidence_for(topic, profile)
 
         resources: List[Dict[str, str]]
         profile_resource = dict(profile["resource"])
@@ -670,6 +956,7 @@ def build_subject_innovation_suggestions(
                 "related_topic": topic,
                 "category": category,
                 "resources": resources,
+                "article_evidence": article_evidence,
                 "teacher_decision": decision_map.get(suggestion_id) or "pendente",
             }
         )
