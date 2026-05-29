@@ -1,4 +1,4 @@
-"""Sugestoes de intervencao pedagogica e feedback do professor."""
+"""Sugestões de intervenção pedagógica e feedback do professor."""
 from __future__ import annotations
 
 import json
@@ -88,6 +88,35 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", base).strip()
 
 
+def _correct_accentuation(text: str) -> str:
+    if not text:
+        return text
+    corrections = {
+        "intervencao": "intervenção",
+        "intervencoes": "intervenções",
+        "questao": "questão",
+        "questoes": "questões",
+        "explicacao": "explicação",
+        "explicacoes": "explicações",
+        "aplicacao": "aplicação",
+        "revisao": "revisão",
+        "ja ": "já ",
+        "ate ": "até ",
+        "matematica": "matemática",
+        "calculo": "cálculo",
+        "programacao": "programação",
+        "funcoes": "funções",
+        "introducao": "introdução",
+        "prerequisito": "pré-requisito",
+        "prerequisitos": "pré-requisitos",
+        "professor": "professor",
+    }
+    out = text
+    for k, v in corrections.items():
+        out = re.sub(rf"\b{k}\b", v, out, flags=re.IGNORECASE)
+    return out
+
+
 def _slugify(text: str) -> str:
     normalized = _normalize_text(text)
     return re.sub(r"\s+", "-", normalized)[:80] or "tema"
@@ -113,7 +142,7 @@ def _resource_templates(subject: str, topic: str, category_label: str) -> List[D
     return [
         {
             "type": "video",
-            "title": f"Video-aula sugerida: {topic_safe}",
+            "title": f"Vídeo-aula sugerida: {topic_safe}",
             "description": "Busca pronta no YouTube para selecionar uma aula curta e objetiva.",
             "url": f"https://www.youtube.com/results?search_query={subject_query}+{query}",
             "content": "",
@@ -121,12 +150,12 @@ def _resource_templates(subject: str, topic: str, category_label: str) -> List[D
         {
             "type": "pdf",
             "title": f"PDF mastigado de {topic_safe}",
-            "description": "Roteiro pronto para gerar um PDF de reforco em 1 pagina.",
+            "description": "Roteiro pronto para gerar um PDF de reforço em 1 página.",
             "url": "",
             "content": (
-                f"Titulo: Revisao rapida - {topic_safe}\n"
-                "1) Definicao curta\n"
-                "2) Regra/principio central\n"
+                f"Título: Revisão rápida - {topic_safe}\n"
+                "1) Definição curta\n"
+                "2) Regra/princípio central\n"
                 "3) Exemplo resolvido passo a passo\n"
                 "4) Erros comuns\n"
                 "5) Checklist final de estudo\n"
@@ -135,13 +164,13 @@ def _resource_templates(subject: str, topic: str, category_label: str) -> List[D
         },
         {
             "type": "exercises",
-            "title": f"Lista guiada de exercicios: {topic_safe}",
-            "description": "Sequencia curta (facil -> medio -> aplicacao) para reduzir duvidas recorrentes.",
+            "title": f"Lista guiada de exercícios: {topic_safe}",
+            "description": "Sequência curta (fácil -> médio -> aplicação) para reduzir dúvidas recorrentes.",
             "url": "",
             "content": (
-                "Bloco A (2 questoes): consolidar conceito\n"
-                "Bloco B (3 questoes): pratica padrao\n"
-                "Bloco C (2 questoes): variacoes e pegadinhas\n"
+                "Bloco A (2 questões): consolidar conceito\n"
+                "Bloco B (3 questões): prática padrão\n"
+                "Bloco C (2 questões): variações e pegadinhas\n"
                 "Fechamento: 1 mini quiz em sala de 5 minutos"
             ),
         },
@@ -152,17 +181,17 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
     "conceptual_simple": {
         "id": "conceptual_intervention",
         "category": "conceitual",
-        "situation": "Duvida conceitual simples",
-        "title": "aprendizagem ativa com explicacao guiada",
-        "description": "Acao pedagogica voltada ao esclarecimento de conceitos, definicoes e relacoes conceituais.",
+        "situation": "Dúvida conceitual simples",
+        "title": "aprendizagem ativa com explicação guiada",
+        "description": "Ação pedagógica voltada ao esclarecimento de conceitos, definições e relações conceituais.",
         "evidence": (
-            "Freeman et al. sustentam active learning para desempenho e inventarios conceituais; "
-            "Ribeiro et al. indicam Peer Instruction para conteudos conceituais."
+            "Freeman et al. sustentam active learning para desempenho e inventários conceituais; "
+            "Ribeiro et al. indicam Peer Instruction para conteúdos conceituais."
         ),
         "evidence_strength": "alta",
         "is_active_methodology": True,
         "active_methodology_type": "active_learning",
-        "expected_effect": "Estudantes demonstram compreensao consistente do conceito em pergunta diagnostica.",
+        "expected_effect": "Estudantes demonstram compreensão consistente do conceito em pergunta diagnóstica.",
         "literature_basis": [
             "Freeman et al., 2014",
             "Rosenshine, 2012",
@@ -174,30 +203,30 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "Recomenda-se explicação direta, exemplos, contraexemplos, analogias e mapas conceituais."
         ),
         "steps": [
-            "explicacao breve",
+            "explicação breve",
             "analogia ou exemplo simples",
-            "pergunta diagnostica curta",
-            "verificacao em palavras proprias",
+            "pergunta diagnóstica curta",
+            "verificação em palavras próprias",
         ],
         "resource": {
             "type": "active_learning_script",
-            "title": "Roteiro: explicacao ativa + pergunta guiada",
-            "description": "Estrutura para tratar uma duvida conceitual sem entregar apenas uma resposta direta.",
+            "title": "Roteiro: explicação ativa + pergunta guiada",
+            "description": "Estrutura para tratar uma dúvida conceitual sem entregar apenas uma resposta direta.",
             "url": "",
             "content": (
-                "1) Explique o conceito em ate 3 frases\n"
-                "2) Use uma analogia ou exemplo proximo\n"
-                "3) Aplique uma pergunta diagnostica curta\n"
-                "4) Peca que a turma diferencie esse conceito de outro semelhante"
-            ),
+                "1) Explique o conceito em até 3 frases\n"
+                "2) Use uma analogia ou exemplo próximo\n"
+                "3) Aplique uma pergunta diagnóstica curta\n"
+                "4) Peça que a turma diferencie esse conceito de outro semelhante"
+            )
         },
     },
     "partial_understanding": {
         "id": "conceptual_intervention_partial",
         "category": "conceitual",
-        "situation": "Duvida conceitual com compreensao parcial",
+        "situation": "Dúvida conceitual com compreensão parcial",
         "title": "Peer Instruction adaptada",
-        "description": "Acao pedagogica voltada ao esclarecimento de conceitos atraves de discussao entre pares.",
+        "description": "Ação pedagógica voltada ao esclarecimento de conceitos através de discussão entre pares.",
         "evidence": (
             "Ribeiro et al. descrevem ciclos de teste conceitual, resposta individual, "
             "debate entre pares e nova resposta."
@@ -205,7 +234,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "alta",
         "is_active_methodology": True,
         "active_methodology_type": "peer_instruction",
-        "expected_effect": "Estudantes aumentam taxa de acertos e clareza conceitual apos discussao entre pares.",
+        "expected_effect": "Estudantes aumentam taxa de acertos e clareza conceitual após discussão entre pares.",
         "literature_basis": [
             "Ribeiro et al., 2005",
             "Prince, 2004",
@@ -216,15 +245,15 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "confusão interpretativa ou dificuldade em explicar o raciocínio. "
             "Recomenda-se peer instruction, think-pair-share e discussão entre pares."
         ),
-        "steps": ["resposta individual", "justificativa curta", "comparacao de raciocinios", "nova tentativa"],
+        "steps": ["resposta individual", "justificativa curta", "comparação de raciocínios", "nova tentativa"],
         "resource": {
             "type": "peer_instruction",
             "title": "Ciclo de Peer Instruction adaptada",
-            "description": "Pergunta conceitual objetiva para revisar uma compreensao ainda instavel.",
+            "description": "Pergunta conceitual objetiva para revisar uma compreensão ainda instável.",
             "url": "",
             "content": (
-                "Aplique uma pergunta curta, peca justificativa individual, compare duas respostas possiveis "
-                "e reaplique uma questao semelhante apos a discussao."
+                "Aplique uma pergunta curta, peça justificativa individual, compare duas respostas possíveis "
+                "e reaplique uma questão semelhante após a discussão."
             ),
         },
     },
@@ -232,8 +261,8 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "id": "conceptual_intervention_collective",
         "category": "conceitual",
         "situation": "Duvida conceitual recorrente na turma",
-        "title": "intervencao coletiva orientada por dados",
-        "description": "Acao pedagogica voltada a intervir coletivamente quando muitos estudantes compartilham a mesma duvida.",
+        "title": "intervenção coletiva orientada por dados",
+        "description": "Ação pedagógica voltada a intervir coletivamente quando muitos estudantes compartilham a mesma dúvida.",
         "evidence": (
             "Freeman et al. associam aprendizagem ativa a melhor desempenho que aulas expositivas; "
             "Ribeiro et al. usam testes conceituais para orientar a acao docente."
@@ -241,7 +270,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "alta",
         "is_active_methodology": True,
         "active_methodology_type": "active_learning",
-        "expected_effect": "Turma demonstra aumento na taxa de acertos em teste conceitual apos intervencao.",
+        "expected_effect": "Turma demonstra aumento na taxa de acertos em teste conceitual após intervenção.",
         "literature_basis": [
             "Freeman et al., 2014",
             "Ribeiro et al., 2005",
@@ -252,19 +281,19 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "Recomenda-se mini-aula, revisão coletiva, discussão em grupos e atividades com feedback imediato."
         ),
         "steps": [
-            "mini revisao de 10 a 15 minutos",
-            "questao conceitual diagnostica",
-            "discussao em grupo se houver respostas divididas",
+            "mini revisão de 10 a 15 minutos",
+            "questão conceitual diagnóstica",
+            "discussão em grupo se houver respostas divididas",
             "nova tentativa",
         ],
         "resource": {
             "type": "class_intervention",
-            "title": "Mini revisao coletiva orientada por duvidas",
-            "description": "Plano curto para transformar recorrencia de perguntas em acao de sala.",
+            "title": "Mini revisão coletiva orientada por dúvidas",
+            "description": "Plano curto para transformar recorrência de perguntas em ação de sala.",
             "url": "",
             "content": (
-                "Leve exemplos reais das duvidas da turma, retome o conceito central, aplique uma questao "
-                "diagnostica e promova discussao entre pares se houver divisao."
+                "Leve exemplos reais das dúvidas da turma, retome o conceito central, aplique uma questão "
+                "diagnóstica e promova discussão entre pares se houver divisão."
             ),
         },
     },
@@ -301,7 +330,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "resource": {
             "type": "reteaching_script",
             "title": "Roteiro de reexplicacao com nova abordagem",
-            "description": "Intervencao para quando ainda faltam elementos minimos para argumentar.",
+            "description": "Intervenção para quando ainda faltam elementos mínimos para argumentar.",
             "url": "",
             "content": (
                 "Nao avance para aplicacoes complexas. Reexplique o conceito-base, mostre um exemplo minimo "
@@ -312,9 +341,9 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
     "intermediate_understanding": {
         "id": "collaborative_intervention",
         "category": "colaborativa",
-        "situation": "Compreensao intermediaria da turma",
-        "title": "discussao em pequenos grupos",
-        "description": "Acao pedagogica que utiliza interacao entre estudantes para promover explicacao coletiva.",
+        "situation": "Compreensão intermediária da turma",
+        "title": "discussão em pequenos grupos",
+        "description": "Ação pedagógica que utiliza interação entre estudantes para promover explicação coletiva.",
         "evidence": (
             "Ribeiro et al. indicam discussao em grupos quando acertos ficam entre 30% e 70%, "
             "preferencialmente com estudantes que deram respostas diferentes."
@@ -322,7 +351,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "alta",
         "is_active_methodology": True,
         "active_methodology_type": "collaborative_learning",
-        "expected_effect": "Estudantes chegam a consenso atraves de discussao e melhoram compreensao mutua.",
+        "expected_effect": "Estudantes chegam a consenso através de discussão e melhoram compreensão mútua.",
         "literature_basis": [
             "Ribeiro et al., 2005",
             "Prince, 2004",
@@ -341,12 +370,12 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         ],
         "resource": {
             "type": "group_discussion",
-            "title": "Discussao entre pares com nova tentativa",
-            "description": "Atividade para consolidar conceito quando a turma esta dividida.",
+            "title": "Discussão entre pares com nova tentativa",
+            "description": "Atividade para consolidar conceito quando a turma está dividida.",
             "url": "",
             "content": (
                 "Organize duplas ou trios com respostas diferentes. Cada estudante defende sua resposta; "
-                "depois o professor reaplica questao semelhante."
+                "depois o professor reaplica questão semelhante."
             ),
         },
     },
@@ -354,8 +383,8 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "id": "deepening_intervention",
         "category": "aprofundamento",
         "situation": "Alta compreensao da turma",
-        "title": "fechamento conceitual breve e avanco",
-        "description": "Acao pedagogica voltada a ampliar a complexidade e aplicacao de um conteudo bem compreendido.",
+        "title": "fechamento conceitual breve e avanço",
+        "description": "Ação pedagógica voltada a ampliar a complexidade e aplicação de um conteúdo bem compreendido.",
         "evidence": (
             "Na Peer Instruction descrita por Ribeiro et al., rendimento igual ou superior a 70% "
             "indica fechamento dos pontos fundamentais e avanco."
@@ -363,7 +392,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "alta",
         "is_active_methodology": True,
         "active_methodology_type": "problem_based_learning",
-        "expected_effect": "Estudantes conseguem aplicar conceito em problemas complexos e novas situacoes.",
+        "expected_effect": "Estudantes conseguem aplicar conceito em problemas complexos e novas situações.",
         "literature_basis": [
             "Hmelo-Silver, 2004",
             "Freeman et al., 2014",
@@ -382,7 +411,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "resource": {
             "type": "closure",
             "title": "Fechamento breve",
-            "description": "Sintese para consolidar sem gastar tempo com intervencao longa.",
+            "description": "Síntese para consolidar sem gastar tempo com intervenção longa.",
             "url": "",
             "content": (
                 "Explique o ponto central em 2 minutos, mostre um erro comum e indique apoio individual "
@@ -394,8 +423,8 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "id": "procedural_intervention",
         "category": "procedimental",
         "situation": "Duvida procedimental ou de resolucao de exercicio",
-        "title": "pratica guiada ativa",
-        "description": "Acao pedagogica voltada a orientar a execucao de procedimentos, metodos e algoritmos.",
+        "title": "prática guiada ativa",
+        "description": "Ação pedagógica voltada a orientar a execução de procedimentos, métodos e algoritmos.",
         "evidence": (
             "Freeman et al. incluem resolucao de problemas em grupo, worksheets e tutoriais como active learning. "
             "Forca media no mapeamento atual por faltar artigo especifico sobre worked examples/guided practice."
@@ -403,7 +432,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "media",
         "is_active_methodology": True,
         "active_methodology_type": "guided_practice",
-        "expected_effect": "Estudantes conseguem executar procedimento independentemente com compreensao das etapas.",
+        "expected_effect": "Estudantes conseguem executar procedimento independentemente com compreensão das etapas.",
         "literature_basis": [
             "Freeman et al., 2014",
             "Rosenshine, 2012",
@@ -415,19 +444,19 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "Recomenda-se resolução guiada, modelagem, checklist e prática supervisionada."
         ),
         "steps": [
-            "decompor o exercicio em etapas",
-            "pedir decisao sobre o proximo passo",
+            "decompor o exercício em etapas",
+            "pedir decisão sobre o próximo passo",
             "oferecer feedback imediato",
-            "mostrar a resolucao completa apenas ao final",
+            "mostrar a resolução completa apenas ao final",
         ],
         "resource": {
             "type": "guided_practice",
-            "title": "Pratica guiada por etapas",
+            "title": "Prática guiada por etapas",
             "description": "Roteiro para evitar resolver tudo de uma vez e manter o estudante ativo.",
             "url": "",
             "content": (
-                "Divida o problema em blocos. Antes de cada bloco, pergunte qual e o proximo passo e por que. "
-                "Corrija o raciocinio, avance gradualmente e feche com uma resolucao completa."
+                "Divida o problema em blocos. Antes de cada bloco, pergunte qual é o próximo passo e por que. "
+                "Corrija o raciocínio, avance gradualmente e feche com uma resolução completa."
             ),
         },
     },
@@ -475,8 +504,8 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "id": "metacognitive_intervention",
         "category": "metacognitiva",
         "situation": "Duvida vaga ou erro recorrente sem consciencia",
-        "title": "intervencao metacognitiva com analise de erro",
-        "description": "Acao pedagogica voltada a desenvolver consciencia sobre o proprio processo de aprendizagem.",
+        "title": "intervenção metacognitiva com análise de erro",
+        "description": "Ação pedagógica voltada a desenvolver consciência sobre o próprio processo de aprendizagem.",
         "evidence": (
             "Nicol e Macfarlane-Dick relacionam avaliacao formativa e aprendizagem autorregulada, "
             "propondo principios de bom feedback. Hattie e Timperley argumentam que feedback influencia "
@@ -518,8 +547,8 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "id": "formative_assessment_intervention",
         "category": "avaliativa_formativa",
         "situation": "Necessidade de verificar aprendizagem e fornecer feedback imediato",
-        "title": "intervencao avaliativa com feedback imediato",
-        "description": "Acao pedagogica que usa avaliacao durante o processo de ensino para orientar ajustes imediatos.",
+        "title": "intervenção avaliativa com feedback imediato",
+        "description": "Ação pedagógica que usa avaliação durante o processo de ensino para orientar ajustes imediatos.",
         "evidence": (
             "Black e Wiliam mostram que praticas de avaliacao formativa, especialmente com feedback frequente, "
             "podem gerar ganhos substanciais. Hattie e Timperley analisam o impacto do feedback na aprendizagem."
@@ -527,7 +556,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "alta",
         "is_active_methodology": False,
         "active_methodology_type": None,
-        "expected_effect": "Professor consegue decidir se a turma esta pronta para avancar ou precisa de revisao.",
+        "expected_effect": "Professor consegue decidir se a turma está pronta para avançar ou precisa de revisão.",
         "literature_basis": [
             "Black & Wiliam, 1998",
             "Hattie & Timperley, 2007"
@@ -549,9 +578,9 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "description": "Instrumento para verificar compreensao e orientar decisoes didaticas.",
             "url": "",
             "content": (
-                "Elabore 3 a 5 questoes curtas que cubram os pontos principais da aula. "
-                "Depois corrija em sala com explicacao, nao apenas marca certo/errado. "
-                "Use os erros para decidir se retoma, avanca ou oferece apoio diferenciado."
+                "Elabore 3 a 5 questões curtas que cubram os pontos principais da aula. "
+                "Depois corrija em sala com explicação, não apenas marca certo/errado. "
+                "Use os erros para decidir se retoma, avança ou oferece apoio diferenciado."
             ),
         },
     },
@@ -559,8 +588,8 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "id": "differentiated_intervention",
         "category": "adaptativa_diferenciada",
         "situation": "Turma heterogenea com diferentes niveis de compreensao",
-        "title": "intervencao adaptativa com trilhas diferenciadas",
-        "description": "Acao pedagogica que adapta conteudo, processo, produto ou apoio conforme diferentes necessidades.",
+        "title": "intervenção adaptativa com trilhas diferenciadas",
+        "description": "Ação pedagógica que adapta conteúdo, processo, produto ou apoio conforme diferentes necessidades.",
         "evidence": (
             "Tomlinson descreve a instrucao diferenciada como resposta a diferentes niveis de prontidao, "
             "interesses e perfis de aprendizagem dos estudantes em salas heterogeneas."
@@ -568,7 +597,7 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
         "evidence_strength": "media_alta",
         "is_active_methodology": False,
         "active_methodology_type": None,
-        "expected_effect": "Estudantes trabalham em trilhas adequadas e conseguem avancar sem se entediar ou ficar para tras.",
+        "expected_effect": "Estudantes trabalham em trilhas adequadas e conseguem avançar sem se entediar ou ficar para trás.",
         "literature_basis": [
             "Tomlinson, 2001",
             "Eikeland & Ohna, 2022"
@@ -590,9 +619,9 @@ DOCUMENT_INTERVENTION_LIBRARY: Dict[str, Dict[str, Any]] = {
             "description": "Estrutura para atender alunos com diferentes velocidades e profundidades.",
             "url": "",
             "content": (
-                "Trilha A (Reforco): exercicios basicos, revisao de pre-requisito, pratica supervisionada.\n"
-                "Trilha B (Pratica): exercicios intermediarios, discussao de exemplos, aplicacoes.\n"
-                "Trilha C (Desafio): problemas complexos, estudo de caso, extensoes e variacoes."
+                "Trilha A (Reforço): exercícios básicos, revisão de pré-requisito, prática supervisionada.\n"
+                "Trilha B (Prática): exercícios intermediários, discussão de exemplos, aplicações.\n"
+                "Trilha C (Desafio): problemas complexos, estudo de caso, extensões e variações."
             ),
         },
     },
@@ -693,8 +722,8 @@ def _choose_intervention_profile(
 def _build_intervention_prompt(topic: str, profile: Dict[str, Any]) -> str:
     steps = " + ".join(profile["steps"])
     return (
-        f"Aplique uma intervencao de {profile['title']} em {topic}: {steps}. "
-        "Use ate 20 minutos e finalize com uma evidencia observavel de entendimento."
+        f"Aplique uma intervenção de {profile['title']} em {topic}: {steps}. "
+        "Use até 20 minutos e finalize com uma evidência observável de entendimento."
     )
 
 
@@ -707,14 +736,41 @@ def _build_intervention_reason(
     reason_suffix: str,
 ) -> str:
     trigger_text = "; ".join(matched)
-    return (
-        f"Tema recorrente com {count} ocorrencias ({share}) no periodo atual. "
-        f"Criterio usado: {trigger_text}. "
-        f"Situacao mapeada: {profile['situation']}. "
-        f"Base pedagogica: {profile['evidence']} "
-        f"Forca da evidencia: {profile['evidence_strength']}."
-        f"{reason_suffix}"
-    )
+    parts = [
+        f"Tema recorrente com {count} ocorrencias ({share}) no periodo atual.",
+        f"Criterio usado: {trigger_text}.",
+        f"Situacao mapeada: {profile.get('situation', '')}.",
+        f"Base pedagogica: {profile.get('evidence', '')}",
+        f"Forca da evidencia: {profile.get('evidence_strength', '')}.",
+    ]
+
+    # Include literature basis with years when available (e.g. "Freeman et al., 2014" -> "Freeman et al. (2014)").
+    literature = profile.get("literature_basis") or []
+    if literature:
+        formatted: List[str] = []
+        for entry in literature:
+            entry = (entry or "").strip()
+            if not entry:
+                continue
+            parts_split = [p.strip() for p in re.split(r",\s*", entry) if p.strip()]
+            if parts_split and re.match(r"^\d{4}$", parts_split[-1]):
+                year = parts_split[-1]
+                name = ", ".join(parts_split[:-1]) or entry
+                formatted.append(f"{name} ({year})")
+            else:
+                m = re.search(r"(\d{4})", entry)
+                if m:
+                    year = m.group(1)
+                    name = re.sub(r"[,()]*\s*\d{4}", "", entry).strip().rstrip(",")
+                    formatted.append(f"{name} ({year})")
+                else:
+                    formatted.append(entry)
+
+        if formatted:
+            parts.append(f"Referencias: {', '.join(formatted)}.")
+
+    parts.append(reason_suffix or "")
+    return " ".join(p for p in parts if p).strip()
 
 
 def _deterministic_template_index(topic: str, category: str) -> int:
@@ -917,6 +973,18 @@ def build_subject_innovation_suggestions(
 
         resources: List[Dict[str, str]]
         profile_resource = dict(profile["resource"])
+        # work on a shallow copy of profile to avoid mutating the global library
+        profile_copy = dict(profile)
+        # correct accentuation in profile fields
+        for fld in ("title", "description", "evidence", "embedding_text", "expected_effect"):
+            if fld in profile_copy and isinstance(profile_copy.get(fld), str):
+                profile_copy[fld] = _correct_accentuation(profile_copy[fld])
+        if isinstance(profile_resource.get("title"), str):
+            profile_resource["title"] = _correct_accentuation(profile_resource["title"])
+        if isinstance(profile_resource.get("description"), str):
+            profile_resource["description"] = _correct_accentuation(profile_resource["description"])
+        if isinstance(profile_resource.get("content"), str):
+            profile_resource["content"] = _correct_accentuation(profile_resource["content"])
 
         matches = [name for name in local_material_names if _normalize_text(topic) in _normalize_text(name)]
         if matches:
@@ -939,18 +1007,26 @@ def build_subject_innovation_suggestions(
             reason_suffix = " Contexto pergunta+resposta indica funcoes em programacao (Python)."
         elif inferred_context == "matematica":
             reason_suffix = " Contexto pergunta+resposta indica funcoes matematicas."
+        # correct topic and suggestion-level strings
+        topic = _correct_accentuation(topic)
+        reason_suffix = _correct_accentuation(reason_suffix)
+        suggestion_title = _correct_accentuation(f"{profile_copy.get('situation')}: {topic}")
+        prompt_text = _correct_accentuation(_build_intervention_prompt(topic, profile_copy))
+
         suggestions.append(
             {
                 "id": suggestion_id,
                 "kind": "duvida",
-                "title": f"{profile['situation']}: {topic}",
-                "prompt": _build_intervention_prompt(topic, profile),
-                "reason": _build_intervention_reason(
-                    count=count,
-                    share=share,
-                    matched=matched_signals,
-                    profile=profile,
-                    reason_suffix=reason_suffix,
+                "title": suggestion_title,
+                "prompt": prompt_text,
+                "reason": _correct_accentuation(
+                    _build_intervention_reason(
+                        count=count,
+                        share=share,
+                        matched=matched_signals,
+                        profile=profile_copy,
+                        reason_suffix=reason_suffix,
+                    )
                 ),
                 "priority": _priority_from_count(count, total_questions),
                 "related_topic": topic,

@@ -95,7 +95,7 @@ def get_innovation_analytics(
     period: str | None = None,
 ):
     """
-    Sugestoes de intervencao pedagógica baseadas nas dúvidas recorrentes.
+    Sugestões de intervenção pedagógica baseadas nas dúvidas recorrentes.
     Inclui materiais sugeridos (novos e existentes) e status da decisão do professor.
     """
     available = get_subjects_with_questions()
