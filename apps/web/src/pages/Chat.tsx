@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { formatFileName, formatSubjectName } from "@/lib/format";
@@ -31,6 +31,13 @@ interface Material {
   id: number;
   nome: string;
   tipo: string;
+}
+
+interface UploadedFile {
+  nome?: string;
+  name?: string;
+  tipo?: string;
+  file_type?: string;
 }
 
 interface ChatResponse {
@@ -90,9 +97,9 @@ const Chat = () => {
         }
 
         const data = await filesResponse.json();
-        const files = data.files || [];
+        const files: UploadedFile[] = data.files || [];
 
-        const materiaisConvertidos: Material[] = files.map((file: any, index: number) => ({
+        const materiaisConvertidos: Material[] = files.map((file, index) => ({
           id: index + 1,
           nome: file.nome || file.name || "Arquivo",
           tipo: (file.tipo || file.file_type || "PDF").toUpperCase(),
@@ -134,7 +141,7 @@ const Chat = () => {
     scrollToBottom();
   }, [messages]);
 
-  const initializeChat = async () => {
+  const initializeChat = useCallback(async () => {
     try {
       setIsInitializingChat(true);
       const userId = sessionStorage.getItem("user_id");
@@ -163,11 +170,11 @@ const Chat = () => {
     } finally {
       setIsInitializingChat(false);
     }
-  };
+  }, [subjectName]);
 
   useEffect(() => {
     initializeChat();
-  }, [subjectName]);
+  }, [initializeChat]);
 
   const handleSendMessage = async () => {
     if (!inputValue.trim() || !chatId) return;

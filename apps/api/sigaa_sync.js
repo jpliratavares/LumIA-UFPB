@@ -111,8 +111,8 @@ async function main() {
 
   const args = parseArgs();
   const userId = cleanArg(args['user-id']);
-  const username = cleanArg(args.username);
-  const password = args.password || '';
+  const username = cleanArg(args.username || process.env.SIGAA_USERNAME);
+  const password = args.password || process.env.SIGAA_PASSWORD || '';
   const url = cleanArg(args.url) || 'https://sigaa.ufpb.br';
   const institution = cleanArg(args.institution || 'UFPB').toUpperCase();
   const dataDir = cleanArg(args['data-dir']) || 'data';
@@ -127,7 +127,7 @@ async function main() {
   console.log('[sigaa_sync]   - Mode:', mode);
 
   if (!userId || !username || !password || !url) {
-    throw new Error('Parametros obrigatorios: --user-id --username --password --url');
+    throw new Error('Parametros obrigatorios: --user-id --username --url e SIGAA_PASSWORD no ambiente');
   }
 
   const cookiesPath = path.join(dataDir, userId, 'cookies.json');
@@ -360,7 +360,7 @@ async function main() {
         }
       } catch (apiError) {
         console.error(`[sigaa_sync] API regular falhou para ${course.title}:`, apiError.message);
-        console.log(`[sigaa_sync] Tentando browser automation como fallback...`);
+        console.log(`[sigaa_sync] Browser automation fallback desabilitado; mantendo debug da falha para análise.`);
 
         // Save debug info about the failed course page
         if (coursePageInfo?.body) {

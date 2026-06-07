@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders, clearAuth } from "@/lib/api";
 import { formatSubjectName } from "@/lib/format";
@@ -32,7 +32,7 @@ const Dashboard = () => {
   const [syncMessage, setSyncMessage] = useState("");
 
   // Função para verificar status da sincronização
-  const checkSyncStatus = async (userId: string): Promise<boolean> => {
+  const checkSyncStatus = useCallback(async (): Promise<boolean> => {
     try {
       const response = await fetch("/api/sigaa/sync/status", {
         headers: getAuthHeaders(false),
@@ -60,15 +60,15 @@ const Dashboard = () => {
       console.error("Erro ao verificar status de sincronização:", error);
       return true;
     }
-  };
+  }, []);
 
   // Função para aguardar sincronização terminar
-  const waitForSync = async (userId: string) => {
+  const waitForSync = useCallback(async () => {
     const maxAttempts = 60; // 60 tentativas = 1 minuto
     let attempts = 0;
 
     while (attempts < maxAttempts) {
-      const syncCompleted = await checkSyncStatus(userId);
+      const syncCompleted = await checkSyncStatus();
       
       if (syncCompleted) {
         break;
@@ -81,7 +81,7 @@ const Dashboard = () => {
 
     // Sincronização terminou ou timeout
     setIsSyncing(false);
-  };
+  }, [checkSyncStatus]);
 
   useEffect(() => {
     const loadUserData = async () => {
@@ -109,7 +109,7 @@ const Dashboard = () => {
         // });
 
         // Verificar se há sincronização em andamento
-        await waitForSync(userId || "");
+        await waitForSync();
 
         // Pré-indexar matérias em background para reduzir latência do primeiro chat
         fetch("/preindex", {
@@ -149,7 +149,7 @@ const Dashboard = () => {
     };
 
     loadUserData();
-  }, [navigate]);
+  }, [navigate, waitForSync]);
 
   const handleMateriaClick = (subject: string) => {
     navigate(`/chat/${encodeURIComponent(subject)}`);

@@ -8,27 +8,40 @@ This script provides browser automation for SIGAA file downloads when the regula
 - Course discovery and navigation
 - File download from course pages
 - Cookie persistence for session management
-- Fallback integration with existing sigaa_sync.js
+- Browser sync module available for fallback work
 
 ## Usage
 
 ### As a standalone script
 
 ```bash
-node sigaa_browser_sync.js
-```
-
-You'll need to set environment variables:
-```bash
 SIGAA_USERNAME=your_username SIGAA_PASSWORD=your_password node sigaa_browser_sync.js
 ```
 
-### As a fallback in existing sync
+Credentials are required. The script does not include fallback credentials.
 
-The browser automation is automatically used as a fallback when the regular API finds no files in a course. Just run the normal sigaa_sync.js script:
+### Smoke test
+
+The npm test only verifies that the browser sync module can be loaded without starting a SIGAA login:
 
 ```bash
-node sigaa_sync.js --user-id=20250104501 --username=your_username --password=your_password --url=https://sigaa.ufpb.br --institution=UFPB
+npm --prefix apps/api test
+```
+
+To run the live browser flow explicitly:
+
+```bash
+SIGAA_BROWSER_SYNC_LIVE=true SIGAA_USERNAME=your_username SIGAA_PASSWORD=your_password npm --prefix apps/api run test:browser-sync
+```
+
+### Regular SIGAA sync
+
+The browser automation fallback in `sigaa_sync.js` is currently disabled in code. When the regular API fails for course files, `sigaa_sync.js` writes debug HTML and continues without launching Puppeteer. Re-enable the fallback only after validating the SIGAA selectors, cookie handoff, and browser executable path in the target environment.
+
+Run the normal sync script for the regular API path:
+
+```bash
+SIGAA_PASSWORD=your_password node sigaa_sync.js --user-id=20250104501 --username=your_username --url=https://sigaa.ufpb.br --institution=UFPB
 ```
 
 ## How it works
@@ -44,6 +57,8 @@ node sigaa_sync.js --user-id=20250104501 --username=your_username --password=you
 - puppeteer: For browser automation
 - fs/path: For file system operations
 
+In Docker, Puppeteer uses the system Chromium installed at `/usr/bin/chromium` through `PUPPETEER_EXECUTABLE_PATH`.
+
 ## Troubleshooting
 
 - Ensure cookies are valid (they expire)
@@ -53,4 +68,4 @@ node sigaa_sync.js --user-id=20250104501 --username=your_username --password=you
 
 ## Integration
 
-The browser sync is integrated as a fallback in `sigaa_sync.js`. When `course.getFiles()` returns no results, it automatically tries browser automation to find and download files.
+The browser sync module exists for fallback work, but `sigaa_sync.js` has that fallback commented out at the moment. The README reflects the current behavior instead of claiming automatic browser fallback is active.

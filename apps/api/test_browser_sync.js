@@ -1,24 +1,34 @@
-const SIGAABrowserSync = require('./sigaa_browser_sync');
-
 // Test the browser automation
 async function testBrowserSync() {
+    const live = process.env.SIGAA_BROWSER_SYNC_LIVE === 'true';
+    const username = process.env.SIGAA_USERNAME;
+    const password = process.env.SIGAA_PASSWORD;
+    const SIGAABrowserSync = require('./sigaa_browser_sync');
     const sync = new SIGAABrowserSync();
 
-    // For testing, we'll use environment variables or prompt for credentials
-    const username = process.env.SIGAA_USERNAME || 'joao.tavares';
-    const password = process.env.SIGAA_PASSWORD || 'Xbox@2024';
+    if (!live) {
+        console.log('SIGAA browser sync smoke test passed.');
+        console.log('Live SIGAA login skipped. Set SIGAA_BROWSER_SYNC_LIVE=true with SIGAA_USERNAME and SIGAA_PASSWORD to run it.');
+        return;
+    }
 
-    console.log('Starting browser-based SIGAA sync test...');
-    console.log('Note: This will attempt to login to SIGAA. Make sure credentials are set.');
+    if (!username || !password) {
+        throw new Error('SIGAA_USERNAME and SIGAA_PASSWORD are required when SIGAA_BROWSER_SYNC_LIVE=true.');
+    }
+
+    console.log('Starting browser-based SIGAA sync live test...');
 
     try {
         await sync.syncAllCourses(username, password);
     } catch (error) {
         console.error('Test failed:', error.message);
-        // Don't exit with error for testing purposes
+        throw error;
     }
 }
 
 if (require.main === module) {
-    testBrowserSync().catch(console.error);
+    testBrowserSync().catch(error => {
+        console.error(error);
+        process.exitCode = 1;
+    });
 }

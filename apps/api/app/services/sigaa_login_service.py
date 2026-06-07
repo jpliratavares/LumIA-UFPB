@@ -72,7 +72,7 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
         script_arg = _to_windows_path(script_arg)
         data_dir_arg = _to_windows_path(data_dir_arg)
 
-    # Credenciais via env para não expor em ps (opcional - script ainda aceita args)
+    # Credenciais via env para nao expor em ps.
     env = dict(os.environ)
     env["SIGAA_USERNAME"] = username
     env["SIGAA_PASSWORD"] = body.password
@@ -82,7 +82,6 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
         script_arg,
         f"--user-id={user_id}",
         f"--username={username}",
-        f"--password={body.password}",
         f"--url={sigaa_url}",
         f"--institution={institution}",
         f"--data-dir={data_dir_arg}",

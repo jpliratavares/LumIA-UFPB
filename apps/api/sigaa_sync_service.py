@@ -208,12 +208,15 @@ class SIGAASyncService:
             data_dir = os.getenv("DATA_DIR", "data")
             node_cmd = os.getenv("NODE_BIN", "node")
 
-            # Executa o script Node.js
+            # Executa o script Node.js com credenciais via env para nao expor em ps.
+            env = dict(os.environ)
+            env["SIGAA_USERNAME"] = username
+            env["SIGAA_PASSWORD"] = password
+
             cmd = [
                 node_cmd, str(script_path),
                 f"--user-id={user_id}",
                 f"--username={username}",
-                f"--password={password}",
                 f"--url={url}",
                 f"--institution={institution}",
                 f"--data-dir={data_dir}",
@@ -271,7 +274,8 @@ class SIGAASyncService:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                cwd=str(Path(__file__).parent)
+                cwd=str(Path(__file__).parent),
+                env=env
             )
 
             print(f"[SIGAA DEBUG] Subprocess iniciado - PID: {process.pid}")

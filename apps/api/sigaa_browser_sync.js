@@ -1,4 +1,11 @@
-const puppeteer = require('puppeteer');
+const originalCwd = process.cwd();
+let puppeteer;
+try {
+    process.chdir(__dirname);
+    puppeteer = require('puppeteer');
+} finally {
+    process.chdir(originalCwd);
+}
 const fs = require('fs');
 const path = require('path');
 
@@ -45,10 +52,16 @@ class SIGAABrowserSync {
     }
 
     async init() {
-        this.browser = await puppeteer.launch({
+        const launchOptions = {
             headless: true, // Set to true for production, false for debugging
             args: ['--no-sandbox', '--disable-setuid-sandbox']
-        });
+        };
+
+        if (process.env.PUPPETEER_EXECUTABLE_PATH) {
+            launchOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+        }
+
+        this.browser = await puppeteer.launch(launchOptions);
         this.page = await this.browser.newPage();
 
         // Set user agent to avoid detection
@@ -996,9 +1009,13 @@ if (require.main === module) {
     const jsonOutput = args['json-output'] === 'true' || args['json-output'] === true;
     const sync = new SIGAABrowserSync(jsonOutput);
 
-    // You'll need to provide credentials
-    const username = args.username || process.env.SIGAA_USERNAME || 'your_username';
-    const password = args.password || process.env.SIGAA_PASSWORD || 'your_password';
+    const username = args.username || process.env.SIGAA_USERNAME;
+    const password = args.password || process.env.SIGAA_PASSWORD;
+
+    if (!username || !password) {
+        console.error('SIGAA credentials are required. Set SIGAA_USERNAME and SIGAA_PASSWORD before running this script.');
+        process.exit(1);
+    }
 
     sync.syncAllCourses(username, password);
 }

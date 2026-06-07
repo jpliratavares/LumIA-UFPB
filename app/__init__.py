@@ -8,4 +8,4 @@ _pkg_dir = Path(__file__).resolve().parent
 _real_pkg_dir = _pkg_dir.parent / "apps" / "api" / "app"
 
 if _real_pkg_dir.exists():
-    __path__.append(str(_real_pkg_dir))  # type: ignore[name-defined]
+    __path__.insert(0, str(_real_pkg_dir))  # type: ignore[name-defined]

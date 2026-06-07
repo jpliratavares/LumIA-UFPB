@@ -41,6 +41,12 @@ interface Course {
   source?: 'sigaa' | 'filesystem';
 }
 
+interface SigaaCourse {
+  course_id: string;
+  course_name: string;
+  files?: Material[];
+}
+
 interface UserTokenLimit {
   user_id: string;
   daily_limit: number;
@@ -95,7 +101,7 @@ const Admin = () => {
         headers: getAuthHeaders(),
       });
 
-      let sigaaCourses = [];
+      let sigaaCourses: SigaaCourse[] = [];
       if (coursesResponse.ok) {
         const coursesData = await coursesResponse.json();
         sigaaCourses = coursesData.courses || [];
@@ -106,17 +112,17 @@ const Admin = () => {
         headers: getAuthHeaders(),
       });
 
-      let existingSubjects = [];
+      let existingSubjects: string[] = [];
       if (subjectsResponse.ok) {
         const subjectsData = await subjectsResponse.json();
         existingSubjects = subjectsData.subjects || [];
       }
 
       // Combinar cursos do SIGAA com matérias existentes
-      const combinedCourses = new Map();
+      const combinedCourses = new Map<string, Course>();
 
       // Adicionar cursos do SIGAA
-      sigaaCourses.forEach((course: any) => {
+      sigaaCourses.forEach((course) => {
         combinedCourses.set(course.course_id, {
           course_id: course.course_id,
           course_name: course.course_name,

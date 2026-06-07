@@ -154,8 +154,10 @@ const Analytics = () => {
         setData(result);
 
         if (result.subjects?.length > 0) {
-          const hasSelected = result.subjects.some((s) => s.subject === selectedSubject);
-          if (!hasSelected) setSelectedSubject(result.subjects[0].subject);
+          setSelectedSubject((currentSubject) => {
+            const hasSelected = result.subjects.some((s) => s.subject === currentSubject);
+            return hasSelected ? currentSubject : result.subjects[0].subject;
+          });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro ao carregar analytics");

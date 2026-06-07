@@ -1,7 +1,17 @@
 import unittest
+import unicodedata
 from unittest.mock import patch
 
 from app.services.innovation_service import build_subject_innovation_suggestions
+
+
+def _without_accents(text):
+    normalized = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+
+
+def _assert_contains_text(testcase, expected, actual):
+    testcase.assertIn(_without_accents(expected).lower(), _without_accents(actual).lower())
 
 
 def _single_suggestion(question, *, topic="Derivadas", count=3, category="conceito", total=20):
@@ -31,20 +41,20 @@ def _single_suggestion(question, *, topic="Derivadas", count=3, category="concei
 class TestInnovationInterventions(unittest.TestCase):
     def test_conceptual_simple_uses_active_learning(self):
         suggestion = _single_suggestion("O que e uma derivada?", count=3, category="definicao", total=100)
-        self.assertIn("Duvida conceitual simples", suggestion["title"])
+        _assert_contains_text(self, "Duvida conceitual simples", suggestion["title"])
         self.assertIn("aprendizagem ativa", suggestion["prompt"])
         self.assertIn("Freeman et al.", suggestion["reason"])
 
     def test_partial_understanding_uses_peer_instruction(self):
         suggestion = _single_suggestion("Eu acho que entendi, mas nao sei explicar")
-        self.assertIn("compreensao parcial", suggestion["title"])
+        _assert_contains_text(self, "compreensao parcial", suggestion["title"])
         self.assertIn("Peer Instruction", suggestion["prompt"])
         self.assertIn("resposta individual", suggestion["prompt"])
 
     def test_collective_recurrence_uses_data_guided_class_intervention(self):
         suggestion = _single_suggestion("Por que isso acontece?", count=12, total=40)
         self.assertIn("recorrente na turma", suggestion["title"])
-        self.assertIn("mini revisao", suggestion["prompt"])
+        _assert_contains_text(self, "mini revisao", suggestion["prompt"])
         self.assertIn("recorrencia coletiva", suggestion["reason"])
 
     def test_procedural_question_uses_guided_practice(self):
@@ -53,7 +63,7 @@ class TestInnovationInterventions(unittest.TestCase):
             category="exercicio",
         )
         self.assertIn("procedimental", suggestion["title"])
-        self.assertIn("pratica guiada", suggestion["prompt"])
+        _assert_contains_text(self, "pratica guiada", suggestion["prompt"])
         self.assertIn("Forca da evidencia: media", suggestion["reason"])
 
     def test_prerequisite_gap_uses_diagnostic_review(self):
