@@ -1,6 +1,7 @@
 """Serviço de login SIGAA (executa script Node para validar credenciais)."""
 import logging
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, Dict
@@ -47,6 +48,24 @@ def _to_windows_path(path_str: str) -> str:
         rest = path_str[7:]
         return f"{drive.upper()}:\\{rest.replace('/', '\\\\')}"
     return path_str
+
+
+def ensure_login_subject_dirs(user_id: str, courses: list[str]) -> None:
+    user_dir = DATA_DIR / _clean_arg(user_id)
+    user_dir.mkdir(parents=True, exist_ok=True)
+    for course in courses:
+        name = _clean_arg(course)
+        if not name or name.startswith("_"):
+            continue
+        safe_name = name.replace("/", "_").replace("\\", "_")
+        (user_dir / safe_name).mkdir(parents=True, exist_ok=True)
+
+
+def normalize_sigaa_course_title(title: str) -> str:
+    cleaned = re.sub(r"\s*[-–—]\s*\d{4}\.\d\b", "", title or "")
+    cleaned = re.sub(r"\b\d{4}\.\d\s*[-–—]\s*", "", cleaned)
+    cleaned = re.sub(r"\s*\(\s*\d{4}\.\d\s*\)\s*", " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, Any]:
@@ -109,14 +128,19 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
         raise HTTPException(status_code=500, detail="Timeout ao sincronizar SIGAA")
 
     user_name = "Usuário"
+    role = "student"
     courses = []
     if result.stdout:
         for line in result.stdout.split("\n"):
             if line.startswith("USER_NAME:"):
                 user_name = line.split("USER_NAME:", 1)[1].strip()
+            elif line.startswith("USER_ROLE:"):
+                parsed_role = line.split("USER_ROLE:", 1)[1].strip().lower()
+                role = parsed_role if parsed_role in {"student", "teacher"} else "student"
             elif line.startswith("COURSES:"):
                 cs = line.split("COURSES:", 1)[1].strip()
-                courses = cs.split(",") if cs else []
+                courses = [normalize_sigaa_course_title(c) for c in cs.split(",") if normalize_sigaa_course_title(c)] if cs else []
 
+    ensure_login_subject_dirs(body.user_id, courses)
     invalidate_user(body.user_id)
-    return {"user_name": user_name, "courses": courses}
+    return {"user_name": user_name, "courses": courses, "role": role}

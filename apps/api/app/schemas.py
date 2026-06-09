@@ -66,6 +66,7 @@ class LoginResponse(BaseModel):
     token: str
     user_id: str
     user_name: str
+    role: Literal["student", "teacher"] = "student"
     subjects: List[str]
 
 

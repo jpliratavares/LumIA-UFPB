@@ -70,6 +70,142 @@ function saveCookies(cookiesPath, cookies) {
   }
 }
 
+function getBetaPortalSubmitName(html, portalType) {
+  const portalIdByType = {
+    student: 'form:portalDiscente',
+    teacher: 'form:portalDocente',
+  };
+  const portalId = portalIdByType[portalType];
+  if (!html || !portalId) return null;
+
+  const escapedId = portalId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const anchorPattern = new RegExp(`<a\\b[^>]*\\bid=["']${escapedId}["'][\\s\\S]*?<\\/a>`, 'i');
+  const anchor = html.match(anchorPattern)?.[0];
+  if (!anchor) return null;
+
+  const onclick =
+    anchor.match(/\bonclick="([^"]*)"/i)?.[1] ||
+    anchor.match(/\bonclick='([^']*)'/i)?.[1] ||
+    '';
+  return onclick.includes(`'${portalId}'`) || onclick.includes(`"${portalId}"`) ? portalId : null;
+}
+
+function buildPostValuesFromForm(page, formSelector, submitName) {
+  const form = page.$(formSelector);
+  const postValues = {};
+  form.find("input[name]:not([type='submit'])").each((_, input) => {
+    const name = page.$(input).attr('name');
+    if (name) postValues[name] = page.$(input).val() || '';
+  });
+  postValues[submitName] = submitName;
+  return postValues;
+}
+
+async function openPortalFromBetaMenu(sigaa, landingPage, portalType) {
+  const submitName = getBetaPortalSubmitName(landingPage.body || '', portalType);
+  if (!submitName) {
+    const label = portalType === 'teacher' ? 'Docente' : 'Discente';
+    throw new Error(`SIGAA: portal ${label} nao esta habilitado para esta conta.`);
+  }
+
+  const form = landingPage.$('form#form, form[name="form"]').first();
+  const action = form.attr('action');
+  if (!action) throw new Error('SIGAA: formulario do menu beta sem action.');
+
+  const postValues = buildPostValuesFromForm(landingPage, form, submitName);
+  const portalPage = await sigaa.http.post(new URL(action, landingPage.url).href, postValues);
+  return sigaa.http.followAllRedirect(portalPage);
+}
+
+function parseSigaaCourseTitles($) {
+  const titles = [];
+  const seen = new Set();
+  $('a[onclick*="idTurma"]').each((_, link) => {
+    const title = normalizeSigaaCourseTitle($(link).text());
+    if (title && !seen.has(title)) {
+      seen.add(title);
+      titles.push(title);
+    }
+  });
+  return titles;
+}
+
+function normalizeSigaaCourseTitle(title) {
+  return (title || '')
+    .replace(/\s*[-–—]\s*\d{4}\.\d\b/g, '')
+    .replace(/\b\d{4}\.\d\s*[-–—]\s*/g, '')
+    .replace(/\s*\(\s*\d{4}\.\d\s*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function createTeacherAccountFromBetaMenu(landingPage, portalPage) {
+  const name =
+    landingPage.$('.detalhes-usuario-nome').text().replace(/\s+/g, ' ').trim() ||
+    landingPage.$('.painel-usuario-identificacao').text().replace(/\s+/g, ' ').trim();
+  const courseTitles = portalPage ? parseSigaaCourseTitles(portalPage.$) : [];
+
+  return {
+    async getActiveBonds() {
+      return [{
+        type: 'teacher',
+        async getCourses() {
+          return courseTitles.map((title) => ({ title }));
+        },
+      }];
+    },
+    async getInactiveBonds() {
+      return [];
+    },
+    async getName() {
+      return name;
+    },
+  };
+}
+
+async function getAccountFromLanding(sigaa, landingPage) {
+  try {
+    return await sigaa.accountFactory.getAccount(landingPage);
+  } catch (err) {
+    if (
+      err?.message !== 'SIGAA: Unknown homepage format.' ||
+      !landingPage?.url?.href?.includes('/sigaa/acesso/menu.jsf')
+    ) {
+      throw err;
+    }
+
+    const hasStudentPortal = !!getBetaPortalSubmitName(landingPage.body || '', 'student');
+    if (hasStudentPortal) {
+      console.log('[sigaa_sync] Página inicial beta detectada; tentando abrir Portal Discente...');
+      const studentPortalPage = await openPortalFromBetaMenu(sigaa, landingPage, 'student');
+      return sigaa.accountFactory.getAccount(studentPortalPage);
+    }
+
+    const hasTeacherPortal = !!getBetaPortalSubmitName(landingPage.body || '', 'teacher');
+    if (hasTeacherPortal) {
+      console.log('[sigaa_sync] Página inicial beta detectada; tentando abrir Portal Docente...');
+      const teacherPortalPage = await openPortalFromBetaMenu(sigaa, landingPage, 'teacher');
+      return createTeacherAccountFromBetaMenu(landingPage, teacherPortalPage);
+    }
+
+    throw err;
+  }
+}
+
+async function chooseSigaaBond(account, mode) {
+  const activeBonds = await account.getActiveBonds();
+  const studentBond = activeBonds.find((b) => b.type === 'student');
+  if (studentBond) return { type: 'student', bond: studentBond };
+
+  const teacherBond = activeBonds.find((b) => b.type === 'teacher');
+  if (teacherBond) {
+    if (mode === 'login') return { type: 'teacher', bond: teacherBond, courses: [] };
+    throw new Error('Sincronizacao de materiais para docente ainda nao esta implementada.');
+  }
+
+  throw new Error('Nenhum vinculo de aluno ou docente encontrado');
+}
+
 function createSigaaClient({ url, institution, cookiesController }) {
   const parser = new SigaaParser();
   const session = new SigaaSession(institution);
@@ -97,6 +233,7 @@ function createSigaaClient({ url, institution, cookiesController }) {
 
   return {
     loginInstance,
+    http,
     httpSession,
     accountFactory,
     close: () => httpSession.close(),
@@ -194,7 +331,7 @@ async function main() {
 
     console.log('[sigaa_sync] 👤 Criando conta a partir da landing page...');
     const accountStartTime = Date.now();
-    account = await sigaa.accountFactory.getAccount(landingPage);
+    account = await getAccountFromLanding(sigaa, landingPage);
     const accountDuration = Date.now() - accountStartTime;
     console.log('[sigaa_sync] ✅ Conta criada em', accountDuration + 'ms');
 
@@ -241,8 +378,29 @@ async function main() {
     throw err;
   }
 
-  const bond = (await account.getActiveBonds()).find((b) => b.type === 'student');
-  if (!bond) throw new Error('Nenhum vinculo de aluno encontrado');
+  const selectedBond = await chooseSigaaBond(account, mode);
+  if (selectedBond.type === 'teacher') {
+    let userName = args.username || 'Usuário';
+    try {
+      const accountName = typeof account.getName === 'function' ? await account.getName() : '';
+      if (accountName && accountName.trim()) userName = accountName.trim();
+    } catch (err) {
+      console.log(`[sigaa_sync] Erro ao obter nome do docente: ${err.message}`);
+    }
+
+    const courses = typeof selectedBond.bond.getCourses === 'function'
+      ? await selectedBond.bond.getCourses()
+      : [];
+    const courseTitles = courses.map(c => normalizeSigaaCourseTitle(c.title)).filter(Boolean);
+
+    console.log(`[sigaa_sync] 👨‍🏫 Vínculo docente encontrado. ${courseTitles.length} turmas encontradas.`);
+    console.log(`USER_NAME:${userName}`);
+    console.log('USER_ROLE:teacher');
+    console.log(`COURSES:${courseTitles.join(',')}`);
+    process.exit(0);
+  }
+
+  const bond = selectedBond.bond;
 
   console.log('[sigaa_sync] 🎓 Vínculo de estudante encontrado:', {
     type: bond.type,
@@ -290,8 +448,10 @@ async function main() {
   console.log(`[sigaa_sync] ✅ ${courses.length} matérias encontradas em ${coursesDuration}ms`);
 
   if (mode === 'login') {
+    const courseTitles = courses.map(c => normalizeSigaaCourseTitle(c.title)).filter(Boolean);
     console.log(`USER_NAME:${userName}`);
-    console.log(`COURSES:${courses.map(c => c.title).join(',')}`);
+    console.log('USER_ROLE:student');
+    console.log(`COURSES:${courseTitles.join(',')}`);
     process.exit(0);
   }
 
@@ -805,7 +965,17 @@ async function main() {
   console.log(`USER_NAME:${userName}`);
 }
 
-main().catch((err) => {
-  console.error('sigaa sync failed', err.stack || err.message || err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('sigaa sync failed', err.stack || err.message || err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  chooseSigaaBond,
+  getBetaPortalSubmitName,
+  getAccountFromLanding,
+  normalizeSigaaCourseTitle,
+  parseSigaaCourseTitles,
+};

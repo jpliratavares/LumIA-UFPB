@@ -1,6 +1,8 @@
 """Serviço LLM com Groq assíncrono."""
+import asyncio
 import json
 import logging
+import os
 from typing import Dict, List, Literal, Tuple
 
 from app.config import (
@@ -16,6 +18,9 @@ CHARS_PER_TOKEN = 4
 HISTORY_MAX_MESSAGES = 20
 HISTORY_MAX_CHARS = 6000
 HISTORY_MAX_CHARS_PER_MESSAGE = 1200
+GROQ_RETRY_MAX_ATTEMPTS = int(os.getenv("GROQ_RETRY_MAX_ATTEMPTS", "4"))
+GROQ_RETRY_BASE_SECONDS = float(os.getenv("GROQ_RETRY_BASE_SECONDS", "1.0"))
+GROQ_RETRY_MAX_SLEEP_SECONDS = float(os.getenv("GROQ_RETRY_MAX_SLEEP_SECONDS", "30.0"))
 
 logger = logging.getLogger(__name__)
 
@@ -71,31 +76,15 @@ async def classify_prompt(question: str, subject: str | None = None) -> Tuple[Pr
         + system
     )
     try:
-        if hasattr(client, "chat") and hasattr(client.chat.completions, "create"):
-            completion = await client.chat.completions.create(
-                model=GROQ_MODEL,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": question},
-                ],
-                temperature=0.1,
-                max_tokens=150,
-            )
-        else:
-            import asyncio
-            def _sync():
-                return client.chat.completions.create(
-                    model=GROQ_MODEL,
-                    messages=[
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": question},
-                    ],
-                    temperature=0.1,
-                    max_tokens=150,
-                )
-            completion = await asyncio.get_event_loop().run_in_executor(None, _sync)
-
-        text = completion.choices[0].message.content.strip()
+        text = await _call_groq(
+            client,
+            [
+                {"role": "system", "content": system},
+                {"role": "user", "content": question},
+            ],
+            temperature=0.1,
+            max_tokens=150,
+        )
         # Extrair JSON da resposta (pode vir com markdown)
         if "```" in text:
             text = text.split("```")[1].replace("json", "").strip()
@@ -268,24 +257,90 @@ def _estimate_messages_tokens(messages: list) -> int:
     return total
 
 
-async def _call_groq(client, messages: list) -> str:
-    """Chamada única ao Groq. Retorna o texto da resposta."""
+def _response_headers(exc: Exception) -> dict:
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None)
+    return dict(headers or {})
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    status_code = getattr(exc, "status_code", None)
+    response = getattr(exc, "response", None)
+    response_status = getattr(response, "status_code", None)
+    return status_code == 429 or response_status == 429 or "429" in str(exc)
+
+
+def _retry_after_seconds(exc: Exception, attempt: int) -> float:
+    headers = {str(k).lower(): v for k, v in _response_headers(exc).items()}
+    raw_retry_after = headers.get("retry-after")
+    if raw_retry_after:
+        try:
+            return min(float(raw_retry_after), GROQ_RETRY_MAX_SLEEP_SECONDS)
+        except (TypeError, ValueError):
+            pass
+
+    backoff = GROQ_RETRY_BASE_SECONDS * (2 ** max(0, attempt - 1))
+    return min(backoff, GROQ_RETRY_MAX_SLEEP_SECONDS)
+
+
+async def _create_groq_completion(
+    client,
+    messages: list,
+    temperature: float,
+    max_tokens: int | None,
+):
     if hasattr(client, "chat") and hasattr(client.chat.completions, "create"):
-        completion = await client.chat.completions.create(
-            model=GROQ_MODEL,
-            messages=messages,
-            temperature=0.3,
-        )
-    else:
-        import asyncio
-        def _sync():
-            return client.chat.completions.create(
-                model=GROQ_MODEL,
-                messages=messages,
-                temperature=0.3,
+        kwargs = {
+            "model": GROQ_MODEL,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        return await client.chat.completions.create(**kwargs)
+
+    def _sync():
+        kwargs = {
+            "model": GROQ_MODEL,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        return client.chat.completions.create(**kwargs)
+
+    return await asyncio.get_event_loop().run_in_executor(None, _sync)
+
+
+async def _call_groq(
+    client,
+    messages: list,
+    temperature: float = 0.3,
+    max_tokens: int | None = None,
+) -> str:
+    """Chama o Groq com retry transparente para 429."""
+    for attempt in range(1, GROQ_RETRY_MAX_ATTEMPTS + 1):
+        try:
+            completion = await _create_groq_completion(
+                client,
+                messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
             )
-        completion = await asyncio.get_event_loop().run_in_executor(None, _sync)
-    return completion.choices[0].message.content.strip()
+            return completion.choices[0].message.content.strip()
+        except Exception as exc:
+            if not _is_rate_limit_error(exc) or attempt >= GROQ_RETRY_MAX_ATTEMPTS:
+                raise
+            sleep_seconds = _retry_after_seconds(exc, attempt)
+            logger.info(
+                "Groq rate limit (429). Retry %d/%d em %.2fs.",
+                attempt + 1,
+                GROQ_RETRY_MAX_ATTEMPTS,
+                sleep_seconds,
+            )
+            await asyncio.sleep(sleep_seconds)
+
+    raise RuntimeError("Groq retry loop exited unexpectedly")
 
 
 async def answer_with_groq(

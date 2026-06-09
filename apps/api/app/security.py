@@ -107,6 +107,8 @@ def require_admin_or_uploader(
     Permite acesso se: (a) credenciais admin válidas OU (b) usuário logado está em ADMIN_UPLOADERS.
     Usado nas rotas de upload para que joao.tavares etc. possam subir documentos sem senha admin.
     """
+    from app.services.professor_service import is_professor_of
+
     # 1. Tentar credenciais admin
     if authorization and authorization.lower().startswith("basic "):
         try:
@@ -137,7 +139,7 @@ def require_admin_or_uploader(
         except HTTPException:
             pass
 
-    if user_id and user_id.lower() in ADMIN_UPLOADERS:
+    if user_id and (user_id.lower() in ADMIN_UPLOADERS or is_professor_of(user_id)):
         return True
 
     raise HTTPException(

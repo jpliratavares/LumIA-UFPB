@@ -74,6 +74,7 @@ def sigaa_login(body: SigaaLoginRequest):
     result = run_sigaa_login(body, mode="login")
     user_name = result["user_name"]
     courses = result["courses"]
+    role = result.get("role", "student")
 
     # Iniciar sync em background
     try:
@@ -95,6 +96,7 @@ def sigaa_login(body: SigaaLoginRequest):
         token=token,
         user_id=body.user_id,
         user_name=user_name,
+        role=role,
         subjects=courses,
     )
 

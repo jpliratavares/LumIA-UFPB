@@ -26,6 +26,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const [materias, setMaterias] = useState<string[]>([]);
   const [userName, setUserName] = useState<string>("Usuário");
+  const [userRole, setUserRole] = useState<"student" | "teacher">("student");
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0);
@@ -100,6 +101,10 @@ const Dashboard = () => {
         const storedUserName = sessionStorage.getItem("user_name");
         if (storedUserName) {
           setUserName(storedUserName);
+        }
+        const storedUserRole = sessionStorage.getItem("user_role");
+        if (storedUserRole === "teacher" || storedUserRole === "student") {
+          setUserRole(storedUserRole);
         }
 
         // Aquecer modelo/FAISS em background
@@ -228,6 +233,9 @@ const Dashboard = () => {
                 <User className="h-4 w-4" />
               </div>
               <span className="text-sm font-medium">{userName}</span>
+              <Badge variant="secondary" className="text-xs">
+                {userRole === "teacher" ? "Docente" : "Discente"}
+              </Badge>
             </div>
             <Button
               variant="ghost"
