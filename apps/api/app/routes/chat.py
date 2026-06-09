@@ -82,9 +82,20 @@ def get_subjects(user_id: str = Depends(require_user_id)):
 
 @router.get("/subjects/{subject}/files")
 def get_subject_materials(subject: str, user_id: str = Depends(require_user_id)):
-    """Lista materiais upados (shared + usuário) para uma matéria. Acesso para qualquer usuário autenticado."""
+    """Lista materiais upados (shared + usuário) para uma matéria. Acesso restrito a usuários autorizados."""
     user_id = validate_path_component(user_id)
     subject = validate_path_component(subject)
+    
+    # Validar se o usuário tem acesso a esta matéria
+    allowed_subjects = list_subjects(user_id)
+    def norm(name: str) -> str:
+        return name.replace(" ", "_").lower()
+    if norm(subject) not in [norm(s) for s in allowed_subjects]:
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso negado: você não tem acesso a esta matéria."
+        )
+
     files = get_subject_files(user_id, subject)
     return {"files": files}
 
@@ -135,6 +146,17 @@ async def send_message(
         raise HTTPException(status_code=404, detail="Chat nao encontrado")
 
     subject = chat["subject"]
+    
+    # Validar se o usuário ainda tem acesso a esta matéria
+    allowed_subjects = list_subjects(user_id)
+    def norm(name: str) -> str:
+        return name.replace(" ", "_").lower()
+    if norm(subject) not in [norm(s) for s in allowed_subjects]:
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso negado: você não tem acesso a esta matéria."
+        )
+
     logger.info("Chat: processando mensagem para %s/%s", user_id, subject)
 
     user_msg = {"role": "user", "content": body.message}

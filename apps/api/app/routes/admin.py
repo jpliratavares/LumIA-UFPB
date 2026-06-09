@@ -17,7 +17,12 @@ from app.services.professor_service import get_professor_subjects, is_professor_
 from app.services.questions_service import get_subjects_with_questions
 from app.services.analytics_service import get_analytics_by_subject
 from app.services.innovation_service import build_subject_innovation_suggestions, save_intervention_feedback
-from app.services.rag_service import invalidate_shared, trigger_index_subject, trigger_index_user_subject
+from app.services.rag_service import (
+    get_all_subjects_in_system,
+    invalidate_shared,
+    trigger_index_subject,
+    trigger_index_user_subject,
+)
 from app.services.backoffice_service import get_backoffice_stats
 from app.services.token_service import (
     get_all_limits,
@@ -40,6 +45,12 @@ def _admin_deps():
 def get_backoffice():
     """Métricas gerais do LumIA: documentos indexados, chunks, usuários, perguntas, tokens."""
     return get_backoffice_stats()
+
+
+@router.get("/subjects", dependencies=[Depends(require_admin_or_uploader)])
+def admin_list_subjects():
+    """Lista todas as matérias do sistema (shared + usuários). Uso exclusivo do painel admin."""
+    return {"subjects": get_all_subjects_in_system()}
 
 
 @router.get("/analytics")

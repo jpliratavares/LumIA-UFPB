@@ -31,7 +31,26 @@
   },
   "dorgival.netto": {
     "last_reset_date": "2026-06-09",
-    "usage_today": 2,
+    "usage_today": 3,
+    "daily_limit": 100
+  },
+  "vitoria.fernanda": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 13,
+    "daily_limit": 100
+  },
+  "aluno1": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 0
+  },
+  "jvsc7": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 5,
+    "daily_limit": 100
+  },
+  "marialeticia438254": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 3,
     "daily_limit": 100
   }
 }

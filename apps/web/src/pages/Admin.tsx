@@ -107,8 +107,8 @@ const Admin = () => {
         sigaaCourses = coursesData.courses || [];
       }
 
-      // Carregar matérias existentes do sistema de arquivos
-      const subjectsResponse = await fetch(`/subjects`, {
+      // Carregar todas as matérias do sistema (painel admin)
+      const subjectsResponse = await fetch(`/admin/subjects`, {
         headers: getAuthHeaders(),
       });
 

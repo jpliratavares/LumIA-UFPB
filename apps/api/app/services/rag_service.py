@@ -21,6 +21,7 @@ from app.config import (
 from app.core.chunking import chunk_documents
 from app.core.document_loader import load_documents, SUPPORTED_EXTENSIONS
 from app.core.vectorstore import ChromaVectorStore, LazyVectorStore, VectorStore
+from app.services.materials_service import _normalize_subject_for_folder
 
 logger = logging.getLogger(__name__)
 
@@ -89,12 +90,34 @@ def _index_path(scope: str, subject: str, user_id: str | None = None) -> Path:
     return INDEX_DIR / "user" / user_id / subject
 
 
+def _subject_folder_candidates(subject: str) -> List[str]:
+    """Gera variações de nome de pasta para a matéria (CALCULO_I vs CALCULO I)."""
+    normalized = _normalize_subject_for_folder(subject)
+    candidates = [normalized, subject, subject.replace("_", " "), subject.replace(" ", "_")]
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for cand in candidates:
+        if cand and cand not in seen:
+            seen.add(cand)
+            ordered.append(cand)
+    return ordered
+
+
 def _resolve_shared_dir(subject: str) -> Path | None:
     """Resolve o diretório shared para a matéria, tentando variações (CALCULO_I vs CALCULO I)."""
     shared_base = DATA_DIR / SHARED_DIR_NAME
-    candidates = [subject, subject.replace("_", " "), subject.replace(" ", "_")]
-    for cand in candidates:
+    for cand in _subject_folder_candidates(subject):
         path = shared_base / cand
+        if path.exists() and path.is_dir():
+            return path
+    return None
+
+
+def _resolve_user_subject_dir(user_id: str, subject: str) -> Path | None:
+    """Resolve o diretório do usuário para a matéria."""
+    user_base = DATA_DIR / user_id
+    for cand in _subject_folder_candidates(subject):
+        path = user_base / cand
         if path.exists() and path.is_dir():
             return path
     return None
@@ -208,8 +231,8 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
     if subject in user_stores:
         return user_stores[subject], user_metas.get(subject, {})
 
-    subject_dir = DATA_DIR / user_id / subject
-    if not subject_dir.exists() or not subject_dir.is_dir():
+    subject_dir = _resolve_user_subject_dir(user_id, subject)
+    if not subject_dir:
         raise FileNotFoundError(f"Materia não encontrada: {subject}")
 
     index_path = _index_path("user", subject, user_id)
@@ -420,8 +443,43 @@ def get_chat(user_id: str, chat_id: str) -> Dict | None:
     return _load_user_chats(user_id).get(chat_id)
 
 
+def get_all_subjects_in_system() -> List[str]:
+    """Retorna todas as matérias únicas existentes no sistema (shared + pastas de usuários)."""
+    subjects = set()
+    
+    # 1. Matérias na pasta shared
+    shared_dir = DATA_DIR / "shared"
+    if shared_dir.exists() and shared_dir.is_dir():
+        for p in shared_dir.iterdir():
+            if p.is_dir() and not p.name.startswith("_"):
+                subjects.add(p.name)
+                
+    # 2. Matérias nas pastas individuais de usuários
+    if DATA_DIR.exists() and DATA_DIR.is_dir():
+        for user_folder in DATA_DIR.iterdir():
+            if user_folder.is_dir() and not user_folder.name.startswith("_") and user_folder.name != "shared":
+                for p in user_folder.iterdir():
+                    if p.is_dir() and not p.name.startswith("_"):
+                        subjects.add(p.name)
+                        
+    return sorted(list(subjects))
+
+
 def list_subjects(user_id: str) -> List[str]:
+    """Retorna apenas as matérias atribuídas ao usuário (login SIGAA / pasta data/<user_id>)."""
     user_dir = DATA_DIR / user_id
     if not user_dir.exists():
         return []
+
+    enrolled_path = user_dir / "_enrolled.json"
+    if enrolled_path.exists():
+        try:
+            data = json.loads(enrolled_path.read_text(encoding="utf-8"))
+            subjects = [s for s in data.get("subjects", []) if isinstance(s, str) and s.strip()]
+            if subjects:
+                return sorted(subjects)
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("Falha ao ler matrículas de %s: %s", user_id, exc)
+
     return sorted([p.name for p in user_dir.iterdir() if p.is_dir() and not p.name.startswith("_")])
+

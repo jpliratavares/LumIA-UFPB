@@ -1,4 +1,5 @@
 """Serviço de login SIGAA (executa script Node para validar credenciais)."""
+import json
 import logging
 import os
 import re
@@ -10,6 +11,7 @@ from fastapi import HTTPException
 
 from app.config import DATA_DIR
 from app.schemas import SigaaLoginRequest
+from app.services.materials_service import _normalize_subject_for_folder
 from app.services.rag_service import invalidate_user
 
 logger = logging.getLogger(__name__)
@@ -53,12 +55,22 @@ def _to_windows_path(path_str: str) -> str:
 def ensure_login_subject_dirs(user_id: str, courses: list[str]) -> None:
     user_dir = DATA_DIR / _clean_arg(user_id)
     user_dir.mkdir(parents=True, exist_ok=True)
+    enrolled: list[str] = []
     for course in courses:
         name = _clean_arg(course)
         if not name or name.startswith("_"):
             continue
-        safe_name = name.replace("/", "_").replace("\\", "_")
+        safe_name = _normalize_subject_for_folder(name.replace("/", "_").replace("\\", "_"))
+        if not safe_name:
+            continue
         (user_dir / safe_name).mkdir(parents=True, exist_ok=True)
+        enrolled.append(safe_name)
+
+    enrolled_path = user_dir / "_enrolled.json"
+    enrolled_path.write_text(
+        json.dumps({"subjects": enrolled}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
 
 def normalize_sigaa_course_title(title: str) -> str:
@@ -143,4 +155,13 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
 
     ensure_login_subject_dirs(body.user_id, courses)
     invalidate_user(body.user_id)
+
+    enrolled_path = DATA_DIR / _clean_arg(body.user_id) / "_enrolled.json"
+    if enrolled_path.exists():
+        try:
+            enrolled = json.loads(enrolled_path.read_text(encoding="utf-8"))
+            courses = [s for s in enrolled.get("subjects", []) if isinstance(s, str) and s.strip()]
+        except (OSError, json.JSONDecodeError):
+            pass
+
     return {"user_name": user_name, "courses": courses, "role": role}

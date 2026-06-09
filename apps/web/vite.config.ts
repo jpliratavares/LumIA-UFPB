@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => ({
       usePolling: true,
       interval: 300,
     },
+
     proxy: {
       "/admin": process.env.VITE_API_TARGET ?? "http://localhost:8000",
       "/api": process.env.VITE_API_TARGET ?? "http://localhost:8000",
@@ -22,7 +23,9 @@ export default defineConfig(({ mode }) => ({
       "/subjects": process.env.VITE_API_TARGET ?? "http://localhost:8000",
     },
   },
+
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
