@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.schemas import SigaaLoginRequest
 from app.security import require_user_id, validate_path_component
-from app.services.rag_service import invalidate_user
+from app.services.subject_service import find_matching_subject
+from app.services.rag_service import invalidate_user, list_subjects
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/sigaa", tags=["sigaa"])
@@ -60,8 +61,15 @@ def get_sigaa_courses(user_id: str = Depends(require_user_id)):
     user_id = validate_path_component(user_id)
     if not sync_service:
         raise HTTPException(status_code=500, detail="Serviço SIGAA não disponível")
+    allowed = list_subjects(user_id)
     courses = sync_service.get_all_course_files(user_id)
-    return {"courses": courses}
+    filtered = [
+        course
+        for course in courses
+        if find_matching_subject(course.course_id, allowed)
+        or find_matching_subject(course.course_name, allowed)
+    ]
+    return {"courses": filtered}
 
 
 @router.get("/courses/{course_id}/files")

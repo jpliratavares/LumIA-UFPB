@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from app.config import ALLOWED_ORIGINS
 from app.routes import chat, health, admin, admin_tokens, sigaa
 from app.security import create_token, validate_path_component
-from app.schemas import SigaaLoginRequest, LoginResponse
+from app.schemas import SigaaLoginRequest, LoginResponse, SubjectInfo
 from app.services.sigaa_login_service import run_sigaa_login
 from app.services.sigaa_login_service import _clean_arg as clean_sigaa_arg
 from app.services.token_service import _load_token_limits, _periodic_save
@@ -75,6 +75,7 @@ def sigaa_login(body: SigaaLoginRequest):
     user_name = result["user_name"]
     courses = result["courses"]
     role = result.get("role", "student")
+    portal_type = result.get("portal_type", role)
 
     # Iniciar sync em background
     try:
@@ -91,13 +92,21 @@ def sigaa_login(body: SigaaLoginRequest):
         logger.warning("Sync em background nÃ£o iniciado: %s", e)
 
     token = create_token(body.user_id)
+    subject_items = []
+    for course in courses:
+        if isinstance(course, dict):
+            subject_items.append(SubjectInfo(**course))
+        elif isinstance(course, str) and course.strip():
+            from app.services.subject_service import build_subject_record
+            subject_items.append(SubjectInfo(**build_subject_record(course)))
     return LoginResponse(
         status="ok",
         token=token,
         user_id=body.user_id,
         user_name=user_name,
         role=role,
-        subjects=courses,
+        portal_type=portal_type,
+        subjects=subject_items,
     )
 
 

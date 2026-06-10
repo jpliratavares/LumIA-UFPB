@@ -2,6 +2,7 @@
 import json
 import logging
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -22,6 +23,14 @@ from app.core.chunking import chunk_documents
 from app.core.document_loader import load_documents, SUPPORTED_EXTENSIONS
 from app.core.vectorstore import ChromaVectorStore, LazyVectorStore, VectorStore
 from app.services.materials_service import _normalize_subject_for_folder
+from app.services.subject_service import (
+    canonical_subject_key,
+    find_matching_subject,
+    find_subject_dir,
+    list_subject_ids,
+    list_subject_records,
+    subject_keys_match,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +65,12 @@ def _load_user_chats(user_id: str) -> Dict[str, Dict[str, Any]]:
                 subject = data.get("subject")
                 messages = data.get("messages")
                 if isinstance(subject, str) and isinstance(messages, list):
-                    chats[path.stem] = {"subject": subject, "messages": messages}
+                    chats[path.stem] = {
+                        "subject": subject,
+                        "messages": messages,
+                        "title": data.get("title"),
+                        "updated_at": data.get("updated_at"),
+                    }
             except (OSError, json.JSONDecodeError) as exc:
                 logger.warning("Nao foi possivel carregar chat %s: %s", path, exc)
 
@@ -72,6 +86,8 @@ def _save_chat(user_id: str, chat_id: str, chat: Dict[str, Any]) -> None:
     payload = {
         "subject": chat.get("subject", ""),
         "messages": chat.get("messages", []),
+        "title": chat.get("title"),
+        "updated_at": chat.get("updated_at"),
     }
     try:
         tmp_path.write_text(
@@ -105,22 +121,12 @@ def _subject_folder_candidates(subject: str) -> List[str]:
 
 def _resolve_shared_dir(subject: str) -> Path | None:
     """Resolve o diretório shared para a matéria, tentando variações (CALCULO_I vs CALCULO I)."""
-    shared_base = DATA_DIR / SHARED_DIR_NAME
-    for cand in _subject_folder_candidates(subject):
-        path = shared_base / cand
-        if path.exists() and path.is_dir():
-            return path
-    return None
+    return find_subject_dir(DATA_DIR / SHARED_DIR_NAME, subject)
 
 
 def _resolve_user_subject_dir(user_id: str, subject: str) -> Path | None:
     """Resolve o diretório do usuário para a matéria."""
-    user_base = DATA_DIR / user_id
-    for cand in _subject_folder_candidates(subject):
-        path = user_base / cand
-        if path.exists() and path.is_dir():
-            return path
-    return None
+    return find_subject_dir(DATA_DIR / user_id, subject)
 
 
 def _list_supported_files(base_dir: Path | None) -> List[str]:
@@ -429,12 +435,74 @@ def invalidate_user(user_id: str, subject: str | None = None) -> None:
         _chats.pop(user_id, None)
 
 
+def _normalize_subject_name(name: str) -> str:
+    return (name or "").replace(" ", "_").lower()
+
+
+def _chat_title(chat: Dict[str, Any]) -> str:
+    title = (chat.get("title") or "").strip()
+    if title:
+        return title
+    for msg in chat.get("messages", []):
+        if msg.get("role") == "user":
+            content = (msg.get("content") or "").strip()
+            if content:
+                return content[:80] + ("..." if len(content) > 80 else "")
+    return "Nova conversa"
+
+
+def _chat_updated_at(chat_id: str, chat: Dict[str, Any], user_id: str) -> str | None:
+    updated_at = chat.get("updated_at")
+    if updated_at:
+        return updated_at
+    path = _chat_path(user_id, chat_id)
+    if path.exists():
+        ts = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+        return ts.isoformat()
+    return None
+
+
+def list_user_chats(user_id: str, subject: str | None = None) -> List[Dict[str, Any]]:
+    """Lista conversas do usuário, opcionalmente filtradas por matéria."""
+    chats = _load_user_chats(user_id)
+    summaries: list[Dict[str, Any]] = []
+
+    for chat_id, chat in chats.items():
+        chat_subject = chat.get("subject", "")
+        if subject and not subject_keys_match(chat_subject, subject):
+            continue
+        messages = chat.get("messages", [])
+        summaries.append({
+            "chat_id": chat_id,
+            "subject": chat_subject,
+            "title": _chat_title(chat),
+            "message_count": len(messages),
+            "updated_at": _chat_updated_at(chat_id, chat, user_id),
+        })
+
+    summaries.sort(key=lambda item: item.get("updated_at") or "", reverse=True)
+    return summaries
+
+
 def get_chats(user_id: str) -> Dict[str, Dict[str, List[Dict[str, str]]]]:
     return _load_user_chats(user_id)
 
 
 def set_chat(user_id: str, chat_id: str, subject: str, messages: List[Dict[str, str]]) -> None:
-    chat = {"subject": subject, "messages": messages}
+    title = None
+    for msg in messages:
+        if msg.get("role") == "user":
+            content = (msg.get("content") or "").strip()
+            if content:
+                title = content[:80] + ("..." if len(content) > 80 else "")
+                break
+
+    chat = {
+        "subject": subject,
+        "messages": messages,
+        "title": title or "Nova conversa",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
     _load_user_chats(user_id)[chat_id] = chat
     _save_chat(user_id, chat_id, chat)
 
@@ -466,20 +534,17 @@ def get_all_subjects_in_system() -> List[str]:
 
 
 def list_subjects(user_id: str) -> List[str]:
-    """Retorna apenas as matérias atribuídas ao usuário (login SIGAA / pasta data/<user_id>)."""
-    user_dir = DATA_DIR / user_id
-    if not user_dir.exists():
-        return []
+    """Retorna ids canônicos das matérias atribuídas ao usuário (ou todas para admin master)."""
+    from app.services.rbac_service import is_master_admin
+    from app.services.test_mode_service import apply_test_mode_filter_ids
 
-    enrolled_path = user_dir / "_enrolled.json"
-    if enrolled_path.exists():
-        try:
-            data = json.loads(enrolled_path.read_text(encoding="utf-8"))
-            subjects = [s for s in data.get("subjects", []) if isinstance(s, str) and s.strip()]
-            if subjects:
-                return sorted(subjects)
-        except (OSError, json.JSONDecodeError) as exc:
-            logger.warning("Falha ao ler matrículas de %s: %s", user_id, exc)
+    if is_master_admin(user_id):
+        keys: set[str] = set()
+        for name in get_all_subjects_in_system():
+            keys.add(canonical_subject_key(name))
+        subject_ids = sorted(keys)
+    else:
+        subject_ids = list_subject_ids(user_id)
 
-    return sorted([p.name for p in user_dir.iterdir() if p.is_dir() and not p.name.startswith("_")])
+    return apply_test_mode_filter_ids(user_id, subject_ids)
 

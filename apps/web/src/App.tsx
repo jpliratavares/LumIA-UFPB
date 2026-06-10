@@ -24,7 +24,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/chat/:id" element={<Chat />} />
+          <Route path="/chat/:subject/:chatId?" element={<Chat />} />
           <Route path="/sigaa-sync" element={<SIGAASync />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/analytics" element={<Analytics />} />

@@ -7,7 +7,44 @@ from urllib.parse import urlparse
 
 from fastapi import Header, HTTPException, status
 
-from app.config import ADMIN_PASS, ADMIN_USER, ADMIN_UPLOADERS, SECRET_KEY, JWT_ALGORITHM, JWT_EXPIRE_HOURS
+from app.config import ADMIN_PASS, ADMIN_USER, SECRET_KEY, JWT_ALGORITHM, JWT_EXPIRE_HOURS
+from app.services.rbac_service import is_master_admin
+
+
+def require_platform_admin(
+    authorization: Optional[str] = Header(None),
+    x_admin_user: Optional[str] = Header(None),
+    x_admin_pass: Optional[str] = Header(None),
+) -> bool:
+    """Acesso exclusivo de administradores da plataforma (backoffice, tokens, todas matérias)."""
+    if authorization and authorization.lower().startswith("basic "):
+        try:
+            decoded = base64.b64decode(authorization.split(" ", 1)[1]).decode()
+            user, pwd = decoded.split(":", 1)
+            _check_admin(user, pwd)
+            return True
+        except HTTPException:
+            pass
+    if x_admin_user and x_admin_pass:
+        try:
+            _check_admin(x_admin_user, x_admin_pass)
+            return True
+        except HTTPException:
+            pass
+
+    if authorization and authorization.lower().startswith("bearer "):
+        try:
+            token = authorization.split(" ", 1)[1]
+            user_id = decode_token(token)
+            if is_master_admin(user_id):
+                return True
+        except HTTPException:
+            pass
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Acesso restrito a administradores da plataforma.",
+    )
 
 try:
     from jose import jwt
@@ -57,6 +94,7 @@ def require_professor_or_admin(
     Retorna user_id para uso na rota. Admin sem user_id retorna 'admin'.
     """
     from app.services.professor_service import is_professor_of
+    from app.services.rbac_service import is_master_admin, is_content_uploader
 
     # 1. Admin
     if authorization and authorization.lower().startswith("basic "):
@@ -108,6 +146,7 @@ def require_admin_or_uploader(
     Usado nas rotas de upload para que joao.tavares etc. possam subir documentos sem senha admin.
     """
     from app.services.professor_service import is_professor_of
+    from app.services.rbac_service import is_master_admin, is_content_uploader
 
     # 1. Tentar credenciais admin
     if authorization and authorization.lower().startswith("basic "):
@@ -139,7 +178,7 @@ def require_admin_or_uploader(
         except HTTPException:
             pass
 
-    if user_id and (user_id.lower() in ADMIN_UPLOADERS or is_professor_of(user_id)):
+    if user_id and (is_master_admin(user_id) or is_content_uploader(user_id) or is_professor_of(user_id)):
         return True
 
     raise HTTPException(

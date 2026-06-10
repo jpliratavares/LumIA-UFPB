@@ -3,6 +3,34 @@ from pydantic import BaseModel, Field
 from typing import List, Dict, Literal
 
 
+class SubjectInfo(BaseModel):
+    id: str
+    name: str
+    raw: str | None = None
+
+
+class SubjectsResponse(BaseModel):
+    subjects: List[SubjectInfo]
+
+
+class UserMeResponse(BaseModel):
+    user_id: str
+    role: Literal["student", "teacher"]
+    is_platform_admin: bool
+    can_upload_content: bool
+    can_view_analytics: bool
+    can_manage_platform: bool
+    can_use_test_mode: bool = False
+    test_mode_enabled: bool = False
+    test_mode_subject_id: str | None = None
+    test_mode_subject_name: str | None = None
+
+
+class TestModeUpdateRequest(BaseModel):
+    enabled: bool
+    subject_id: str | None = None
+
+
 class CreateChatRequest(BaseModel):
     subject: str
 
@@ -14,6 +42,31 @@ class MessageRequest(BaseModel):
 class ChatResponse(BaseModel):
     chat_id: str
     subject: str
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatSummary(BaseModel):
+    chat_id: str
+    subject: str
+    title: str
+    message_count: int
+    updated_at: str | None = None
+
+
+class ChatListResponse(BaseModel):
+    chats: List[ChatSummary]
+
+
+class ChatDetailResponse(BaseModel):
+    chat_id: str
+    subject: str
+    title: str
+    messages: List[ChatMessage]
+    updated_at: str | None = None
 
 
 class Hit(BaseModel):
@@ -41,6 +94,7 @@ class SigaaLoginRequest(BaseModel):
     password: str
     url: str | None = None
     institution: str | None = None
+    portal_type: Literal["student", "teacher"] = "student"
 
 
 class UrlUploadRequest(BaseModel):
@@ -67,7 +121,8 @@ class LoginResponse(BaseModel):
     user_id: str
     user_name: str
     role: Literal["student", "teacher"] = "student"
-    subjects: List[str]
+    portal_type: Literal["student", "teacher"] = "student"
+    subjects: List[SubjectInfo]
 
 
 class TopQuestionAnalytics(BaseModel):

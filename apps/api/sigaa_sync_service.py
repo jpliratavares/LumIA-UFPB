@@ -38,6 +38,7 @@ class SyncStatus(BaseModel):
     logs: List[str] = []  # Logs em tempo real
     start_time: float = 0.0
     elapsed_time: float = 0.0
+    synced_course_titles: List[str] = []
 
 
 class FileInfo(BaseModel):
@@ -203,6 +204,10 @@ class SIGAASyncService:
             import os
             import subprocess
 
+            from app.services.subject_service import get_user_portal_type
+
+            portal_type = get_user_portal_type(user_id)
+
             # Caminho para o script de sincronização
             script_path = Path(__file__).parent / "sigaa_sync.js"
             data_dir = os.getenv("DATA_DIR", "data")
@@ -220,7 +225,8 @@ class SIGAASyncService:
                 f"--url={url}",
                 f"--institution={institution}",
                 f"--data-dir={data_dir}",
-                f"--mode={mode}"
+                f"--mode={mode}",
+                f"--portal-type={portal_type}",
             ]
 
             # Fila para comunicação entre threads
@@ -356,6 +362,7 @@ class SIGAASyncService:
                 self.status[user_id].status = "completed"
                 self.status[user_id].progress = 1.0
                 self.status[user_id].message = "Sincronização concluída!"
+                self._persist_enrolled_subjects(user_id)
                 print("[SIGAA] Sincronização concluída com sucesso")
                 logger.info("Sincronização concluída com sucesso")
             elif process.returncode is not None:
@@ -416,6 +423,8 @@ class SIGAASyncService:
             course_name = line.split("🚀 Iniciando processamento da matéria:")[1].strip()
             status.current_course = course_name
             status.processed_courses += 1
+            if course_name and course_name not in status.synced_course_titles:
+                status.synced_course_titles.append(course_name)
             status.message = f"Processando: {course_name}"
             if status.total_courses > 0:
                 status.progress = 0.5 + (status.processed_courses / status.total_courses) * 0.4
@@ -434,6 +443,20 @@ class SIGAASyncService:
         if status:
             status.status = "error"
             status.error = error
+
+    def _persist_enrolled_subjects(self, user_id: str) -> None:
+        """Atualiza _enrolled.json com as matérias sincronizadas do SIGAA."""
+        status = self.status.get(user_id)
+        if not status or not status.synced_course_titles:
+            return
+        try:
+            from app.services.sigaa_login_service import ensure_login_subject_dirs
+            from app.services.rag_service import invalidate_user
+
+            ensure_login_subject_dirs(user_id, status.synced_course_titles)
+            invalidate_user(user_id)
+        except Exception as exc:
+            print(f"[SIGAA] Falha ao salvar matrículas do SIGAA: {exc}")
 
     def _update_progress(self, user_id: str, data: dict):
         """Atualiza progresso baseado no output JSON do script"""

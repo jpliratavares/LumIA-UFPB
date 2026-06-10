@@ -9,9 +9,27 @@ from app.schemas import (
     CreateChatRequest,
     MessageRequest,
     ChatResponse,
+    ChatListResponse,
+    ChatDetailResponse,
+    ChatSummary,
     MessageResponse,
     Hit,
+    SubjectInfo,
+    SubjectsResponse,
+    UserMeResponse,
+    TestModeUpdateRequest,
 )
+from app.services.subject_service import find_matching_subject, list_subject_records, build_subject_record
+from app.services.professor_service import is_professor_of
+from app.services.rbac_service import is_master_admin, is_content_uploader
+from app.services.test_mode_service import (
+    apply_test_mode_filter,
+    can_use_test_mode,
+    get_test_mode,
+    list_all_system_subject_records,
+    set_test_mode,
+)
+from app.services.subject_service import get_user_role
 from app.security import require_user_id, validate_path_component
 from app.services.llm_service import answer_with_groq, classify_prompt
 from app.services.questions_service import save_question
@@ -21,9 +39,12 @@ from app.services.rag_service import (
     search,
     get_chat,
     set_chat,
-    get_chats,
+    get_all_subjects_in_system,
     list_subjects,
+    list_user_chats,
     invalidate_user,
+    _chat_title,
+    _chat_updated_at,
 )
 from app.services.token_service import (
     check_token_limit,
@@ -37,20 +58,89 @@ router = APIRouter(tags=["chat"])
 
 
 def _find_matching_subject(requested: str, available: list) -> str | None:
-    if requested in available:
-        return requested
-    for s in available:
-        if s.lower() == requested.lower():
-            return s
+    return find_matching_subject(requested, available)
 
-    def norm(name: str) -> str:
-        return "".join(c for c in name.lower() if c.isalnum())
 
-    rn = norm(requested)
-    for s in available:
-        if norm(s) == rn:
-            return s
-    return None
+@router.get("/api/user/me", response_model=UserMeResponse)
+def get_current_user(user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    master = is_master_admin(user_id)
+    role = get_user_role(user_id)
+    professor = is_professor_of(user_id)
+    uploader = is_content_uploader(user_id)
+    can_manage = master
+    # Permissões operacionais (upload/analytics) ≠ cargo exibido (role do SIGAA).
+    can_upload = master or uploader or professor
+    can_analytics = master or professor
+    test_mode = get_test_mode(user_id)
+    return UserMeResponse(
+        user_id=user_id,
+        role=role,
+        is_platform_admin=master,
+        can_upload_content=can_upload,
+        can_view_analytics=can_analytics,
+        can_manage_platform=can_manage,
+        can_use_test_mode=can_use_test_mode(user_id),
+        test_mode_enabled=bool(test_mode.get("enabled")),
+        test_mode_subject_id=test_mode.get("subject_id"),
+        test_mode_subject_name=test_mode.get("subject_name"),
+    )
+
+
+def _load_subject_records(user_id: str) -> list[dict]:
+    if is_master_admin(user_id):
+        return list_all_system_subject_records(get_all_subjects_in_system())
+    return list_subject_records(user_id)
+
+
+@router.put("/api/user/test-mode")
+def update_test_mode(
+    body: TestModeUpdateRequest,
+    user_id: str = Depends(require_user_id),
+):
+    user_id = validate_path_component(user_id)
+    if not can_use_test_mode(user_id):
+        raise HTTPException(status_code=403, detail="Modo de teste não disponível.")
+
+    subject_id = None
+    subject_name = None
+    if body.enabled:
+        if not body.subject_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Selecione uma matéria para ativar o modo de teste.",
+            )
+        subject_id = validate_path_component(body.subject_id)
+        all_records = _load_subject_records(user_id)
+        matched = find_matching_subject(subject_id, [r["id"] for r in all_records])
+        if not matched:
+            raise HTTPException(status_code=404, detail="Matéria não encontrada.")
+        selected = next(r for r in all_records if r["id"] == matched)
+        subject_id = selected["id"]
+        subject_name = selected["name"]
+
+    state = set_test_mode(user_id, body.enabled, subject_id, subject_name)
+    return {
+        "status": "ok",
+        "test_mode": state,
+    }
+
+
+@router.get("/subjects", response_model=SubjectsResponse)
+def get_subjects(
+    all_subjects: bool = False,
+    user_id: str = Depends(require_user_id),
+):
+    user_id = validate_path_component(user_id)
+    if all_subjects and not can_use_test_mode(user_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Listagem completa de matérias não disponível para este usuário.",
+        )
+    records = _load_subject_records(user_id)
+    if not all_subjects:
+        records = apply_test_mode_filter(user_id, records)
+    return SubjectsResponse(subjects=[SubjectInfo(**record) for record in records])
 
 
 def _preindex_user(user_id: str) -> None:
@@ -74,12 +164,6 @@ def preindex(
     return {"status": "ok", "started": True}
 
 
-@router.get("/subjects")
-def get_subjects(user_id: str = Depends(require_user_id)):
-    user_id = validate_path_component(user_id)
-    return {"subjects": list_subjects(user_id)}
-
-
 @router.get("/subjects/{subject}/files")
 def get_subject_materials(subject: str, user_id: str = Depends(require_user_id)):
     """Lista materiais upados (shared + usuário) para uma matéria. Acesso restrito a usuários autorizados."""
@@ -88,15 +172,14 @@ def get_subject_materials(subject: str, user_id: str = Depends(require_user_id))
     
     # Validar se o usuário tem acesso a esta matéria
     allowed_subjects = list_subjects(user_id)
-    def norm(name: str) -> str:
-        return name.replace(" ", "_").lower()
-    if norm(subject) not in [norm(s) for s in allowed_subjects]:
+    matching = _find_matching_subject(subject, allowed_subjects)
+    if not matching:
         raise HTTPException(
             status_code=403,
-            detail="Acesso negado: você não tem acesso a esta matéria."
+            detail="Acesso negado: você não tem acesso a esta matéria.",
         )
 
-    files = get_subject_files(user_id, subject)
+    files = get_subject_files(user_id, matching)
     return {"files": files}
 
 
@@ -114,6 +197,48 @@ def get_user_token_info(user_id: str = Depends(require_user_id)):
         "message": message,
         "remaining": max(0, daily_limit - usage_today),
     }
+
+
+@router.get("/chat", response_model=ChatListResponse)
+def list_chats(
+    subject: str | None = None,
+    user_id: str = Depends(require_user_id),
+):
+    user_id = validate_path_component(user_id)
+    if subject:
+        subject = validate_path_component(subject)
+        allowed = list_subjects(user_id)
+        matching = _find_matching_subject(subject, allowed)
+        if not matching:
+            raise HTTPException(status_code=404, detail="Materia nao encontrada")
+        subject = matching
+
+    chats = list_user_chats(user_id, subject)
+    return ChatListResponse(chats=[ChatSummary(**item) for item in chats])
+
+
+@router.get("/chat/{chat_id}", response_model=ChatDetailResponse)
+def get_chat_detail(chat_id: str, user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    chat = get_chat(user_id, chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat nao encontrado")
+
+    subject = chat["subject"]
+    allowed_subjects = list_subjects(user_id)
+    if not _find_matching_subject(subject, allowed_subjects):
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso negado: você não tem acesso a esta matéria.",
+        )
+
+    return ChatDetailResponse(
+        chat_id=chat_id,
+        subject=subject,
+        title=_chat_title(chat),
+        messages=chat.get("messages", []),
+        updated_at=_chat_updated_at(chat_id, chat, user_id),
+    )
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -149,12 +274,10 @@ async def send_message(
     
     # Validar se o usuário ainda tem acesso a esta matéria
     allowed_subjects = list_subjects(user_id)
-    def norm(name: str) -> str:
-        return name.replace(" ", "_").lower()
-    if norm(subject) not in [norm(s) for s in allowed_subjects]:
+    if not _find_matching_subject(subject, allowed_subjects):
         raise HTTPException(
             status_code=403,
-            detail="Acesso negado: você não tem acesso a esta matéria."
+            detail="Acesso negado: você não tem acesso a esta matéria.",
         )
 
     logger.info("Chat: processando mensagem para %s/%s", user_id, subject)

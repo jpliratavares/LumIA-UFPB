@@ -1,7 +1,7 @@
 {
   "joao.tavares": {
-    "last_reset_date": "2026-05-29",
-    "usage_today": 1,
+    "last_reset_date": "2026-06-10",
+    "usage_today": 3,
     "daily_limit": 100
   },
   "isak": {
@@ -31,7 +31,7 @@
   },
   "dorgival.netto": {
     "last_reset_date": "2026-06-09",
-    "usage_today": 3,
+    "usage_today": 4,
     "daily_limit": 100
   },
   "vitoria.fernanda": {
@@ -41,7 +41,8 @@
   },
   "aluno1": {
     "last_reset_date": "2026-06-09",
-    "usage_today": 0
+    "usage_today": 11,
+    "daily_limit": 100
   },
   "jvsc7": {
     "last_reset_date": "2026-06-09",
@@ -50,7 +51,79 @@
   },
   "marialeticia438254": {
     "last_reset_date": "2026-06-09",
-    "usage_today": 3,
+    "usage_today": 8,
+    "daily_limit": 100
+  },
+  "gabi73": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 11,
+    "daily_limit": 100
+  },
+  "kauavidal": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 5,
+    "daily_limit": 100
+  },
+  "Miguel_angelo": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 6,
+    "daily_limit": 100
+  },
+  "herculisp": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 0
+  },
+  "20240009920": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 0
+  },
+  "JoaovitorF": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 4,
+    "daily_limit": 100
+  },
+  "crisp2024": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 13,
+    "daily_limit": 100
+  },
+  "lucasllira87": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 0
+  },
+  "20240009788": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 2,
+    "daily_limit": 100
+  },
+  "mayraemanuely": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 5,
+    "daily_limit": 100
+  },
+  "yasminalves1211": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 15,
+    "daily_limit": 100
+  },
+  "evandrojrpb": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 14,
+    "daily_limit": 100
+  },
+  "saviiopedro": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 13,
+    "daily_limit": 100
+  },
+  "mariaheloisa000": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 7,
+    "daily_limit": 100
+  },
+  "admin": {
+    "last_reset_date": "2026-06-09",
+    "usage_today": 9,
     "daily_limit": 100
   }
 }

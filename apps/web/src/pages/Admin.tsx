@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { getAuthHeaders } from "@/lib/api";
+import { getAuthHeaders, getStoredSubjects, fetchUserPermissions, UserPermissions } from "@/lib/api";
 import { formatFileName, formatSubjectName } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +69,7 @@ const Admin = () => {
   const [newLimitValue, setNewLimitValue] = useState<number>(100);
   const [adminUser, setAdminUser] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
+  const [permissions, setPermissions] = useState<UserPermissions | null>(null);
 
   // Novo material sendo adicionado
   const [newMaterial, setNewMaterial] = useState({
@@ -78,16 +79,27 @@ const Admin = () => {
   });
 
   const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Estado para nova matéria
   const [showNewSubjectForm, setShowNewSubjectForm] = useState(false);
   const [newSubjectName, setNewSubjectName] = useState("");
 
   useEffect(() => {
-    loadCourses();
-  }, []);
+    const init = async () => {
+      const perms = await fetchUserPermissions();
+      if (!perms?.can_upload_content) {
+        navigate("/dashboard");
+        return;
+      }
+      setPermissions(perms);
+      await loadCourses(perms);
+    };
+    init();
+  }, [navigate]);
 
-  const loadCourses = async () => {
+  const loadCourses = async (perms: UserPermissions | null = permissions) => {
     try {
       setIsLoading(true);
       const userId = sessionStorage.getItem("user_id");
@@ -107,15 +119,27 @@ const Admin = () => {
         sigaaCourses = coursesData.courses || [];
       }
 
-      // Carregar todas as matérias do sistema (painel admin)
-      const subjectsResponse = await fetch(`/admin/subjects`, {
-        headers: getAuthHeaders(),
-      });
-
-      let existingSubjects: string[] = [];
-      if (subjectsResponse.ok) {
-        const subjectsData = await subjectsResponse.json();
-        existingSubjects = subjectsData.subjects || [];
+      // Carregar matérias do usuário ou todas (admin da plataforma)
+      let existingSubjects: Array<{ id: string; name: string; raw?: string | null }> = [];
+      if (perms?.can_manage_platform) {
+        const subjectsResponse = await fetch(`/admin/subjects`, {
+          headers: getAuthHeaders(),
+        });
+        if (subjectsResponse.ok) {
+          const subjectsData = await subjectsResponse.json();
+          existingSubjects = (subjectsData.subjects || []).map((name: string) => ({
+            id: name,
+            name: name.replace(/_/g, " "),
+          }));
+        }
+      } else {
+        const subjectsResponse = await fetch(`/subjects`, {
+          headers: getAuthHeaders(),
+        });
+        if (subjectsResponse.ok) {
+          const subjectsData = await subjectsResponse.json();
+          existingSubjects = subjectsData.subjects || [];
+        }
       }
 
       // Combinar cursos do SIGAA com matérias existentes
@@ -132,13 +156,13 @@ const Admin = () => {
       });
 
       // Adicionar matérias existentes que não estão no SIGAA
-      existingSubjects.forEach((subject: string) => {
-        const courseId = `local_${subject.replace(/\s+/g, '_').toLowerCase()}`;
+      existingSubjects.forEach((subject) => {
+        const courseId = subject.id;
         if (!combinedCourses.has(courseId)) {
           combinedCourses.set(courseId, {
             course_id: courseId,
-            course_name: subject,
-            files: [], // Será carregado depois se necessário
+            course_name: subject.name,
+            files: [],
             source: 'filesystem'
           });
         }
@@ -340,27 +364,37 @@ const Admin = () => {
     }
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file || !selectedCourse) {
-      setMessage({ type: 'error', text: 'Selecione um arquivo e uma matéria' });
+    if (!file) {
+      setSelectedFile(null);
       return;
     }
 
-    // Validar apenas PDF e TXT
     const allowedTypes = ['application/pdf', 'text/plain'];
     if (!allowedTypes.includes(file.type)) {
       setMessage({ type: 'error', text: 'Apenas arquivos PDF e TXT são permitidos' });
+      event.target.value = '';
+      setSelectedFile(null);
+      return;
+    }
+
+    setSelectedFile(file);
+    setMessage(null);
+  };
+
+  const handleFileUpload = async () => {
+    if (!selectedFile || !selectedCourse) {
+      setMessage({ type: 'error', text: 'Selecione um arquivo e uma matéria' });
       return;
     }
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
       const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', selectedFile);
       formData.append('course_id', selectedCourse);
       formData.append('course_name', selectedCourseData?.course_name || '');
 
@@ -373,7 +407,7 @@ const Admin = () => {
       const response = await fetch('/admin/upload-file', {
         method: 'POST',
         headers,
-        body: formData
+        body: formData,
       });
 
       if (!response.ok) {
@@ -383,15 +417,16 @@ const Admin = () => {
 
       const result = await response.json();
 
-      // Atualiza o estado local
       setCourses(prev => prev.map(course =>
         course.course_id === selectedCourse
           ? { ...course, files: [...course.files, result.file] }
           : course
       ));
 
-      // Limpar input de arquivo
-      event.target.value = '';
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
 
       const msg = result.indexing_status === 'in_progress'
         ? 'Arquivo enviado com sucesso! Indexação em andamento...'
@@ -600,10 +635,12 @@ const Admin = () => {
         )}
 
         <Tabs defaultValue="materials" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className={`grid w-full ${permissions?.can_manage_platform ? "grid-cols-3" : "grid-cols-2"}`}>
             <TabsTrigger value="materials">Gerenciar Materiais</TabsTrigger>
             <TabsTrigger value="courses">Visualizar Cursos</TabsTrigger>
-            <TabsTrigger value="tokens">Limites de Tokens</TabsTrigger>
+            {permissions?.can_manage_platform && (
+              <TabsTrigger value="tokens">Limites de Tokens</TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="materials" className="space-y-6">
@@ -615,14 +652,16 @@ const Admin = () => {
                     <Plus className="h-5 w-5" />
                     Gerenciar Matérias e Materiais
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowNewSubjectForm(!showNewSubjectForm)}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Nova Matéria
-                  </Button>
+                  {permissions?.can_manage_platform && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowNewSubjectForm(!showNewSubjectForm)}
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Nova Matéria
+                    </Button>
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -713,20 +752,46 @@ const Admin = () => {
                 </div>
 
                 {uploadMode === 'file' ? (
-                  <div>
-                    <label className="text-sm font-medium mb-2 block">
-                      Arquivo Local
-                    </label>
-                    <input
-                      type="file"
-                      accept=".pdf,.txt"
-                      onChange={handleFileUpload}
-                      className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
-                      disabled={isSaving || !selectedCourse}
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Tipos aceitos: PDF, TXT
-                    </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-sm font-medium mb-2 block">
+                        Arquivo Local
+                      </label>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.txt"
+                        onChange={handleFileSelect}
+                        className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                        disabled={isSaving || !selectedCourse}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Tipos aceitos: PDF, TXT
+                      </p>
+                      {selectedFile && (
+                        <p className="text-xs text-foreground mt-2">
+                          Arquivo selecionado: <span className="font-medium">{selectedFile.name}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <Button
+                      onClick={handleFileUpload}
+                      disabled={isSaving || !selectedCourse || !selectedFile}
+                      className="w-full"
+                    >
+                      {isSaving ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                          Enviando...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-4 w-4 mr-2" />
+                          Enviar
+                        </>
+                      )}
+                    </Button>
                   </div>
                 ) : (
                   <>

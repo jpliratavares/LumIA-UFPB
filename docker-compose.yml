@@ -40,6 +40,8 @@ services:
       - SECRET_KEY=${SECRET_KEY:-change-me-in-production-use-long-random-string}
       - PROFESSOR_DEV_IDS=${PROFESSOR_DEV_IDS:-joao.tavares}
       - ADMIN_UPLOADERS=${ADMIN_UPLOADERS:-joao.tavares}
+      - MASTER_ADMIN_IDS=${MASTER_ADMIN_IDS:-joao.tavares}
+      - ENABLE_MASTER_ADMIN=${ENABLE_MASTER_ADMIN:-false}
     depends_on:
       - chromadb
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload

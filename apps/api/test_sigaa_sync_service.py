@@ -30,7 +30,7 @@ def test_sigaa_login_passes_password_only_in_environment(monkeypatch):
     def fake_run(cmd, **kwargs):
         captured["cmd"] = cmd
         captured["env"] = kwargs["env"]
-        return subprocess.CompletedProcess(cmd, 0, stdout="USER_NAME:Teste\nCOURSES:A,B\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="USER_NAME:Teste\nUSER_PORTAL_TYPE:student\nUSER_ROLE:student\nCOURSES:A,B\n", stderr="")
 
     monkeypatch.setattr(sigaa_login_service, "_resolve_node_binary", lambda: "node")
     monkeypatch.setattr(sigaa_login_service.subprocess, "run", fake_run)
@@ -46,7 +46,12 @@ def test_sigaa_login_passes_password_only_in_environment(monkeypatch):
 
     result = sigaa_login_service.run_sigaa_login(body, mode="login")
 
-    assert result == {"user_name": "Teste", "courses": ["A", "B"], "role": "student"}
+    assert result == {
+        "user_name": "Teste",
+        "courses": ["A", "B"],
+        "role": "student",
+        "portal_type": "student",
+    }
     assert captured["env"]["SIGAA_PASSWORD"] == "secret-password"
     assert captured["env"]["SIGAA_USERNAME"] == "sigaa.user"
     assert all("secret-password" not in arg for arg in captured["cmd"])
@@ -58,7 +63,7 @@ def test_sigaa_login_parses_teacher_role(monkeypatch):
         return subprocess.CompletedProcess(
             cmd,
             0,
-            stdout="USER_NAME:Docente Teste\nUSER_ROLE:teacher\nCOURSES:BANCO DE DADOS,COMPILADORES\n",
+            stdout="USER_NAME:Docente Teste\nUSER_PORTAL_TYPE:teacher\nUSER_ROLE:teacher\nCOURSES:BANCO DE DADOS,COMPILADORES\n",
             stderr="",
         )
 
@@ -72,6 +77,7 @@ def test_sigaa_login_parses_teacher_role(monkeypatch):
         password="secret-password",
         url="https://sigaa.ufpb.br",
         institution="UFPB",
+        portal_type="teacher",
     )
 
     result = sigaa_login_service.run_sigaa_login(body, mode="login")
@@ -80,6 +86,7 @@ def test_sigaa_login_parses_teacher_role(monkeypatch):
         "user_name": "Docente Teste",
         "courses": ["BANCO DE DADOS", "COMPILADORES"],
         "role": "teacher",
+        "portal_type": "teacher",
     }
 
 
@@ -88,7 +95,7 @@ def test_sigaa_login_removes_academic_period_from_courses(monkeypatch):
         return subprocess.CompletedProcess(
             cmd,
             0,
-            stdout="USER_NAME:Teste\nCOURSES:BANCO DE DADOS - 2025.1,2025.1 - COMPILADORES,ENGENHARIA (2025.1)\n",
+            stdout="USER_NAME:Teste\nUSER_PORTAL_TYPE:student\nUSER_ROLE:student\nCOURSES:BANCO DE DADOS - 2025.1,2025.1 - COMPILADORES,ENGENHARIA (2025.1)\n",
             stderr="",
         )
 
@@ -114,7 +121,7 @@ def test_sigaa_login_persists_subject_directories(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(
             cmd,
             0,
-            stdout="USER_NAME:Docente Teste\nUSER_ROLE:teacher\nCOURSES:BANCO DE DADOS,COMPILADORES\n",
+            stdout="USER_NAME:Docente Teste\nUSER_PORTAL_TYPE:teacher\nUSER_ROLE:teacher\nCOURSES:BANCO DE DADOS,COMPILADORES\n",
             stderr="",
         )
 
@@ -129,6 +136,7 @@ def test_sigaa_login_persists_subject_directories(monkeypatch, tmp_path):
         password="secret-password",
         url="https://sigaa.ufpb.br",
         institution="UFPB",
+        portal_type="teacher",
     )
 
     sigaa_login_service.run_sigaa_login(body, mode="login")

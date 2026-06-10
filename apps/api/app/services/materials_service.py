@@ -3,13 +3,13 @@ import uuid
 from pathlib import Path
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
+from app.services.subject_service import find_subject_dir, normalize_subject_for_folder
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".text", ".md", ".markdown", ".html", ".htm", ".docx", ".rtf"}
 
 
 def _normalize_subject_for_folder(name: str) -> str:
-    """Normaliza nome para corresponder às pastas (ex: CALCULO I -> CALCULO_I)."""
-    return name.replace(" ", "_").strip("_")
+    return normalize_subject_for_folder(name)
 
 
 def list_subject_files(user_id: str, subject: str) -> list[dict]:
@@ -24,13 +24,14 @@ def list_subject_files(user_id: str, subject: str) -> list[dict]:
     seen_names: set[str] = set()
     seen_dirs: set[str] = set()
 
-    def add_from_dir(base_dir: Path, subject_folder: str) -> None:
-        target = base_dir / subject_folder
-        if not target.exists() or not target.is_dir():
+    def add_from_resolved(base_dir: Path, subject_ref: str) -> None:
+        target = find_subject_dir(base_dir, subject_ref)
+        if not target:
             return
-        if str(target) in seen_dirs:
+        target_key = str(target)
+        if target_key in seen_dirs:
             return
-        seen_dirs.add(str(target))
+        seen_dirs.add(target_key)
         for path in sorted(target.glob("**/*")):
             if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS:
                 name = path.name
@@ -49,9 +50,7 @@ def list_subject_files(user_id: str, subject: str) -> list[dict]:
                     "compartilhado": base_dir.name == SHARED_DIR_NAME,
                 })
 
-    for cand in candidates:
-        add_from_dir(DATA_DIR / SHARED_DIR_NAME, cand)
-    for cand in candidates:
-        add_from_dir(DATA_DIR / user_id, cand)
+    add_from_resolved(DATA_DIR / SHARED_DIR_NAME, subject)
+    add_from_resolved(DATA_DIR / user_id, subject)
 
     return files

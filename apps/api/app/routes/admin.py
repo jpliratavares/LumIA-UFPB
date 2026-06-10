@@ -12,14 +12,18 @@ from app.config import DATA_DIR, SHARED_DIR_NAME
 from app.config import PROFESSOR_DEV_IDS
 from app.services.materials_service import list_subject_files
 from app.schemas import UploadRequest, UrlUploadRequest, SetTokenLimitRequest, InnovationDecisionRequest
-from app.security import require_admin_or_uploader, require_professor_or_admin, require_user_id, sanitize_filename, validate_path_component, validate_url
+from app.security import require_admin_or_uploader, require_platform_admin, require_professor_or_admin, require_user_id, sanitize_filename, validate_path_component, validate_url
 from app.services.professor_service import get_professor_subjects, is_professor_of
+from app.services.rbac_service import is_master_admin
+from app.services.test_mode_service import apply_test_mode_filter_ids, get_test_mode
+from app.services.subject_service import canonical_subject_key, find_matching_subject
 from app.services.questions_service import get_subjects_with_questions
 from app.services.analytics_service import get_analytics_by_subject
 from app.services.innovation_service import build_subject_innovation_suggestions, save_intervention_feedback
 from app.services.rag_service import (
     get_all_subjects_in_system,
     invalidate_shared,
+    list_subjects,
     trigger_index_subject,
     trigger_index_user_subject,
 )
@@ -41,16 +45,40 @@ def _admin_deps():
     return Depends(require_admin_or_uploader)
 
 
-@router.get("/backoffice", dependencies=[Depends(require_admin_or_uploader)])
+def _platform_admin_deps():
+    return Depends(require_platform_admin)
+
+
+def _resolve_upload_subject(user_id: str, course_name: str) -> str:
+    canonical = canonical_subject_key(course_name)
+    if is_master_admin(user_id):
+        return canonical
+    if not is_professor_of(user_id, course_name) and not is_professor_of(user_id, canonical):
+        raise HTTPException(
+            status_code=403,
+            detail="Você só pode enviar conteúdo para matérias que leciona.",
+        )
+    allowed = get_professor_subjects(user_id) or list_subjects(user_id)
+    matched = find_matching_subject(canonical, allowed) or find_matching_subject(course_name, allowed)
+    if not matched and not is_professor_of(user_id):
+        raise HTTPException(status_code=403, detail="Matéria não autorizada para upload.")
+    return canonical
+
+
+@router.get("/backoffice", dependencies=[Depends(require_platform_admin)])
 def get_backoffice():
     """Métricas gerais do LumIA: documentos indexados, chunks, usuários, perguntas, tokens."""
     return get_backoffice_stats()
 
 
-@router.get("/subjects", dependencies=[Depends(require_admin_or_uploader)])
-def admin_list_subjects():
-    """Lista todas as matérias do sistema (shared + usuários). Uso exclusivo do painel admin."""
-    return {"subjects": get_all_subjects_in_system()}
+@router.get("/subjects")
+def admin_list_subjects(user_id: str = Depends(require_platform_admin)):
+    """Lista matérias do sistema (shared + usuários). Respeita modo de teste do admin."""
+    subjects = get_all_subjects_in_system()
+    state = get_test_mode(user_id)
+    if state.get("enabled") and state.get("subject_id"):
+        subjects = apply_test_mode_filter_ids(user_id, subjects)
+    return {"subjects": subjects}
 
 
 @router.get("/analytics")
@@ -215,7 +243,7 @@ async def upload_file(
 ):
     user_id = validate_path_component(user_id)
     course_name = validate_path_component(course_name)
-    course_name = _normalize_subject_for_folder(course_name)
+    course_name = _resolve_upload_subject(user_id, course_name)
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="Nome do arquivo é obrigatório")
@@ -265,7 +293,7 @@ async def upload_from_url(
 ):
     user_id = validate_path_component(user_id)
     course_name = validate_path_component(body.course_name)
-    course_name = _normalize_subject_for_folder(course_name)
+    course_name = _resolve_upload_subject(user_id, course_name)
     validate_url(body.url)
 
     parsed = __import__("urllib.parse", fromlist=["urlparse"]).urlparse(body.url)
@@ -275,7 +303,7 @@ async def upload_from_url(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
             response = await client.get(body.url)
             response.raise_for_status()
             content_type = response.headers.get("content-type", "").lower()

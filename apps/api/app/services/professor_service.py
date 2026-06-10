@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import List
 
 from app.config import ADMIN_USER, DATA_DIR, PROFESSOR_DEV_IDS
+from app.services.rbac_service import is_master_admin
+from app.services.subject_service import find_matching_subject, get_user_role, list_subject_ids
 
 logger = logging.getLogger(__name__)
 
@@ -56,47 +58,47 @@ def _load_professor_subjects() -> dict[str, List[str]]:
     return _PROFESSOR_SUBJECTS_CACHE
 
 
+def is_platform_admin(user_id: str) -> bool:
+    return is_master_admin(user_id)
+
+
 def is_professor_of(user_id: str, subject: str | None = None) -> bool:
     """
-    Verifica se o usuário é professor (com acesso a analytics).
+    Verifica se o usuário é professor (com acesso a analytics/upload de conteúdo).
     Se subject for informado, verifica se ministra essa matéria.
-    Considera: admin, PROFESSOR_DEV_IDS (dev) e professor_subjects.json.
     """
     uid = (user_id or "").lower().strip()
     if not uid:
         return False
 
-    # Admin tem acesso total
-    if uid == (ADMIN_USER or "").lower():
+    if is_master_admin(uid):
         return True
 
-    # Professores em desenvolvimento veem todas as matérias
     if uid in PROFESSOR_DEV_IDS:
         return True
 
-    # Cadastro externo com fallback para matérias sincronizadas no data/<user>.
     subjects = get_professor_subjects(uid)
     if not subjects:
         return False
     if subject is None:
         return True
-    subj_norm = (subject or "").replace(" ", "_").strip()
-    return any(
-        s.replace(" ", "_").lower() == subj_norm.lower()
-        for s in subjects
-    )
+
+    matched = find_matching_subject(subject, subjects)
+    return matched is not None
 
 
 def get_professor_subjects(user_id: str) -> List[str]:
     """Retorna a lista de matérias que o professor ministra."""
     uid = (user_id or "").lower().strip()
     if uid in PROFESSOR_DEV_IDS:
-        # Em dev: retorna todas as matérias com perguntas (via analytics)
-        return []  # Lista vazia = todas (tratado no analytics)
+        return []
 
     mapping = _load_professor_subjects()
     mapped = mapping.get(uid, [])
     if mapped:
         return mapped
+
+    if get_user_role(uid) == "teacher":
+        return list_subject_ids(uid)
 
     return _list_subjects_from_user_dir(uid)

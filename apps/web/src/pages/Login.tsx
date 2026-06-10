@@ -7,11 +7,13 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { GraduationCap, Lock, User, BookOpen, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { fetchUserPermissions } from "@/lib/api";
 
 const Login = () => {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [portalType, setPortalType] = useState<"student" | "teacher">("student");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -30,6 +32,7 @@ const Login = () => {
           user_id: username,
           username: username,
           password: password,
+          portal_type: portalType,
         }),
       });
 
@@ -42,6 +45,7 @@ const Login = () => {
         if (data.token) {
           sessionStorage.setItem("token", data.token);
         }
+        await fetchUserPermissions();
         navigate("/dashboard");
       } else {
         const errorData = await response.json();
@@ -130,6 +134,31 @@ const Login = () => {
                       required
                     />
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-foreground font-medium">Acesso no SIGAA</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={portalType === "student" ? "default" : "outline"}
+                      className="h-11"
+                      onClick={() => setPortalType("student")}
+                    >
+                      Discente
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={portalType === "teacher" ? "default" : "outline"}
+                      className="h-11"
+                      onClick={() => setPortalType("teacher")}
+                    >
+                      Docente
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Escolha o portal correspondente ao seu vínculo no SIGAA.
+                  </p>
                 </div>
 
                 {error && (

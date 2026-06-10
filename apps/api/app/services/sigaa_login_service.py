@@ -11,8 +11,8 @@ from fastapi import HTTPException
 
 from app.config import DATA_DIR
 from app.schemas import SigaaLoginRequest
-from app.services.materials_service import _normalize_subject_for_folder
 from app.services.rag_service import invalidate_user
+from app.services.subject_service import build_subject_record, get_user_portal_type, save_user_profile
 
 logger = logging.getLogger(__name__)
 
@@ -55,16 +55,19 @@ def _to_windows_path(path_str: str) -> str:
 def ensure_login_subject_dirs(user_id: str, courses: list[str]) -> None:
     user_dir = DATA_DIR / _clean_arg(user_id)
     user_dir.mkdir(parents=True, exist_ok=True)
-    enrolled: list[str] = []
+    enrolled: list[dict[str, str]] = []
+    seen: set[str] = set()
     for course in courses:
         name = _clean_arg(course)
         if not name or name.startswith("_"):
             continue
-        safe_name = _normalize_subject_for_folder(name.replace("/", "_").replace("\\", "_"))
-        if not safe_name:
+        record = build_subject_record(name)
+        folder_name = record["id"]
+        if folder_name in seen:
             continue
-        (user_dir / safe_name).mkdir(parents=True, exist_ok=True)
-        enrolled.append(safe_name)
+        seen.add(folder_name)
+        (user_dir / folder_name).mkdir(parents=True, exist_ok=True)
+        enrolled.append(record)
 
     enrolled_path = user_dir / "_enrolled.json"
     enrolled_path.write_text(
@@ -78,6 +81,40 @@ def normalize_sigaa_course_title(title: str) -> str:
     cleaned = re.sub(r"\b\d{4}\.\d\s*[-–—]\s*", "", cleaned)
     cleaned = re.sub(r"\s*\(\s*\d{4}\.\d\s*\)\s*", " ", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _parse_sigaa_login_stdout(stdout: str) -> dict[str, Any]:
+    """Extrai nome, cargo e matérias da saída do sigaa_sync.js (modo login)."""
+    user_name = "Usuário"
+    role: str | None = None
+    portal_type: str | None = None
+    courses: list[str] = []
+
+    for line in stdout.split("\n"):
+        if line.startswith("USER_NAME:"):
+            user_name = line.split("USER_NAME:", 1)[1].strip() or user_name
+        elif line.startswith("USER_ROLE:"):
+            parsed = line.split("USER_ROLE:", 1)[1].strip().lower()
+            if parsed in {"student", "teacher"}:
+                role = parsed
+        elif line.startswith("USER_PORTAL_TYPE:"):
+            parsed = line.split("USER_PORTAL_TYPE:", 1)[1].strip().lower()
+            if parsed in {"student", "teacher"}:
+                portal_type = parsed
+        elif line.startswith("COURSES:"):
+            cs = line.split("COURSES:", 1)[1].strip()
+            courses = [
+                normalize_sigaa_course_title(c)
+                for c in cs.split(",")
+                if normalize_sigaa_course_title(c)
+            ] if cs else []
+
+    return {
+        "user_name": user_name,
+        "role": role,
+        "portal_type": portal_type,
+        "courses": courses,
+    }
 
 
 def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, Any]:
@@ -96,6 +133,7 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
     sigaa_url = _clean_arg(body.url) or "https://sigaa.ufpb.br"
     username = _clean_arg(body.username)
     user_id = _clean_arg(body.user_id)
+    portal_type = body.portal_type if body.portal_type in {"student", "teacher"} else "student"
     node_cmd = _resolve_node_binary()
     script_arg = str(script_path)
     data_dir_arg = str(DATA_DIR)
@@ -117,9 +155,15 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
         f"--institution={institution}",
         f"--data-dir={data_dir_arg}",
         f"--mode={mode}",
+        f"--portal-type={portal_type}",
     ]
 
-    logger.info("Executando sigaa_sync mode=%s user_id=%s", mode, body.user_id)
+    logger.info(
+        "Executando sigaa_sync mode=%s user_id=%s portal=%s",
+        mode,
+        body.user_id,
+        portal_type,
+    )
 
     try:
         result = subprocess.run(
@@ -139,29 +183,45 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=500, detail="Timeout ao sincronizar SIGAA")
 
-    user_name = "Usuário"
-    role = "student"
-    courses = []
-    if result.stdout:
-        for line in result.stdout.split("\n"):
-            if line.startswith("USER_NAME:"):
-                user_name = line.split("USER_NAME:", 1)[1].strip()
-            elif line.startswith("USER_ROLE:"):
-                parsed_role = line.split("USER_ROLE:", 1)[1].strip().lower()
-                role = parsed_role if parsed_role in {"student", "teacher"} else "student"
-            elif line.startswith("COURSES:"):
-                cs = line.split("COURSES:", 1)[1].strip()
-                courses = [normalize_sigaa_course_title(c) for c in cs.split(",") if normalize_sigaa_course_title(c)] if cs else []
+    parsed = _parse_sigaa_login_stdout(result.stdout or "")
+    user_name = parsed["user_name"]
+    role = parsed["role"]
+    confirmed_portal = parsed["portal_type"] or role
+
+    if not role:
+        raise HTTPException(
+            status_code=500,
+            detail="SIGAA não retornou o vínculo do usuário (USER_ROLE ausente).",
+        )
+    if confirmed_portal and confirmed_portal != portal_type:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"O SIGAA confirmou o vínculo '{confirmed_portal}', "
+                f"mas o portal selecionado foi '{portal_type}'."
+            ),
+        )
+    if role != portal_type:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"O cargo retornado pelo SIGAA ('{role}') não corresponde "
+                f"ao portal selecionado ('{portal_type}')."
+            ),
+        )
+
+    courses = parsed["courses"]
 
     ensure_login_subject_dirs(body.user_id, courses)
+    save_user_profile(body.user_id, role, user_name, portal_type=portal_type)
     invalidate_user(body.user_id)
 
     enrolled_path = DATA_DIR / _clean_arg(body.user_id) / "_enrolled.json"
     if enrolled_path.exists():
         try:
             enrolled = json.loads(enrolled_path.read_text(encoding="utf-8"))
-            courses = [s for s in enrolled.get("subjects", []) if isinstance(s, str) and s.strip()]
+            courses = enrolled.get("subjects", [])
         except (OSError, json.JSONDecodeError):
             pass
 
-    return {"user_name": user_name, "courses": courses, "role": role}
+    return {"user_name": user_name, "courses": courses, "role": role, "portal_type": portal_type}

@@ -57,6 +57,14 @@ PROFESSOR_DEV_IDS = [
     if u.strip()
 ]
 
+# Admin master (acesso total à plataforma). Desabilitado por padrão; reativar com ENABLE_MASTER_ADMIN=true
+ENABLE_MASTER_ADMIN = os.getenv("ENABLE_MASTER_ADMIN", "false").lower() in ("1", "true", "yes")
+MASTER_ADMIN_IDS = [
+    u.strip().lower()
+    for u in os.getenv("MASTER_ADMIN_IDS", "joao.tavares").split(",")
+    if u.strip()
+]
+
 # Admin
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS") or os.getenv("ADMIN_PASSWORD", "")

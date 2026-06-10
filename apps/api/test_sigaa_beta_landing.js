@@ -92,10 +92,10 @@ test('opens student portal from SIGAA beta menu after unknown homepage format', 
     },
   };
 
-  const result = await getAccountFromLanding(sigaa, landingPage);
+  const result = await getAccountFromLanding(sigaa, landingPage, 'student');
 
   assert.equal(result, account);
-  assert.equal(sigaa.accountFactory.calls, 2);
+  assert.equal(sigaa.accountFactory.calls, 1);
   assert.deepEqual(posts, [
     {
       url: 'https://sigaa.ufpb.br/sigaa/acesso/menu.jsf',
@@ -108,7 +108,7 @@ test('opens student portal from SIGAA beta menu after unknown homepage format', 
   ]);
 });
 
-test('opens teacher portal from SIGAA beta menu when student portal is unavailable', async () => {
+test('opens teacher portal from SIGAA beta menu when teacher portal is selected', async () => {
   const html = `
     <div class="detalhes-usuario-nome"><span>DORGIVAL PEREIRA</span></div>
     <form id="form" name="form" action="/sigaa/acesso/menu.jsf">
@@ -152,7 +152,7 @@ test('opens teacher portal from SIGAA beta menu when student portal is unavailab
     },
   };
 
-  const account = await getAccountFromLanding(sigaa, landingPage);
+  const account = await getAccountFromLanding(sigaa, landingPage, 'teacher');
   const bonds = await account.getActiveBonds();
 
   assert.equal(bonds[0].type, 'teacher');
@@ -201,17 +201,29 @@ test('parses SIGAA course titles from any idTurma link', () => {
   assert.deepEqual(parseSigaaCourseTitles(load(html)), ['BANCO DE DADOS', 'ENGENHARIA DE SOFTWARE']);
 });
 
-test('accepts teacher bond in login mode when student bond is unavailable', async () => {
+test('accepts teacher bond in login mode when teacher portal is selected', async () => {
   const account = {
     async getActiveBonds() {
       return [{ type: 'teacher' }];
     },
   };
 
-  const selected = await chooseSigaaBond(account, 'login');
+  const selected = await chooseSigaaBond(account, 'login', 'teacher');
 
   assert.equal(selected.type, 'teacher');
-  assert.deepEqual(selected.courses, []);
+});
+
+test('rejects teacher bond when student portal is selected', async () => {
+  const account = {
+    async getActiveBonds() {
+      return [{ type: 'teacher' }];
+    },
+  };
+
+  await assert.rejects(
+    () => chooseSigaaBond(account, 'login', 'student'),
+    /discente/i
+  );
 });
 
 test('rejects teacher bond in sync mode until teacher material sync exists', async () => {
@@ -222,7 +234,7 @@ test('rejects teacher bond in sync mode until teacher material sync exists', asy
   };
 
   await assert.rejects(
-    () => chooseSigaaBond(account, 'sync'),
+    () => chooseSigaaBond(account, 'sync', 'teacher'),
     /Sincronizacao de materiais para docente ainda nao esta implementada/
   );
 });
