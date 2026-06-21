@@ -275,7 +275,7 @@ async def upload_from_url(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
             response = await client.get(body.url)
             response.raise_for_status()
             content_type = response.headers.get("content-type", "").lower()
