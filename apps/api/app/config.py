@@ -38,7 +38,7 @@ LAZY_INDEX_THRESHOLD = int(os.getenv("LAZY_INDEX_THRESHOLD", "150"))
 LAZY_TOP_K = int(os.getenv("LAZY_TOP_K", "30"))  # Chunks a embedar por pergunta
 
 # LLM
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama3-8b-8192")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 # Limite de tokens por request (Groq on_demand ~6000)
 GROQ_MAX_TOKENS = int(os.getenv("GROQ_MAX_TOKENS", "5500"))

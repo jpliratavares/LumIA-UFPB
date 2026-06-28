@@ -285,7 +285,7 @@ Variaveis aceitas:
 
 ### Espacamento Para Evitar 429
 
-Pela documentacao da Groq, limites sao aplicados no nivel da organizacao e podem ser atingidos por requests por minuto ou tokens por minuto. Para `llama-3.1-8b-instant`, a tabela publica mostra `30 RPM` no plano free.
+Pela documentacao da Groq, limites sao aplicados no nivel da organizacao e podem ser atingidos por requests por minuto ou tokens por minuto. O modelo padrao atual do projeto e `openai/gpt-oss-20b`, substituto recomendado pela Groq para `llama-3.1-8b-instant`.
 
 Neste teste, cada usuario normalmente gera 4 chamadas Groq:
 

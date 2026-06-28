@@ -36,7 +36,7 @@ services:
       - ADMIN_USER=${ADMIN_USER:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - GROQ_MODEL=${GROQ_MODEL:-llama3-8b-8192}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-20b}
       - SECRET_KEY=${SECRET_KEY:-change-me-in-production-use-long-random-string}
       - PROFESSOR_DEV_IDS=${PROFESSOR_DEV_IDS:-joao.tavares}
       - ADMIN_UPLOADERS=${ADMIN_UPLOADERS:-joao.tavares}
