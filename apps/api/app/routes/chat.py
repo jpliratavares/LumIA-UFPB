@@ -3,7 +3,7 @@ import asyncio
 import logging
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.schemas import (
     CreateChatRequest,
@@ -83,9 +83,13 @@ def get_subjects(user_id: str = Depends(require_user_id)):
 
 
 @router.get("/chats", response_model=list[ChatSummary])
-def list_user_chats(user_id: str = Depends(require_user_id)):
+def list_user_chats(
+    subject: str | None = Query(default=None),
+    user_id: str = Depends(require_user_id),
+):
     user_id = validate_path_component(user_id)
-    return list_chat_summaries(user_id)
+    subject = validate_path_component(subject) if subject else None
+    return list_chat_summaries(user_id, subject=subject)
 
 
 @router.get("/chat/{chat_id}", response_model=ChatDetail)

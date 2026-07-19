@@ -433,12 +433,23 @@ def get_chats(user_id: str) -> Dict[str, Dict[str, List[Dict[str, str]]]]:
     return _load_user_chats(user_id)
 
 
-def list_chat_summaries(user_id: str) -> List[Dict[str, Any]]:
+def _normalize_chat_subject(value: str) -> str:
+    return "".join(c for c in value.lower() if c.isalnum())
+
+
+def list_chat_summaries(user_id: str, subject: str | None = None) -> List[Dict[str, Any]]:
     chats = _load_user_chats(user_id)
     summaries: List[Dict[str, Any]] = []
+    normalized_subject = _normalize_chat_subject(subject) if subject else None
 
     for chat_id, chat in chats.items():
         messages = chat.get("messages", [])
+        if not messages:
+            continue
+        chat_subject = str(chat.get("subject", ""))
+        if normalized_subject and _normalize_chat_subject(chat_subject) != normalized_subject:
+            continue
+
         preview = ""
         for message in messages:
             if message.get("role") == "user" and message.get("content"):
@@ -452,7 +463,7 @@ def list_chat_summaries(user_id: str) -> List[Dict[str, Any]]:
         summaries.append(
             {
                 "chat_id": chat_id,
-                "subject": chat.get("subject", ""),
+                "subject": chat_subject,
                 "message_count": len(messages),
                 "preview": preview[:140],
                 "updated_at": updated_at,

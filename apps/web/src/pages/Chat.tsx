@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
 import { MessageContent } from "@/components/MessageContent";
@@ -54,6 +54,14 @@ interface ChatDetailResponse {
   }>;
 }
 
+interface ChatSummary {
+  chat_id: string;
+  subject: string;
+  message_count: number;
+  preview: string;
+  updated_at: number;
+}
+
 interface MessageResponse {
   answer: string;
   hits: Array<{
@@ -64,6 +72,13 @@ interface MessageResponse {
   log?: string;
   model?: string; // Qual modelo de IA gerou a resposta
 }
+
+const buildWelcomeMessage = (displaySubjectName: string): Message => ({
+  id: 1,
+  type: "ai",
+  content: `Olá! Sou o LumIA, assistente de **${displaySubjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
+  timestamp: new Date(),
+});
 
 const Chat = () => {
   const { id } = useParams();
@@ -128,20 +143,16 @@ const Chat = () => {
     loadMateriais();
   }, [subjectApiKey]);
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 1,
-      type: "ai",
-      content: `Olá! Sou o LumIA, assistente de **${displaySubjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
-      timestamp: new Date(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(() =>
+    [buildWelcomeMessage(displaySubjectName)]
+  );
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [materiais, setMateriais] = useState<Material[]>([]);
   const [isLoadingMateriais, setIsLoadingMateriais] = useState(true);
   const [chatId, setChatId] = useState<string | null>(null);
   const [isInitializingChat, setIsInitializingChat] = useState(false);
+  const [subjectChats, setSubjectChats] = useState<ChatSummary[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -151,6 +162,29 @@ const Chat = () => {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  const loadSubjectChats = useCallback(async () => {
+    try {
+      const response = await fetch(
+        `/chats?subject=${encodeURIComponent(subjectName)}`,
+        { headers: getAuthHeaders(false) }
+      );
+      if (!response.ok) {
+        setSubjectChats([]);
+        return;
+      }
+
+      const chats = await response.json();
+      setSubjectChats(Array.isArray(chats) ? chats : []);
+    } catch (error) {
+      console.error("Erro ao carregar historico da materia:", error);
+      setSubjectChats([]);
+    }
+  }, [subjectName]);
+
+  useEffect(() => {
+    loadSubjectChats();
+  }, [loadSubjectChats]);
 
   const initializeChat = useCallback(async () => {
     try {
@@ -172,45 +206,35 @@ const Chat = () => {
 
         const chatData: ChatDetailResponse = await response.json();
         setChatId(chatData.chat_id);
+        const loadedMessages = chatData.messages.map((message, index) => ({
+          id: index + 1,
+          type: message.role === "assistant" ? "ai" : "user",
+          content: message.content,
+          timestamp: new Date(),
+        }));
         setMessages(
-          chatData.messages.map((message, index) => ({
-            id: index + 1,
-            type: message.role === "assistant" ? "ai" : "user",
-            content: message.content,
-            timestamp: new Date(),
-          }))
+          loadedMessages.length > 0
+            ? loadedMessages
+            : [buildWelcomeMessage(displaySubjectName)]
         );
         return;
       }
 
-      const response = await fetch('/chat', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          subject: subjectName
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`Erro ao criar chat: ${response.status}`);
-      }
-
-      const chatData: ChatResponse = await response.json();
-      setChatId(chatData.chat_id);
-      console.log("Chat inicializado:", chatData.chat_id);
+      setChatId(null);
+      setMessages([buildWelcomeMessage(displaySubjectName)]);
     } catch (error) {
       console.error("Erro ao inicializar chat:", error);
     } finally {
       setIsInitializingChat(false);
     }
-  }, [existingChatId, subjectName]);
+  }, [displaySubjectName, existingChatId]);
 
   useEffect(() => {
     initializeChat();
   }, [initializeChat]);
 
   const handleSendMessage = async () => {
-    if (!inputValue.trim() || !chatId) return;
+    if (!inputValue.trim() || isTyping || isInitializingChat) return;
 
     const userMessage: Message = {
       id: messages.length + 1,
@@ -230,7 +254,27 @@ const Chat = () => {
         throw new Error("User ID não encontrado");
       }
 
-      const response = await fetch(`/chat/${chatId}/message`, {
+      let activeChatId = chatId;
+      if (!activeChatId) {
+        setIsInitializingChat(true);
+        const createResponse = await fetch('/chat', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            subject: subjectName
+          })
+        });
+
+        if (!createResponse.ok) {
+          throw new Error(`Erro ao criar chat: ${createResponse.status}`);
+        }
+
+        const chatData: ChatResponse = await createResponse.json();
+        activeChatId = chatData.chat_id;
+        setChatId(chatData.chat_id);
+      }
+
+      const response = await fetch(`/chat/${activeChatId}/message`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -257,6 +301,7 @@ const Chat = () => {
       };
 
       setMessages((prev) => [...prev, aiMessage]);
+      await loadSubjectChats();
 
     } catch (error) {
       console.error("Erro ao enviar mensagem:", error);
@@ -271,6 +316,7 @@ const Chat = () => {
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsTyping(false);
+      setIsInitializingChat(false);
     }
   };
 
@@ -330,6 +376,35 @@ const Chat = () => {
       <div className="flex-1 flex">
         {/* Sidebar de Materiais */}
         <aside className="hidden lg:flex w-72 border-r border-border bg-card flex-col">
+          {subjectChats.length > 0 && (
+            <div className="p-4 border-b border-border">
+              <h3 className="font-display font-semibold text-foreground">
+                Histórico desta matéria
+              </h3>
+              <div className="mt-3 space-y-2">
+                {subjectChats.map((chat) => (
+                  <Link
+                    key={chat.chat_id}
+                    to={`/chat/${encodeURIComponent(chat.subject)}?chatId=${encodeURIComponent(chat.chat_id)}`}
+                    className={`block rounded-md border p-3 transition-colors ${
+                      chat.chat_id === existingChatId
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:bg-muted/50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground line-clamp-2">
+                        {chat.preview || "Conversa anterior"}
+                      </p>
+                      <Badge variant="outline" className="shrink-0">
+                        {chat.message_count}
+                      </Badge>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="p-4 border-b border-border">
             <h3 className="font-display font-semibold text-foreground">
               Materiais
@@ -383,6 +458,35 @@ const Chat = () => {
 
         {/* Área do Chat */}
         <div className="flex-1 flex flex-col">
+          {subjectChats.length > 0 && (
+            <div className="lg:hidden border-b border-border bg-card p-3">
+              <p className="text-sm font-semibold text-foreground mb-2">
+                Histórico desta matéria
+              </p>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {subjectChats.map((chat) => (
+                  <Link
+                    key={chat.chat_id}
+                    to={`/chat/${encodeURIComponent(chat.subject)}?chatId=${encodeURIComponent(chat.chat_id)}`}
+                    className={`min-w-56 rounded-md border p-3 transition-colors ${
+                      chat.chat_id === existingChatId
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:bg-muted/50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground line-clamp-2">
+                        {chat.preview || "Conversa anterior"}
+                      </p>
+                      <Badge variant="outline" className="shrink-0">
+                        {chat.message_count}
+                      </Badge>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
           {/* Mensagens */}
           <ScrollArea className="flex-1 p-4">
             <div className="container max-w-3xl mx-auto space-y-4">
@@ -507,7 +611,7 @@ const Chat = () => {
                   size="icon"
                   className="flex-shrink-0 h-11 w-11 bg-primary hover:bg-primary/90"
                   onClick={handleSendMessage}
-                  disabled={!inputValue.trim() || isTyping || !chatId || isInitializingChat}
+                  disabled={!inputValue.trim() || isTyping || isInitializingChat}
                   aria-label="Enviar mensagem"
                 >
                   <Send className="h-5 w-5" />
