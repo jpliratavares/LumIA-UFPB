@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
-import { formatFileName, formatSubjectName } from "@/lib/format";
+import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
 import { MessageContent } from "@/components/MessageContent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,7 +83,7 @@ const Chat = () => {
         }
 
         // Buscar materiais upados (shared + usuário) - não disponíveis no SIGAA
-        const subjectForApi = subjectName.replace(/\s+/g, "_");
+        const subjectForApi = toSubjectApiKey(subjectName);
         const filesResponse = await fetch(
           `/subjects/${encodeURIComponent(subjectForApi)}/files`,
           { headers: getAuthHeaders() }
@@ -259,6 +259,7 @@ const Chat = () => {
               size="icon"
               className="text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/dashboard")}
+              aria-label="Voltar para o dashboard"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -465,7 +466,7 @@ const Chat = () => {
                     placeholder="Digite sua pergunta..."
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
-                    onKeyPress={handleKeyPress}
+                    onKeyDown={handleKeyPress}
                     className="h-11 pr-12 bg-background border-input focus:border-primary"
                   />
                 </div>
@@ -474,12 +475,13 @@ const Chat = () => {
                   className="flex-shrink-0 h-11 w-11 bg-primary hover:bg-primary/90"
                   onClick={handleSendMessage}
                   disabled={!inputValue.trim() || isTyping || !chatId || isInitializingChat}
+                  aria-label="Enviar mensagem"
                 >
                   <Send className="h-5 w-5" />
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground text-center mt-3">
-                O LumIA usa Groq e FAISS para responder baseado nos materiais de {displaySubjectName}
+                O LumIA responde com base nos materiais disponíveis para {displaySubjectName}. Confira as fontes quando aparecerem.
               </p>
             </div>
           </div>

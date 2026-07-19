@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
-import { formatFileName, formatSubjectName } from "@/lib/format";
+import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -135,7 +135,7 @@ const Admin = () => {
 
       // Adicionar matérias existentes que não estão no SIGAA
       existingSubjects.forEach((subject: string) => {
-        const courseId = `local_${subject.replace(/\s+/g, '_').toLowerCase()}`;
+        const courseId = `local_${toSubjectApiKey(subject).toLowerCase()}`;
         if (!combinedCourses.has(courseId)) {
           combinedCourses.set(courseId, {
             course_id: courseId,
@@ -275,7 +275,7 @@ const Admin = () => {
     if (!selectedCourseData) return;
 
     // Carregar arquivos do shared (uploads via Admin) para exibir junto
-    const subjectForApi = (selectedCourseData.course_name || '').replace(/\s+/g, '_');
+    const subjectForApi = toSubjectApiKey(selectedCourseData.course_name || '');
     if (!subjectForApi) return;
 
     try {
@@ -492,7 +492,7 @@ const Admin = () => {
       const userId = sessionStorage.getItem("user_id");
 
       // Criar nova matéria no sistema de arquivos
-      const courseId = `local_${newSubjectName.replace(/\s+/g, '_').toLowerCase()}`;
+      const courseId = `local_${toSubjectApiKey(newSubjectName).toLowerCase()}`;
 
       // Verificar se já existe
       if (courses.some(c => c.course_name.toLowerCase() === newSubjectName.toLowerCase())) {
@@ -557,6 +557,7 @@ const Admin = () => {
               size="icon"
               className="text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/dashboard")}
+              aria-label="Voltar para o dashboard"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -655,6 +656,7 @@ const Admin = () => {
                         <Button
                           variant="outline"
                           onClick={() => setShowNewSubjectForm(false)}
+                          aria-label="Cancelar criação de matéria"
                         >
                           <X className="h-4 w-4" />
                         </Button>
@@ -854,6 +856,7 @@ const Admin = () => {
                             size="icon"
                             onClick={() => handleRemoveMaterial(selectedCourse, material.id, material.nome || material.name)}
                             className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            aria-label={`Remover material ${formatFileName(material.nome || material.name || "Arquivo sem nome")}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -1037,6 +1040,7 @@ const Admin = () => {
                                 size="sm"
                                 variant="default"
                                 onClick={() => handleSetLimit(user.user_id, newLimitValue)}
+                                aria-label={`Salvar limite de ${user.user_id}`}
                               >
                                 <Save className="h-4 w-4" />
                               </Button>
@@ -1044,6 +1048,7 @@ const Admin = () => {
                                 size="sm"
                                 variant="outline"
                                 onClick={() => setEditingUserId(null)}
+                                aria-label={`Cancelar edição de ${user.user_id}`}
                               >
                                 <X className="h-4 w-4" />
                               </Button>

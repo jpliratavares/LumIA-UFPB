@@ -74,6 +74,10 @@ export function formatSubjectName(value: string): string {
     .replace(/\bDo\b/g, "do");
 }
 
+export function toSubjectApiKey(value: string): string {
+  return (value || "").trim().replace(/\s+/g, "_");
+}
+
 export function formatFileName(value: string): string {
   const raw = (value || "").trim();
   if (!raw) return "Arquivo sem nome";

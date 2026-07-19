@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getAuthHeaders, clearAuth } from "@/lib/api";
 import { formatSubjectName } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +13,6 @@ import {
   Bell,
   User,
   MessageSquare,
-  Clock,
   Users,
   LogOut,
   Settings,
@@ -156,10 +155,6 @@ const Dashboard = () => {
     loadUserData();
   }, [navigate, waitForSync]);
 
-  const handleMateriaClick = (subject: string) => {
-    navigate(`/chat/${encodeURIComponent(subject)}`);
-  };
-
   const handleLogout = () => {
     clearAuth();
     navigate("/");
@@ -189,6 +184,7 @@ const Dashboard = () => {
               variant="ghost"
               size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              aria-label="Abrir notificações"
             >
               <Bell className="h-5 w-5" />
             </Button>
@@ -198,6 +194,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/analytics")}
               title="Analytics"
+              aria-label="Abrir analytics"
             >
               <BarChart3 className="h-5 w-5" />
             </Button>
@@ -207,6 +204,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/suggestions")}
               title="Sugestões"
+              aria-label="Abrir sugestões"
             >
               <Lightbulb className="h-5 w-5" />
             </Button>
@@ -216,6 +214,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/backoffice")}
               title="Backoffice"
+              aria-label="Abrir backoffice"
             >
               <LayoutDashboard className="h-5 w-5" />
             </Button>
@@ -225,6 +224,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/admin")}
               title="Admin"
+              aria-label="Abrir administração"
             >
               <Settings className="h-5 w-5" />
             </Button>
@@ -243,6 +243,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={handleLogout}
               title="Sair"
+              aria-label="Sair"
             >
               <LogOut className="h-5 w-5" />
             </Button>
@@ -325,45 +326,54 @@ const Dashboard = () => {
                     <p className="text-sm mt-2">
                       Faça login no SIGAA para sincronizar suas matérias
                     </p>
+                    <Button
+                      className="mt-6"
+                      onClick={() => navigate("/sigaa-sync")}
+                    >
+                      Sincronizar SIGAA
+                    </Button>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {materias.map((subject, index) => (
-                    <Card
+                    <Link
                       key={index}
-                      className="group cursor-pointer border-0 shadow-card hover:shadow-card-hover transition-all duration-300 hover:-translate-y-1 animate-slide-up"
+                      to={`/chat/${encodeURIComponent(subject)}`}
+                      className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 animate-slide-up"
                       style={{ animationDelay: `${index * 0.1}s` }}
-                      onClick={() => handleMateriaClick(subject)}
+                      aria-label={`Abrir chat de ${formatSubjectName(subject)}`}
                     >
-                      <CardHeader className="pb-3">
-                        <div className="flex items-start justify-between">
-                          <div className="bg-blue-500 p-2.5 rounded-lg">
-                            <BookOpen className="h-5 w-5 text-white" />
+                      <Card className="h-full border-0 shadow-card transition-all duration-300 group-hover:shadow-card-hover group-hover:-translate-y-1">
+                        <CardHeader className="pb-3">
+                          <div className="flex items-start justify-between">
+                            <div className="bg-blue-500 p-2.5 rounded-lg">
+                              <BookOpen className="h-5 w-5 text-white" />
+                            </div>
+                            <Badge variant="secondary" className="text-xs font-medium">
+                              2025.1
+                            </Badge>
                           </div>
-                          <Badge variant="secondary" className="text-xs font-medium">
-                            2025.1
-                          </Badge>
-                        </div>
-                        <div className="mt-3">
-                          <CardTitle
-                            className="text-lg font-display mt-1 leading-snug group-hover:text-primary transition-colors break-words"
-                            title={subject}
-                          >
-                            {formatSubjectName(subject)}
-                          </CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="mt-4 pt-4 border-t border-border">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium text-primary">
-                              Abrir Chat IA
-                            </span>
-                            <MessageSquare className="h-4 w-4 text-primary group-hover:translate-x-1 transition-transform" />
+                          <div className="mt-3">
+                            <CardTitle
+                              className="text-lg font-display mt-1 leading-snug group-hover:text-primary transition-colors break-words"
+                              title={subject}
+                            >
+                              {formatSubjectName(subject)}
+                            </CardTitle>
                           </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="mt-4 pt-4 border-t border-border">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium text-primary">
+                                Abrir Chat IA
+                              </span>
+                              <MessageSquare className="h-4 w-4 text-primary group-hover:translate-x-1 transition-transform" />
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </Link>
                     ))}
                   </div>
                 )}
