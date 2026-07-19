@@ -53,14 +53,14 @@ class TestLlmSubjectContext(unittest.TestCase):
         finally:
             llm_service.GROQ_API_KEY = original_key
 
-    def test_quick_mode_has_local_identity_fallback_without_groq(self):
+    def test_quick_mode_returns_groq_error_without_key(self):
         original_key = llm_service.GROQ_API_KEY
 
         try:
             llm_service.GROQ_API_KEY = None
             answer, log_message, model = asyncio.run(
                 llm_service.answer_with_groq(
-                    "Quem é você?",
+                    "Quem e voce?",
                     [],
                     [],
                     quick_mode=True,
@@ -68,19 +68,24 @@ class TestLlmSubjectContext(unittest.TestCase):
                 )
             )
 
-            self.assertIn("LumIA", answer)
-            self.assertIn("Arquitetura de Computadores I", answer)
-            self.assertNotIn("informacoes suficientes", answer.lower())
-            self.assertIsNone(log_message)
-            self.assertEqual(model, "FAISS")
+            self.assertIn("Groq", answer)
+            self.assertIn("GROQ_API_KEY", answer)
+            self.assertIsNotNone(log_message)
+            self.assertEqual(model, "GROQ_ERROR")
         finally:
             llm_service.GROQ_API_KEY = original_key
 
-    def test_identity_fallback_does_not_call_groq_when_key_exists(self):
+    def test_quick_mode_reports_groq_failure_when_key_is_invalid(self):
         original_key = llm_service.GROQ_API_KEY
+        original_call_groq = llm_service._call_groq
 
         try:
             llm_service.GROQ_API_KEY = "fake-key"
+
+            async def fail_groq(*args, **kwargs):
+                raise RuntimeError("Groq unavailable")
+
+            llm_service._call_groq = fail_groq
             answer, log_message, model = asyncio.run(
                 llm_service.answer_with_groq(
                     "O que sabe?",
@@ -91,10 +96,37 @@ class TestLlmSubjectContext(unittest.TestCase):
                 )
             )
 
-            self.assertIn("Arquitetura de Computadores I", answer)
-            self.assertIn("materiais disponíveis", answer)
-            self.assertIsNone(log_message)
-            self.assertEqual(model, "FAISS")
+            self.assertIn("Groq", answer)
+            self.assertIsNotNone(log_message)
+            self.assertEqual(model, "GROQ_ERROR")
+        finally:
+            llm_service.GROQ_API_KEY = original_key
+            llm_service._call_groq = original_call_groq
+
+    def test_rag_with_hits_returns_groq_error_when_disabled(self):
+        original_key = llm_service.GROQ_API_KEY
+
+        try:
+            llm_service.GROQ_API_KEY = None
+            answer, log_message, model = asyncio.run(
+                llm_service.answer_with_groq(
+                    "O que e Python?",
+                    [
+                        {
+                            "source": "Doc Python.txt",
+                            "text": "Python e uma linguagem de programacao de alto nivel, interpretada e de sintaxe simples.",
+                        }
+                    ],
+                    [],
+                    subject="LINGUAGEM_DE_PROGRAMACAO",
+                )
+            )
+
+            self.assertIn("Groq", answer)
+            self.assertIn("GROQ_API_KEY", answer)
+            self.assertNotIn("Doc Python.txt", answer)
+            self.assertIsNotNone(log_message)
+            self.assertEqual(model, "GROQ_ERROR")
         finally:
             llm_service.GROQ_API_KEY = original_key
 

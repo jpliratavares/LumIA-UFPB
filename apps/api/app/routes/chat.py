@@ -210,6 +210,17 @@ async def send_message(
         answer, log_msg, model_used = await answer_with_groq(
             body.message, hits, chat["messages"], subject=subject
         )
+
+    if model_used == "GROQ_ERROR":
+        logger.warning("Chat: erro Groq para %s; retornando sem fallback", subject)
+        return MessageResponse(
+            answer=answer,
+            hits=[],
+            log=log_msg,
+            model=model_used,
+        )
+
+    if prompt_tipo != "quick":
         try:
             save_question(user_id, subject, body.message, chat_id, answer)
         except Exception as exc:

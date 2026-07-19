@@ -36,26 +36,6 @@ def _format_subject_for_prompt(subject: str | None) -> str:
     return clean or "disciplina atual"
 
 
-def _format_subject_for_user(subject: str | None) -> str:
-    label = _format_subject_for_prompt(subject)
-    if label == "disciplina atual":
-        return label
-
-    lowercase_words = {"da", "de", "do", "das", "dos", "e"}
-    roman_numerals = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"}
-    words = []
-    for word in label.split():
-        upper = word.upper()
-        lower = word.lower()
-        if upper in roman_numerals:
-            words.append(upper)
-        elif words and lower in lowercase_words:
-            words.append(lower)
-        else:
-            words.append(lower.capitalize())
-    return " ".join(words)
-
-
 def _normalize_text(value: str) -> str:
     without_accents = "".join(
         char
@@ -107,34 +87,6 @@ def _is_local_quick_prompt(question: str) -> bool:
         "qual sua funcao",
     )
     return any(marker in normalized for marker in quick_markers)
-
-
-def _local_quick_answer(question: str, subject: str | None = None) -> str:
-    subject_label = _format_subject_for_user(subject)
-    normalized = _normalize_text(question)
-    if any(
-        marker in normalized
-        for marker in (
-            "quem e voce",
-            "quem voce e",
-            "o que voce e",
-            "o que e voce",
-        )
-    ):
-        return (
-            f"Eu sou o LumIA, assistente acadêmico da UFPB para {subject_label}. "
-            "Posso te ajudar a estudar os materiais da disciplina, revisar conceitos, "
-            "organizar dúvidas e resolver exercícios com base no conteúdo disponível."
-        )
-    if "o que sabe" in normalized or "o que voce sabe" in normalized or "o que voce faz" in normalized:
-        return (
-            f"Eu consigo ajudar com perguntas sobre {subject_label} usando os materiais disponíveis nesta matéria. "
-            "Você pode pedir explicações de conceitos, resumos, exemplos, revisão de tópicos ou ajuda com exercícios."
-        )
-    return (
-        f"Oi, eu sou o LumIA. Estou aqui para ajudar com {subject_label}. "
-        "Me diga qual conceito, exercício ou material você quer estudar."
-    )
 
 
 def _get_groq_client():
@@ -458,9 +410,6 @@ async def answer_with_groq(
     subject: str | None = None,
 ) -> Tuple[str, str | None, str]:
     """Retorna (resposta, erro_msg, modelo_usado). Usa AsyncGroq quando disponível."""
-    if quick_mode and _is_local_quick_prompt(question):
-        return _local_quick_answer(question, subject), None, "FAISS"
-
     if not hits and not quick_mode:
         subject_label = _format_subject_for_prompt(subject)
         return (
@@ -470,16 +419,11 @@ async def answer_with_groq(
             "FAISS",
         )
     if not GROQ_API_KEY:
-        if quick_mode:
-            return (
-                _local_quick_answer(question, subject),
-                "Groq desabilitado: usando resposta local.",
-                "FAISS",
-            )
+        message = "Erro: Groq esta desabilitado. Configure GROQ_API_KEY para gerar respostas."
         return (
-            "Nao tenho informacoes suficientes sobre o assunto.",
+            message,
             "Groq desabilitado: defina GROQ_API_KEY no .env",
-            "FAISS",
+            "GROQ_ERROR",
         )
 
     client = _get_groq_client()
@@ -523,20 +467,8 @@ async def answer_with_groq(
         return text, None, GROQ_MODEL
     except Exception as exc:
         logger.exception("Groq falhou: %s", exc)
-        err_str = str(exc).lower()
-        if "413" in err_str or "too large" in err_str or "too many tokens" in err_str:
-            msg = (
-                "O limite de tokens da API foi excedido. "
-                "Tente uma pergunta mais curta ou inicie um novo chat."
-            )
-        elif hits:
-            msg = (
-                "Ocorreu um erro ao processar a resposta. "
-                "Os materiais foram encontrados, mas a API não conseguiu responder. Tente novamente."
-            )
-        else:
-            msg = "Nao tenho informacoes suficientes sobre o assunto."
-        return msg, f"Groq falhou: {exc}.", "FAISS"
+        msg = "Erro: Groq falhou ao gerar a resposta. Verifique a chave, o modelo e os limites da API."
+        return msg, f"Groq falhou: {exc}.", "GROQ_ERROR"
 
 
 def extract_topics_from_questions(questions: List[str]) -> List[str]:
