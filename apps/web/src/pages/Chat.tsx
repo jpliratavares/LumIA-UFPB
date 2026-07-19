@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
@@ -59,8 +59,9 @@ interface MessageResponse {
 const Chat = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const subjectName = decodeURIComponent(id || "Matéria Desconhecida");
-  const displaySubjectName = formatSubjectName(subjectName);
+  const subjectName = useMemo(() => decodeURIComponent(id || "Matéria Desconhecida"), [id]);
+  const displaySubjectName = useMemo(() => formatSubjectName(subjectName), [subjectName]);
+  const subjectApiKey = useMemo(() => toSubjectApiKey(subjectName), [subjectName]);
   const [userName, setUserName] = useState<string>("Usuário");
 
   useEffect(() => {
@@ -83,9 +84,8 @@ const Chat = () => {
         }
 
         // Buscar materiais upados (shared + usuário) - não disponíveis no SIGAA
-        const subjectForApi = toSubjectApiKey(subjectName);
         const filesResponse = await fetch(
-          `/subjects/${encodeURIComponent(subjectForApi)}/files`,
+          `/subjects/${encodeURIComponent(subjectApiKey)}/files`,
           { headers: getAuthHeaders() }
         );
 
@@ -115,7 +115,7 @@ const Chat = () => {
     };
 
     loadMateriais();
-  }, [subjectName]);
+  }, [subjectApiKey]);
 
   const [messages, setMessages] = useState<Message[]>([
     {

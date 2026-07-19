@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getAuthHeaders, clearAuth } from "@/lib/api";
 import { formatSubjectName } from "@/lib/format";
@@ -159,6 +159,15 @@ const Dashboard = () => {
     clearAuth();
     navigate("/");
   };
+
+  const subjectCards = useMemo(
+    () =>
+      materias.map((subject) => ({
+        subject,
+        displayName: formatSubjectName(subject),
+      })),
+    [materias]
+  );
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -335,13 +344,13 @@ const Dashboard = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {materias.map((subject, index) => (
+                    {subjectCards.map(({ subject, displayName }, index) => (
                     <Link
                       key={index}
                       to={`/chat/${encodeURIComponent(subject)}`}
                       className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 animate-slide-up"
                       style={{ animationDelay: `${index * 0.1}s` }}
-                      aria-label={`Abrir chat de ${formatSubjectName(subject)}`}
+                      aria-label={`Abrir chat de ${displayName}`}
                     >
                       <Card className="h-full border-0 shadow-card transition-all duration-300 group-hover:shadow-card-hover group-hover:-translate-y-1">
                         <CardHeader className="pb-3">
@@ -358,7 +367,7 @@ const Dashboard = () => {
                               className="text-lg font-display mt-1 leading-snug group-hover:text-primary transition-colors break-words"
                               title={subject}
                             >
-                              {formatSubjectName(subject)}
+                              {displayName}
                             </CardTitle>
                           </div>
                         </CardHeader>

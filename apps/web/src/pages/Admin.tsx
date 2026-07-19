@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
@@ -309,8 +309,6 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
-
       // Simula upload do arquivo (em produção, isso seria feito via API)
       const materialData = {
         id: Date.now().toString(),
@@ -436,7 +434,6 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
       const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
 
       const response = await fetch('/admin/upload-url', {
@@ -489,8 +486,6 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
-
       // Criar nova matéria no sistema de arquivos
       const courseId = `local_${toSubjectApiKey(newSubjectName).toLowerCase()}`;
 
@@ -544,7 +539,10 @@ const Admin = () => {
     }
   };
 
-  const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
+  const selectedCourseData = useMemo(
+    () => courses.find(c => c.course_id === selectedCourse),
+    [courses, selectedCourse]
+  );
 
   return (
     <div className="min-h-screen bg-background">

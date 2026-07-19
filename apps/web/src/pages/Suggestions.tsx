@@ -181,10 +181,17 @@ const Suggestions = () => {
   }, [subjectStates, decisionFilter, priorityFilter, searchTerm]);
 
   const stats = useMemo(() => {
+    const counts = allSuggestions.reduce(
+      (acc, suggestion) => {
+        acc[suggestion.teacher_decision] += 1;
+        return acc;
+      },
+      { aceitar: 0, recusar: 0, pendente: 0 }
+    );
     const total = allSuggestions.length;
-    const accepted = allSuggestions.filter((s) => s.teacher_decision === "aceitar").length;
-    const rejected = allSuggestions.filter((s) => s.teacher_decision === "recusar").length;
-    const pending = allSuggestions.filter((s) => s.teacher_decision === "pendente").length;
+    const accepted = counts.aceitar;
+    const rejected = counts.recusar;
+    const pending = counts.pendente;
     const acceptanceRate = total > 0 ? Math.round((accepted / total) * 100) : 0;
     return { total, accepted, rejected, pending, acceptanceRate };
   }, [allSuggestions]);
@@ -238,7 +245,7 @@ const Suggestions = () => {
     }
   };
 
-  const subjectOptions = data.subjects.map((s) => s.subject);
+  const subjectOptions = useMemo(() => data.subjects.map((s) => s.subject), [data.subjects]);
 
   return (
     <div className="min-h-screen bg-background p-6">
