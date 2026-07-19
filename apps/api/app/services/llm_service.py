@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import unicodedata
 from typing import Dict, List, Literal, Tuple
 
 from app.config import (
@@ -35,6 +36,107 @@ def _format_subject_for_prompt(subject: str | None) -> str:
     return clean or "disciplina atual"
 
 
+def _format_subject_for_user(subject: str | None) -> str:
+    label = _format_subject_for_prompt(subject)
+    if label == "disciplina atual":
+        return label
+
+    lowercase_words = {"da", "de", "do", "das", "dos", "e"}
+    roman_numerals = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"}
+    words = []
+    for word in label.split():
+        upper = word.upper()
+        lower = word.lower()
+        if upper in roman_numerals:
+            words.append(upper)
+        elif words and lower in lowercase_words:
+            words.append(lower)
+        else:
+            words.append(lower.capitalize())
+    return " ".join(words)
+
+
+def _normalize_text(value: str) -> str:
+    without_accents = "".join(
+        char
+        for char in unicodedata.normalize("NFKD", value.lower())
+        if not unicodedata.combining(char)
+    )
+    return " ".join(
+        "".join(char if char.isalnum() else " " for char in without_accents).split()
+    )
+
+
+def _is_local_quick_prompt(question: str) -> bool:
+    normalized = _normalize_text(question)
+    if not normalized:
+        return True
+
+    quick_phrases = {
+        "oi",
+        "ola",
+        "olá",
+        "bom dia",
+        "boa tarde",
+        "boa noite",
+        "valeu",
+        "obrigado",
+        "obrigada",
+        "tchau",
+        "quem e voce",
+        "quem voce e",
+        "o que voce e",
+        "o que e voce",
+        "o que sabe",
+        "o que voce sabe",
+        "o que voce faz",
+        "como voce pode ajudar",
+        "como pode me ajudar",
+        "qual sua funcao",
+    }
+    if normalized in quick_phrases:
+        return True
+
+    quick_markers = (
+        "quem e voce",
+        "quem voce e",
+        "o que voce sabe",
+        "o que voce faz",
+        "como voce pode ajudar",
+        "como pode me ajudar",
+        "qual sua funcao",
+    )
+    return any(marker in normalized for marker in quick_markers)
+
+
+def _local_quick_answer(question: str, subject: str | None = None) -> str:
+    subject_label = _format_subject_for_user(subject)
+    normalized = _normalize_text(question)
+    if any(
+        marker in normalized
+        for marker in (
+            "quem e voce",
+            "quem voce e",
+            "o que voce e",
+            "o que e voce",
+        )
+    ):
+        return (
+            f"Eu sou o LumIA, assistente acadêmico da UFPB para {subject_label}. "
+            "Posso te ajudar a estudar os materiais da disciplina, revisar conceitos, "
+            "organizar dúvidas e resolver exercícios com base no conteúdo disponível."
+        )
+    if "o que sabe" in normalized or "o que voce sabe" in normalized or "o que voce faz" in normalized:
+        return (
+            f"Eu consigo ajudar com perguntas sobre {subject_label} usando os materiais disponíveis nesta matéria. "
+            "Você pode pedir explicações de conceitos, resumos, exemplos, revisão de tópicos ou ajuda com exercícios."
+        )
+    return (
+        f"Oi, eu sou o LumIA. Estou aqui para ajudar com {subject_label}. "
+        "Me diga qual conceito, exercício ou material você quer estudar."
+    )
+
+
 def _get_groq_client():
     global _groq_client
     if _groq_client is None and GROQ_API_KEY:
@@ -56,6 +158,9 @@ async def classify_prompt(question: str, subject: str | None = None) -> Tuple[Pr
     - tipo: "rag" = precisa buscar nos materiais (pergunta de conteúdo)
     - query_expandida: termos-chave para busca mais eficiente (quando rag)
     """
+    if _is_local_quick_prompt(question):
+        return "quick", question
+
     if not GROQ_API_KEY:
         return "rag", question
 
@@ -97,6 +202,8 @@ async def classify_prompt(question: str, subject: str | None = None) -> Tuple[Pr
         return tipo, query_exp
     except Exception as exc:
         logger.warning("Classificador falhou, usando RAG: %s", exc)
+        if _is_local_quick_prompt(question):
+            return "quick", question
         return "rag", question
 
 
@@ -351,6 +458,9 @@ async def answer_with_groq(
     subject: str | None = None,
 ) -> Tuple[str, str | None, str]:
     """Retorna (resposta, erro_msg, modelo_usado). Usa AsyncGroq quando disponível."""
+    if quick_mode and _is_local_quick_prompt(question):
+        return _local_quick_answer(question, subject), None, "FAISS"
+
     if not hits and not quick_mode:
         subject_label = _format_subject_for_prompt(subject)
         return (
@@ -360,6 +470,12 @@ async def answer_with_groq(
             "FAISS",
         )
     if not GROQ_API_KEY:
+        if quick_mode:
+            return (
+                _local_quick_answer(question, subject),
+                "Groq desabilitado: usando resposta local.",
+                "FAISS",
+            )
         return (
             "Nao tenho informacoes suficientes sobre o assunto.",
             "Groq desabilitado: defina GROQ_API_KEY no .env",
