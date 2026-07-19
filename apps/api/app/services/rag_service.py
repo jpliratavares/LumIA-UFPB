@@ -433,6 +433,35 @@ def get_chats(user_id: str) -> Dict[str, Dict[str, List[Dict[str, str]]]]:
     return _load_user_chats(user_id)
 
 
+def list_chat_summaries(user_id: str) -> List[Dict[str, Any]]:
+    chats = _load_user_chats(user_id)
+    summaries: List[Dict[str, Any]] = []
+
+    for chat_id, chat in chats.items():
+        messages = chat.get("messages", [])
+        preview = ""
+        for message in messages:
+            if message.get("role") == "user" and message.get("content"):
+                preview = str(message["content"])
+                break
+        if not preview and messages:
+            preview = str(messages[-1].get("content", ""))
+
+        path = _chat_path(user_id, chat_id)
+        updated_at = path.stat().st_mtime if path.exists() else 0
+        summaries.append(
+            {
+                "chat_id": chat_id,
+                "subject": chat.get("subject", ""),
+                "message_count": len(messages),
+                "preview": preview[:140],
+                "updated_at": updated_at,
+            }
+        )
+
+    return sorted(summaries, key=lambda item: item["updated_at"], reverse=True)
+
+
 def set_chat(user_id: str, chat_id: str, subject: str, messages: List[Dict[str, str]]) -> None:
     chat = {"subject": subject, "messages": messages}
     _load_user_chats(user_id)[chat_id] = chat

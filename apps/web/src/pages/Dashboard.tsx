@@ -21,9 +21,18 @@ import {
   Lightbulb,
 } from "lucide-react";
 
+interface ChatSummary {
+  chat_id: string;
+  subject: string;
+  message_count: number;
+  preview: string;
+  updated_at: number;
+}
+
 const Dashboard = () => {
   const navigate = useNavigate();
   const [materias, setMaterias] = useState<string[]>([]);
+  const [recentChats, setRecentChats] = useState<ChatSummary[]>([]);
   const [userName, setUserName] = useState<string>("Usuário");
   const [userRole, setUserRole] = useState<"student" | "teacher">("student");
   const [isLoading, setIsLoading] = useState(true);
@@ -139,6 +148,16 @@ const Dashboard = () => {
           if (storedSubjects) {
             setMaterias(JSON.parse(storedSubjects));
           }
+        }
+
+        const chatsResponse = await fetch("/chats", {
+          headers: getAuthHeaders(false),
+        });
+        if (chatsResponse.ok) {
+          const chats = await chatsResponse.json();
+          setRecentChats(Array.isArray(chats) ? chats.slice(0, 6) : []);
+        } else {
+          setRecentChats([]);
         }
       } catch (error) {
         console.error("Erro ao carregar dados do usuário:", error);
@@ -301,6 +320,50 @@ const Dashboard = () => {
                 </div>
 
                 {/* Grid de Matérias */}
+                {recentChats.length > 0 && (
+                  <section className="mb-8">
+                    <div className="mb-3">
+                      <h3 className="font-display text-lg font-semibold text-foreground">
+                        Histórico recente
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        Continue uma conversa anterior.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {recentChats.map((chat) => {
+                        const displayName = formatSubjectName(chat.subject);
+                        return (
+                          <Link
+                            key={chat.chat_id}
+                            to={`/chat/${encodeURIComponent(chat.subject)}?chatId=${encodeURIComponent(chat.chat_id)}`}
+                            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            aria-label={`Continuar conversa de ${displayName}`}
+                          >
+                            <Card className="h-full transition-colors hover:bg-muted/50">
+                              <CardContent className="p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="font-medium text-foreground truncate">
+                                      {displayName}
+                                    </p>
+                                    <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
+                                      {chat.preview || "Conversa sem mensagens"}
+                                    </p>
+                                  </div>
+                                  <Badge variant="outline" className="shrink-0">
+                                    {chat.message_count}
+                                  </Badge>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
                 {isLoading || isSyncing ? (
                   <div className="text-center py-16">
                     <div className="inline-flex flex-col items-center gap-4">

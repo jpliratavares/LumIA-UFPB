@@ -32,6 +32,38 @@ class TestChatPersistence(unittest.TestCase):
             rag_service.DATA_DIR = original_data_dir
             rag_service._chats = original_chats
 
+    def test_chat_summaries_are_reloaded_from_disk(self):
+        original_data_dir = rag_service.DATA_DIR
+        original_chats = rag_service._chats
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                rag_service.DATA_DIR = Path(tmp)
+                rag_service._chats = {}
+
+                rag_service.set_chat(
+                    "alice",
+                    "chat-1",
+                    "CALCULO_I",
+                    [
+                        {"role": "user", "content": "Como resolvo uma integral?"},
+                        {"role": "assistant", "content": "Vamos por partes."},
+                    ],
+                )
+                rag_service._chats = {}
+
+                summaries = rag_service.list_chat_summaries("alice")
+
+                self.assertEqual(len(summaries), 1)
+                self.assertEqual(summaries[0]["chat_id"], "chat-1")
+                self.assertEqual(summaries[0]["subject"], "CALCULO_I")
+                self.assertEqual(summaries[0]["message_count"], 2)
+                self.assertEqual(summaries[0]["preview"], "Como resolvo uma integral?")
+                self.assertIn("updated_at", summaries[0])
+        finally:
+            rag_service.DATA_DIR = original_data_dir
+            rag_service._chats = original_chats
+
 
 if __name__ == "__main__":
     unittest.main()

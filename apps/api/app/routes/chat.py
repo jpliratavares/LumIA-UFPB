@@ -9,6 +9,8 @@ from app.schemas import (
     CreateChatRequest,
     MessageRequest,
     ChatResponse,
+    ChatDetail,
+    ChatSummary,
     MessageResponse,
     Hit,
 )
@@ -21,7 +23,7 @@ from app.services.rag_service import (
     search,
     get_chat,
     set_chat,
-    get_chats,
+    list_chat_summaries,
     list_subjects,
     invalidate_user,
 )
@@ -78,6 +80,26 @@ def preindex(
 def get_subjects(user_id: str = Depends(require_user_id)):
     user_id = validate_path_component(user_id)
     return {"subjects": list_subjects(user_id)}
+
+
+@router.get("/chats", response_model=list[ChatSummary])
+def list_user_chats(user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    return list_chat_summaries(user_id)
+
+
+@router.get("/chat/{chat_id}", response_model=ChatDetail)
+def get_user_chat(chat_id: str, user_id: str = Depends(require_user_id)):
+    user_id = validate_path_component(user_id)
+    chat_id = validate_path_component(chat_id)
+    chat = get_chat(user_id, chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat nao encontrado")
+    return {
+        "chat_id": chat_id,
+        "subject": chat["subject"],
+        "messages": chat.get("messages", []),
+    }
 
 
 @router.get("/subjects/{subject}/files")

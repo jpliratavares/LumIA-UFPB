@@ -16,6 +16,25 @@ class ChatResponse(BaseModel):
     subject: str
 
 
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class ChatSummary(BaseModel):
+    chat_id: str
+    subject: str
+    message_count: int
+    preview: str = ""
+    updated_at: float = 0
+
+
+class ChatDetail(BaseModel):
+    chat_id: str
+    subject: str
+    messages: List[ChatMessage]
+
+
 class Hit(BaseModel):
     text: str
     source: str

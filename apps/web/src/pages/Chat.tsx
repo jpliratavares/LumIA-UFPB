@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
 import { MessageContent } from "@/components/MessageContent";
@@ -45,6 +45,15 @@ interface ChatResponse {
   subject: string;
 }
 
+interface ChatDetailResponse {
+  chat_id: string;
+  subject: string;
+  messages: Array<{
+    role: string;
+    content: string;
+  }>;
+}
+
 interface MessageResponse {
   answer: string;
   hits: Array<{
@@ -59,6 +68,8 @@ interface MessageResponse {
 const Chat = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const existingChatId = searchParams.get("chatId");
   const subjectName = useMemo(() => decodeURIComponent(id || "Matéria Desconhecida"), [id]);
   const displaySubjectName = useMemo(() => formatSubjectName(subjectName), [subjectName]);
   const subjectApiKey = useMemo(() => toSubjectApiKey(subjectName), [subjectName]);
@@ -150,6 +161,28 @@ const Chat = () => {
         return;
       }
 
+      if (existingChatId) {
+        const response = await fetch(`/chat/${encodeURIComponent(existingChatId)}`, {
+          headers: getAuthHeaders(),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Erro ao carregar histórico: ${response.status}`);
+        }
+
+        const chatData: ChatDetailResponse = await response.json();
+        setChatId(chatData.chat_id);
+        setMessages(
+          chatData.messages.map((message, index) => ({
+            id: index + 1,
+            type: message.role === "assistant" ? "ai" : "user",
+            content: message.content,
+            timestamp: new Date(),
+          }))
+        );
+        return;
+      }
+
       const response = await fetch('/chat', {
         method: 'POST',
         headers: getAuthHeaders(),
@@ -170,7 +203,7 @@ const Chat = () => {
     } finally {
       setIsInitializingChat(false);
     }
-  }, [subjectName]);
+  }, [existingChatId, subjectName]);
 
   useEffect(() => {
     initializeChat();
