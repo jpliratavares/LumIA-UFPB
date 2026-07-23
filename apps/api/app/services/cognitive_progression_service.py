@@ -6,7 +6,13 @@ _ANALYSIS_VERSION = "cognitive_progression_v1"
 
 
 def _levels(interactions: list[dict]) -> list[int]:
-    return [int(interaction["dok_level"]) for interaction in interactions]
+    levels = []
+    for interaction in interactions:
+        level = interaction["dok_level"]
+        if type(level) is not int or level not in _DOK_LEVELS:
+            raise ValueError("dok_level must be a non-boolean integer from 1 to 4")
+        levels.append(level)
+    return levels
 
 
 def build_dok_distribution(interactions: list[dict]) -> dict:
@@ -36,7 +42,7 @@ def _trend(levels: list[int]) -> str:
     return "stable"
 
 
-def _observations(distribution: dict, trend: str, dominant_level: int | None) -> list[str]:
+def _observations(trend: str, dominant_level: int | None) -> list[str]:
     observations = []
     if dominant_level is not None:
         observations.append(f"DOK {dominant_level} is the most frequent level.")
@@ -64,5 +70,5 @@ def analyze_cognitive_progression(interactions: list[dict]) -> dict:
         "dominant_level": dominant_level,
         "trend": trend,
         "distribution": distribution,
-        "observations": _observations(distribution, trend, dominant_level),
+        "observations": _observations(trend, dominant_level),
     }

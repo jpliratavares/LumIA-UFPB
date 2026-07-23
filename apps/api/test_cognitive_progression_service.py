@@ -1,3 +1,5 @@
+import pytest
+
 from app.services.cognitive_progression_service import (
     analyze_cognitive_progression,
     build_dok_distribution,
@@ -31,7 +33,59 @@ def test_analyzer_reports_dominant_level_and_recent_upward_trend():
     ])
 
     assert result["analysis_version"] == "cognitive_progression_v1"
-    assert result["dominant_level"] == 1 or result["dominant_level"] == 3
+    assert result["dominant_level"] == 3
     assert result["trend"] == "upward"
     assert result["sample_size"] == 5
     assert result["observations"]
+
+
+@pytest.mark.parametrize("level", [0, 5, "2.9", True, False])
+def test_invalid_dok_levels_are_rejected(level):
+    with pytest.raises(ValueError):
+        build_dok_distribution([interaction(level)])
+
+    with pytest.raises(ValueError):
+        analyze_cognitive_progression([interaction(level)])
+
+
+def test_empty_input_returns_empty_distribution_and_insufficient_data():
+    distribution = build_dok_distribution([])
+    result = analyze_cognitive_progression([])
+
+    assert distribution == {
+        "total": 0,
+        "counts": {"1": 0, "2": 0, "3": 0, "4": 0},
+        "percentages": {"1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
+    }
+    assert result["dominant_level"] is None
+    assert result["trend"] == "insufficient_data"
+
+
+def test_two_interactions_have_insufficient_data_for_trend():
+    result = analyze_cognitive_progression([interaction(1), interaction(4)])
+
+    assert result["trend"] == "insufficient_data"
+
+
+def test_analyzer_reports_downward_trend():
+    result = analyze_cognitive_progression([
+        interaction(4),
+        interaction(4),
+        interaction(3),
+        interaction(1),
+        interaction(1),
+    ])
+
+    assert result["trend"] == "downward"
+
+
+def test_analyzer_reports_stable_trend():
+    result = analyze_cognitive_progression([
+        interaction(2),
+        interaction(3),
+        interaction(2),
+        interaction(3),
+        interaction(2),
+    ])
+
+    assert result["trend"] == "stable"
