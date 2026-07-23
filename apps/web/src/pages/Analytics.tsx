@@ -231,8 +231,8 @@ const Analytics = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="min-h-screen bg-background p-4 sm:p-6">
+      <div className="w-full max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <Button
             variant="ghost"
@@ -294,7 +294,7 @@ const Analytics = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium">Matéria:</span>
                   <Select value={selectedSubject} onValueChange={setSelectedSubject}>
-                    <SelectTrigger className="w-[280px]">
+                    <SelectTrigger className="w-full sm:w-[280px]">
                       <SelectValue placeholder="Selecione uma matéria" />
                     </SelectTrigger>
                     <SelectContent>

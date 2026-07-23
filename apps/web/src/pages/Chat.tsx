@@ -25,6 +25,10 @@ interface Message {
   timestamp: Date;
   sources?: string[];
   model?: string; // Qual modelo de IA gerou a resposta
+  dokLevel?: number;
+  dokConfidence?: number;
+  theme?: string;
+  traceId?: string;
 }
 
 interface Material {
@@ -71,6 +75,10 @@ interface MessageResponse {
   }>;
   log?: string;
   model?: string; // Qual modelo de IA gerou a resposta
+  dok_level?: number;
+  dok_confidence?: number;
+  theme?: string;
+  trace_id?: string;
 }
 
 const buildWelcomeMessage = (displaySubjectName: string): Message => ({
@@ -297,7 +305,11 @@ const Chat = () => {
         content: messageData.answer,
         timestamp: new Date(),
         sources: sources.length > 0 ? [...new Set(sources)] : undefined, // Remove duplicatas
-        model: messageData.model // Armazenar qual modelo foi usado
+        model: messageData.model, // Armazenar qual modelo foi usado
+        dokLevel: messageData.dok_level,
+        dokConfidence: messageData.dok_confidence,
+        theme: messageData.theme,
+        traceId: messageData.trace_id,
       };
 
       setMessages((prev) => [...prev, aiMessage]);
@@ -375,9 +387,9 @@ const Chat = () => {
 
       <div className="flex-1 flex">
         {/* Sidebar de Materiais */}
-        <aside className="hidden lg:flex w-72 border-r border-border bg-card flex-col">
+        <aside className="hidden lg:flex w-72 border-r border-border bg-card flex-col overflow-hidden">
           {subjectChats.length > 0 && (
-            <div className="p-4 border-b border-border">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 border-b border-border">
               <h3 className="font-display font-semibold text-foreground">
                 Histórico desta matéria
               </h3>
@@ -511,7 +523,7 @@ const Chat = () => {
                     )}
                   </div>
                   <div
-                    className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+                    className={`max-w-[min(42rem,85%)] break-words rounded-2xl px-4 py-3 ${
                       message.type === "user"
                         ? "bg-primary text-primary-foreground rounded-tr-md"
                         : "bg-card border border-border rounded-tl-md shadow-sm"
@@ -541,6 +553,28 @@ const Chat = () => {
                             </Badge>
                           ))}
                         </div>
+                      </div>
+                    )}
+                    {message.type === "ai" && (message.dokLevel || message.traceId) && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {message.dokLevel && (
+                          <Badge variant="secondary" className="text-xs">
+                            DOK {message.dokLevel}
+                            {typeof message.dokConfidence === "number"
+                              ? ` (${Math.round(message.dokConfidence * 100)}%)`
+                              : ""}
+                          </Badge>
+                        )}
+                        {message.theme && (
+                          <Badge variant="outline" className="text-xs">
+                            {message.theme}
+                          </Badge>
+                        )}
+                        {message.traceId && (
+                          <Badge variant="outline" className="text-xs font-mono">
+                            {message.traceId.slice(0, 8)}
+                          </Badge>
+                        )}
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-2 mt-2">
