@@ -9,18 +9,32 @@ results.
 
 It contains four tables:
 
-- `students`: one row per student identity. It stores the local `student_id`,
-  SIGAA user id, display name, role, enrolled subjects, timestamps, and the
-  stable `profile_id`.
-- `student_interactions`: one row per persisted chat answer. It stores the
-  question and answer, DOK level and confidence, theme, subject, model,
+- `students`: one row per student identity. `id` is the integer primary key;
+  `student_id` is unique; and `profile_id` is a unique, stable UUID generated
+  on first login. The row also stores the SIGAA user id, display name, role,
+  enrolled subjects, and timestamps.
+- `student_interactions`: one row per persisted chat answer. `id` is the
+  integer primary key and `interaction_id` is a unique UUID. `student_id` and
+  `profile_id` identify the student by application convention. The row stores
+  the question and answer, DOK level and confidence, theme, subject, model,
   LumIA version, timestamp, chat id, and pipeline `trace_id`.
-- `student_learning_profiles`: the current cognitive summary for a student. It
+- `student_learning_profiles`: the latest cognitive summary for a student.
+  `id` is the integer primary key and `student_id` is unique; together with
+  `profile_id`, these identify the current profile for that student. The row
   stores the cognitive profile JSON, DOK distribution JSON, analysis version,
-  model, LumIA version, and timestamps.
-- `pipeline_metrics`: one row per pipeline trace. It stores total and stage
-  timing JSON, token metrics JSON, processing timing JSON, status, student,
-  chat, subject, model, LumIA version, and creation time.
+  model, LumIA version, and timestamps. Its summary is calculated from the
+  student's `student_interactions` history.
+- `pipeline_metrics`: one row per pipeline trace. `id` is the integer primary
+  key and `trace_id` is unique. `student_id`, `chat_id`, and `subject` link the
+  execution to its student and chat context by application convention. The
+  row stores total and stage timing JSON, token metrics JSON, processing timing
+  JSON, status, model, LumIA version, and creation time.
+
+The schema does not declare SQLite `FOREIGN KEY` constraints. The links between
+`students`, `student_interactions`, `student_learning_profiles`, and
+`pipeline_metrics` are therefore application-level conventions maintained by
+the services and their shared identifiers, rather than database-enforced
+relationships.
 
 ## SIGAA Login
 
@@ -50,6 +64,11 @@ For `POST /chat/{chat_id}/message`, the pipeline proceeds as follows:
    processing timings, status, and token fields. The response returns the
    answer, retrieval hits when applicable, model, DOK metadata, theme, and
    `trace_id`.
+
+For a successfully persisted interaction, the same `trace_id` is returned in
+the API response and stored in both `student_interactions` and
+`pipeline_metrics`, linking the user-visible response to its learning record
+and execution metrics.
 
 The token fields are estimates calculated locally from text length by
 `_estimate_tokens`; they are not usage values reported by the LLM provider.
