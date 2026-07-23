@@ -1,6 +1,7 @@
 """Rotas de chat."""
 import asyncio
 import logging
+import time
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -15,6 +16,21 @@ from app.schemas import (
     Hit,
 )
 from app.security import require_user_id, validate_path_component
+from app.config import LUMIA_VERSION
+from app.services.analytics_service import categorize_question
+from app.services.cognitive_progression_service import (
+    analyze_cognitive_progression,
+    build_dok_distribution,
+)
+from app.services.dok_service import classify_dok
+from app.services.learning_store import (
+    get_student,
+    list_student_interactions,
+    save_pipeline_metrics,
+    save_student_interaction,
+    save_student_learning_profile,
+    upsert_student,
+)
 from app.services.llm_service import answer_with_groq, classify_prompt
 from app.services.questions_service import save_question
 from app.services.materials_service import list_subject_files as get_subject_files
@@ -64,6 +80,46 @@ def _preindex_user(user_id: str) -> None:
                 logger.warning("Preindex falhou para %s: %s", subject, exc)
     except Exception as exc:
         logger.warning("Preindex falhou: %s", exc)
+
+
+def _get_or_create_student(user_id: str, subjects: list[str]) -> dict:
+    student = get_student(user_id)
+    if student is not None:
+        return student
+    return upsert_student(
+        student_id=user_id,
+        sigaa_user_id=user_id,
+        name=user_id,
+        role="student",
+        subjects=subjects,
+    )
+
+
+def _save_metrics(
+    trace_id: str,
+    user_id: str,
+    chat_id: str,
+    subject: str,
+    started_at: float,
+    processing_times: dict[str, float],
+    status: str,
+    model: str | None,
+) -> None:
+    try:
+        save_pipeline_metrics(
+            trace_id=trace_id,
+            student_id=user_id,
+            chat_id=chat_id,
+            subject=subject,
+            pipeline_times={"total": time.perf_counter() - started_at},
+            tokens={},
+            processing_times=processing_times,
+            status=status,
+            model=model,
+            lumia_version=LUMIA_VERSION,
+        )
+    except Exception as exc:
+        logger.warning("Falha ao salvar metricas do pipeline: %s", exc)
 
 
 @router.post("/preindex")
@@ -161,6 +217,9 @@ async def send_message(
     body: MessageRequest,
     user_id: str = Depends(require_user_id),
 ):
+    started_at = time.perf_counter()
+    trace_id = str(uuid.uuid4())
+    processing_times: dict[str, float] = {}
     user_id = validate_path_component(user_id)
 
     can_use, msg = check_token_limit(user_id)
@@ -190,34 +249,71 @@ async def send_message(
     set_chat(user_id, chat_id, subject, chat["messages"])
 
     # Análise prévia: quick (saudação) vs rag (pergunta de conteúdo)
+    dok_started_at = time.perf_counter()
+    dok = await classify_dok(body.message, subject=subject)
+    processing_times["dok_classification"] = time.perf_counter() - dok_started_at
+    try:
+        theme = categorize_question(body.message)
+    except Exception as exc:
+        logger.warning("Falha ao categorizar pergunta: %s", exc)
+        theme = body.message[:80]
+
+    prompt_started_at = time.perf_counter()
     prompt_tipo, query_expandida = await classify_prompt(body.message, subject=subject)
+    processing_times["prompt_classification"] = time.perf_counter() - prompt_started_at
 
     if prompt_tipo == "quick":
         # Resposta rápida sem indexar/buscar
         hits = []
+        answer_started_at = time.perf_counter()
         answer, log_msg, model_used = await answer_with_groq(
             body.message, hits, chat["messages"], quick_mode=True, subject=subject
         )
+        processing_times["answer_generation"] = time.perf_counter() - answer_started_at
         logger.info("Chat: resposta quick para %s (modelo: %s)", subject, model_used)
     else:
         # RAG: indexar e buscar com query expandida
         loop = asyncio.get_event_loop()
+        retrieval_started_at = time.perf_counter()
         store, meta = await loop.run_in_executor(None, lambda: ensure_store(user_id, subject))
         logger.info("Chat: índice pronto para %s - %d chunks", subject, meta.get("chunks", 0))
 
         hits = await loop.run_in_executor(None, lambda: search(user_id, subject, query_expandida))
+        processing_times["retrieval"] = time.perf_counter() - retrieval_started_at
         logger.info("Chat: busca retornou %d hits para %s (query: %s)", len(hits), subject, query_expandida[:50])
+        answer_started_at = time.perf_counter()
         answer, log_msg, model_used = await answer_with_groq(
             body.message, hits, chat["messages"], subject=subject
         )
+        processing_times["answer_generation"] = time.perf_counter() - answer_started_at
+
+    try:
+        student = _get_or_create_student(user_id, allowed_subjects)
+    except Exception as exc:
+        logger.warning("Falha ao criar estudante para o chat: %s", exc)
+        student = None
 
     if model_used == "GROQ_ERROR":
+        _save_metrics(
+            trace_id,
+            user_id,
+            chat_id,
+            subject,
+            started_at,
+            processing_times,
+            "groq_error",
+            model_used,
+        )
         logger.warning("Chat: erro Groq para %s; retornando sem fallback", subject)
         return MessageResponse(
             answer=answer,
             hits=[],
             log=log_msg,
             model=model_used,
+            dok_level=dok.level,
+            dok_confidence=dok.confidence,
+            theme=theme,
+            trace_id=trace_id,
         )
 
     if prompt_tipo != "quick":
@@ -230,6 +326,48 @@ async def send_message(
     chat["messages"].append(assistant_msg)
     set_chat(user_id, chat_id, subject, chat["messages"])
 
+    try:
+        if student is None:
+            student = _get_or_create_student(user_id, allowed_subjects)
+        save_student_interaction(
+            student_id=user_id,
+            profile_id=student["profile_id"],
+            chat_id=chat_id,
+            question=body.message,
+            answer=answer,
+            dok_level=dok.level,
+            dok_confidence=dok.confidence,
+            theme=theme,
+            subject=subject,
+            model=model_used,
+            lumia_version=LUMIA_VERSION,
+            trace_id=trace_id,
+        )
+        interactions = list_student_interactions(user_id)
+        cognitive_profile = analyze_cognitive_progression(interactions)
+        save_student_learning_profile(
+            student_id=user_id,
+            profile_id=student["profile_id"],
+            cognitive_profile=cognitive_profile,
+            dok_distribution=build_dok_distribution(interactions),
+            analysis_version=cognitive_profile["analysis_version"],
+            model=model_used,
+            lumia_version=LUMIA_VERSION,
+        )
+    except Exception as exc:
+        logger.warning("Falha ao persistir aprendizagem do chat: %s", exc)
+    finally:
+        _save_metrics(
+            trace_id,
+            user_id,
+            chat_id,
+            subject,
+            started_at,
+            processing_times,
+            "success",
+            model_used,
+        )
+
     logger.info("Chat: resposta enviada para %s (modelo: %s)", subject, model_used)
     increment_user_usage(user_id)
 
@@ -239,4 +377,8 @@ async def send_message(
         hits=hit_models,
         log=log_msg,
         model=model_used,
+        dok_level=dok.level,
+        dok_confidence=dok.confidence,
+        theme=theme,
+        trace_id=trace_id,
     )

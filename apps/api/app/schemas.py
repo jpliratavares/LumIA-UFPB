@@ -46,6 +46,10 @@ class MessageResponse(BaseModel):
     hits: List[Hit]
     log: str | None = None
     model: str = "FAISS"
+    dok_level: int | None = None
+    dok_confidence: float | None = None
+    theme: str | None = None
+    trace_id: str | None = None
 
 
 class UploadRequest(BaseModel):
