@@ -46,7 +46,10 @@ def test_sigaa_login_passes_password_only_in_environment(monkeypatch):
 
     result = sigaa_login_service.run_sigaa_login(body, mode="login")
 
-    assert result == {"user_name": "Teste", "courses": ["A", "B"], "role": "student"}
+    assert result["user_name"] == "Teste"
+    assert result["courses"] == ["A", "B"]
+    assert result["role"] == "student"
+    assert isinstance(result["profile_id"], str)
     assert captured["env"]["SIGAA_PASSWORD"] == "secret-password"
     assert captured["env"]["SIGAA_USERNAME"] == "sigaa.user"
     assert all("secret-password" not in arg for arg in captured["cmd"])

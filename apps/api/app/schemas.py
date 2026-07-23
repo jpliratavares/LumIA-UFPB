@@ -84,6 +84,7 @@ class LoginResponse(BaseModel):
     status: str = "ok"
     token: str
     user_id: str
+    profile_id: str | None = None
     user_name: str
     role: Literal["student", "teacher"] = "student"
     subjects: List[str]

@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.config import DATA_DIR
 from app.schemas import SigaaLoginRequest
+from app.services import learning_store
 from app.services.materials_service import _normalize_subject_for_folder
 from app.services.rag_service import invalidate_user
 
@@ -164,4 +165,18 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
         except (OSError, json.JSONDecodeError):
             pass
 
-    return {"user_name": user_name, "courses": courses, "role": role}
+    learning_store.init_learning_store()
+    student = learning_store.upsert_student(
+        student_id=body.user_id,
+        sigaa_user_id=username,
+        name=user_name,
+        role=role,
+        subjects=courses,
+    )
+
+    return {
+        "user_name": user_name,
+        "courses": courses,
+        "role": role,
+        "profile_id": student["profile_id"],
+    }
