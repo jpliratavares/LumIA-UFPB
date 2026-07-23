@@ -23,6 +23,10 @@ def _resolve_project_path(raw: str) -> Path:
 DATA_DIR = _resolve_project_path(os.getenv("DATA_DIR", "data"))
 INDEX_DIR = DATA_DIR / "_indices"
 ARTICLES_DIR = _resolve_project_path(os.getenv("ARTICLES_DIR", "docs/articles"))
+LEARNING_DB_PATH = _resolve_project_path(
+    os.getenv("LEARNING_DB_PATH", str(DATA_DIR / "learning.sqlite3"))
+)
+LUMIA_VERSION = os.getenv("LUMIA_VERSION", "0.3.0")
 
 # RAG
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
