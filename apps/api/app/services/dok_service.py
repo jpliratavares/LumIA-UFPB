@@ -1,0 +1,72 @@
+"""Depth of Knowledge classification with a local deterministic fallback."""
+from dataclasses import dataclass
+import json
+import unicodedata
+
+from app.config import GROQ_API_KEY
+from app.prompts.dok import build_dok_messages
+from app.services.llm_service import _call_groq, _get_groq_client
+
+
+@dataclass(frozen=True)
+class DOKClassification:
+    level: int
+    confidence: float
+    rationale: str
+    source: str
+
+
+def _normalize_text(value: str) -> str:
+    normalized = "".join(
+        char
+        for char in unicodedata.normalize("NFKD", value.lower())
+        if not unicodedata.combining(char)
+    )
+    return " ".join("".join(char if char.isalnum() else " " for char in normalized).split())
+
+
+def _heuristic_classify(question: str) -> DOKClassification:
+    text = _normalize_text(question)
+    rules = (
+        (4, ("investigacao", "investigue", "crie", "projeto", "desenvolva", "planeje"), "A pergunta solicita criacao ou investigacao estendida."),
+        (3, ("justifique", "analise", "avalie", "argumente", "demonstre"), "A pergunta exige analise, justificativa ou raciocinio estrategico."),
+        (2, ("explique", "compare", "diferenca", "aplique", "calcule", "resolva"), "A pergunta solicita explicacao, comparacao ou aplicacao de habilidade."),
+        (1, ("o que e", "o que sao", "defina", "qual e", "liste", "identifique"), "A pergunta solicita recordacao ou definicao."),
+    )
+    for level, markers, rationale in rules:
+        if any(marker in text for marker in markers):
+            return DOKClassification(level, 0.8, rationale, "heuristic")
+    return DOKClassification(2, 0.45, "Sem marcador explicito; classificado no nivel intermediario.", "heuristic")
+
+
+async def classify_dok(
+    question: str,
+    subject: str | None = None,
+    client=None,
+) -> DOKClassification:
+    if not GROQ_API_KEY:
+        return _heuristic_classify(question)
+
+    try:
+        resolved_client = client or _get_groq_client()
+        if resolved_client is None:
+            raise RuntimeError("Groq client is unavailable")
+        response = await _call_groq(
+            resolved_client,
+            build_dok_messages(question, subject),
+            temperature=0.1,
+            max_tokens=120,
+        )
+        payload = json.loads(response)
+        level = payload["level"]
+        confidence = payload["confidence"]
+        rationale = payload["rationale"]
+        if isinstance(level, bool) or not isinstance(level, int) or level not in (1, 2, 3, 4):
+            raise ValueError("Invalid DOK level")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+            raise ValueError("Invalid DOK confidence")
+        if not 0.0 <= float(confidence) <= 1.0 or not isinstance(rationale, str):
+            raise ValueError("Invalid DOK payload")
+        return DOKClassification(level, float(confidence), rationale, "groq")
+    except Exception:
+        return _heuristic_classify(question)

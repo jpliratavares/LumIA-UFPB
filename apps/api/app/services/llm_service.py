@@ -13,6 +13,8 @@ from app.config import (
     GROQ_MAX_CHARS_PER_HIT,
     GROQ_MAX_TOKENS,
 )
+from app.prompts.analytics import build_analytics_topic_messages
+from app.prompts.educational_answer import build_educational_answer_messages
 
 # Aproximação: ~4 caracteres por token (pt-BR)
 CHARS_PER_TOKEN = 4
@@ -248,63 +250,28 @@ def build_groq_prompt(
     history_block = _build_history_block(history)
     subject_label = _format_subject_for_prompt(subject)
     if quick_mode:
-        user_content = f"""
-Disciplina selecionada: {subject_label}
-Mensagem do usuario: {question}
-
-Historico recente:
-{history_block}
-
-Responda em portugues brasileiro. Seja cordial e breve.
-"""
-        system_content = (
-            "Você é o LumIA, assistente acadêmico da UFPB. "
-            "O usuário enviou uma saudação ou mensagem que não requer busca nos materiais. "
-            "Responda de forma cordial e convide-o a fazer uma pergunta sobre o conteúdo da disciplina. "
-            "Mantenha-se no escopo: você ajuda com dúvidas sobre os materiais das disciplinas."
+        return build_educational_answer_messages(
+            question, history_block, subject_label, quick_mode=True
         )
-    else:
-        parts = []
-        budget = GROQ_MAX_CONTEXT_CHARS - len(question) - len(history_block) - 500
-        per_hit = min(GROQ_MAX_CHARS_PER_HIT, max(200, budget // max(len(hits), 1)))
-        for h in hits:
-            txt = _truncate_for_groq(h.get("text", ""), per_hit)
-            parts.append(f"Fonte: {h.get('source', '?')}\nTrecho: {txt}")
-        context_block = "\n\n".join(parts)
-        chunk_hint = ""
-        if chunk_info:
-            idx, total = chunk_info
-            chunk_hint = f"\n[Trecho {idx} de {total} do material. Responda com base apenas neste trecho. Seja objetivo.]\n"
-        user_content = f"""
-Disciplina selecionada: {subject_label}
-Pergunta do usuario: {question}
-{chunk_hint}
-Contexto recuperado:
-{context_block if context_block else 'Nenhum contexto encontrado.'}
 
-Historico recente:
-{history_block}
-
-Responda em portugues brasileiro. Seja direto e cordial.
-"""
-        system_content = (
-            "Você é o LumIA, assistente acadêmico da UFPB. "
-            "Responda APENAS usando o contexto fornecido dos materiais da disciplina. "
-            "Nunca invente informações ou responda sobre assuntos fora dos materiais. "
-            "Se não houver contexto suficiente, diga que a pergunta está fora do escopo "
-            "e peça uma pergunta relacionada aos materiais da disciplina."
-        )
-    subject_instruction = (
-        f"A conversa atual esta dentro da disciplina: {subject_label}. "
-        "Use esse dado como contexto obrigatorio. "
-        "Se o usuario disser apenas um tema, interprete-o dentro dessa disciplina; "
-        "nao pergunte qual e a area ou disciplina. "
+    parts = []
+    budget = GROQ_MAX_CONTEXT_CHARS - len(question) - len(history_block) - 500
+    per_hit = min(GROQ_MAX_CHARS_PER_HIT, max(200, budget // max(len(hits), 1)))
+    for h in hits:
+        txt = _truncate_for_groq(h.get("text", ""), per_hit)
+        parts.append(f"Fonte: {h.get('source', '?')}\nTrecho: {txt}")
+    context_block = "\n\n".join(parts)
+    chunk_hint = ""
+    if chunk_info:
+        idx, total = chunk_info
+        chunk_hint = f"\n[Trecho {idx} de {total} do material. Responda com base apenas neste trecho. Seja objetivo.]\n"
+    return build_educational_answer_messages(
+        question,
+        history_block,
+        subject_label,
+        context_block=context_block,
+        chunk_hint=chunk_hint,
     )
-    system_content = subject_instruction + system_content
-    return [
-        {"role": "system", "content": system_content},
-        {"role": "user", "content": user_content},
-    ]
 
 
 def _estimate_messages_tokens(messages: list) -> int:
@@ -485,24 +452,10 @@ def extract_topics_from_questions(questions: List[str]) -> List[str]:
     except Exception:
         return [q[:40] + "…" if len(q) > 40 else q for q in questions]
 
-    numbered = "\n".join(f"{i+1}. {q[:200]}" for i, q in enumerate(questions))
-    system = (
-        "Você extrai o TÓPICO/ASSUNTO da dúvida de forma AMPLA e GERAL, não a pergunta exata. "
-        "Para cada pergunta, retorne o tema da dúvida em 2-6 palavras, como um professor categorizaria. "
-        "Exemplos: 'como calculo limites?' -> 'Cálculo de Limites'; 'E, integrais?' -> 'Cálculo de Integrais'; "
-        "'o que é aritmética?' -> 'O que é Aritmética'; 'me dá exemplos de derivadas' -> 'Exemplos de Derivadas'. "
-        "Use forma substantiva (Cálculo de X, O que são Y, Exemplos de Z). "
-        "Responda com os tópicos na MESMA ORDEM das perguntas, um por linha, sem numeração."
-    )
-    user = f"Perguntas dos estudantes:\n{numbered}\n\nListe os tópicos amplos, um por linha:"
-
     try:
         completion = client.chat.completions.create(
             model=GROQ_MODEL,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
+            messages=build_analytics_topic_messages(questions),
             temperature=0.1,
             max_tokens=300,
         )
