@@ -555,7 +555,7 @@ const Chat = () => {
                         </div>
                       </div>
                     )}
-                    {message.type === "ai" && (message.dokLevel || message.traceId) && (
+                    {message.type === "ai" && (message.dokLevel || message.theme || message.traceId) && (
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         {message.dokLevel && (
                           <Badge variant="secondary" className="text-xs">
