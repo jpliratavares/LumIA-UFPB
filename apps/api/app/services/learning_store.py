@@ -145,7 +145,7 @@ def save_student_interaction(
     trace_id: str | None,
     timestamp: float | None = None,
 ) -> dict:
-    if dok_level not in {1, 2, 3, 4}:
+    if type(dok_level) is not int or dok_level not in {1, 2, 3, 4}:
         raise ValueError("dok_level must be between 1 and 4")
     confidence = max(0.0, min(1.0, float(dok_confidence)))
     interaction_id = str(uuid.uuid4())

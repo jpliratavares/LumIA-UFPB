@@ -1,6 +1,8 @@
 import json
 import sqlite3
 
+import pytest
+
 from app.services import learning_store
 
 
@@ -116,6 +118,27 @@ def test_student_interaction_rejects_invalid_dok_level(tmp_path):
         assert "dok_level" in str(error)
     else:
         raise AssertionError("invalid DOK level should be rejected")
+
+
+@pytest.mark.parametrize("dok_level", [1.0, True])
+def test_student_interaction_rejects_non_integer_dok_level(tmp_path, dok_level):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+
+    with pytest.raises(ValueError, match="dok_level"):
+        learning_store.save_student_interaction(
+            student_id="alice",
+            profile_id="profile",
+            chat_id="chat-1",
+            question="Question",
+            answer="Answer",
+            dok_level=dok_level,
+            dok_confidence=0.5,
+            theme=None,
+            subject=None,
+            model=None,
+            lumia_version=None,
+            trace_id=None,
+        )
 
 
 def test_learning_profile_and_pipeline_metrics_round_trip_json(tmp_path):
