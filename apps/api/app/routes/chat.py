@@ -31,7 +31,7 @@ from app.services.learning_store import (
     save_student_learning_profile,
     upsert_student,
 )
-from app.services.llm_service import answer_with_groq, classify_prompt
+from app.services.llm_service import _estimate_tokens, answer_with_groq, classify_prompt
 from app.services.questions_service import save_question
 from app.services.materials_service import list_subject_files as get_subject_files
 from app.services.rag_service import (
@@ -102,6 +102,7 @@ def _save_metrics(
     subject: str,
     started_at: float,
     processing_times: dict[str, float],
+    tokens: dict[str, int],
     status: str,
     model: str | None,
 ) -> None:
@@ -112,7 +113,7 @@ def _save_metrics(
             chat_id=chat_id,
             subject=subject,
             pipeline_times={"total": time.perf_counter() - started_at},
-            tokens={},
+            tokens=tokens,
             processing_times=processing_times,
             status=status,
             model=model,
@@ -293,6 +294,23 @@ async def send_message(
         logger.warning("Falha ao criar estudante para o chat: %s", exc)
         student = None
 
+    question_tokens = _estimate_tokens(body.message)
+    history_tokens = sum(
+        _estimate_tokens(str(message.get("content", "")))
+        for message in chat["messages"]
+    )
+    context_tokens = sum(_estimate_tokens(str(hit.get("text", ""))) for hit in hits)
+    prompt_tokens = question_tokens + history_tokens + context_tokens
+    answer_tokens = _estimate_tokens(answer)
+    tokens = {
+        "question_tokens": question_tokens,
+        "history_tokens": history_tokens,
+        "context_tokens": context_tokens,
+        "prompt_tokens": prompt_tokens,
+        "answer_tokens": answer_tokens,
+        "total_tokens": prompt_tokens + answer_tokens,
+    }
+
     if model_used == "GROQ_ERROR":
         _save_metrics(
             trace_id,
@@ -301,6 +319,7 @@ async def send_message(
             subject,
             started_at,
             processing_times,
+            tokens,
             "groq_error",
             model_used,
         )
@@ -326,6 +345,7 @@ async def send_message(
     chat["messages"].append(assistant_msg)
     set_chat(user_id, chat_id, subject, chat["messages"])
 
+    persistence_status = "success"
     try:
         if student is None:
             student = _get_or_create_student(user_id, allowed_subjects)
@@ -355,6 +375,7 @@ async def send_message(
             lumia_version=LUMIA_VERSION,
         )
     except Exception as exc:
+        persistence_status = "persistence_error"
         logger.warning("Falha ao persistir aprendizagem do chat: %s", exc)
     finally:
         _save_metrics(
@@ -364,7 +385,8 @@ async def send_message(
             subject,
             started_at,
             processing_times,
-            "success",
+            tokens,
+            persistence_status,
             model_used,
         )
 
