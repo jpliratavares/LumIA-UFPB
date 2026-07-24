@@ -123,6 +123,30 @@ def _save_metrics(
         logger.warning("Falha ao salvar metricas do pipeline: %s", exc)
 
 
+def _estimate_pipeline_tokens(
+    question: str,
+    history: list[dict[str, str]],
+    hits: list[dict],
+    answer: str,
+) -> dict[str, int]:
+    question_tokens = _estimate_tokens(question)
+    history_tokens = sum(
+        _estimate_tokens(str(message.get("content", "")))
+        for message in history
+    )
+    context_tokens = sum(_estimate_tokens(str(hit.get("text", ""))) for hit in hits)
+    prompt_tokens = question_tokens + history_tokens + context_tokens
+    answer_tokens = _estimate_tokens(answer)
+    return {
+        "question_tokens": question_tokens,
+        "history_tokens": history_tokens,
+        "context_tokens": context_tokens,
+        "prompt_tokens": prompt_tokens,
+        "answer_tokens": answer_tokens,
+        "total_tokens": prompt_tokens + answer_tokens,
+    }
+
+
 @router.post("/preindex")
 def preindex(
     background_tasks: BackgroundTasks,
@@ -276,10 +300,29 @@ async def send_message(
         # RAG: indexar e buscar com query expandida
         loop = asyncio.get_event_loop()
         retrieval_started_at = time.perf_counter()
-        store, meta = await loop.run_in_executor(None, lambda: ensure_store(user_id, subject))
-        logger.info("Chat: índice pronto para %s - %d chunks", subject, meta.get("chunks", 0))
+        try:
+            store, meta = await loop.run_in_executor(None, lambda: ensure_store(user_id, subject))
+            logger.info("Chat: indice pronto para %s - %d chunks", subject, meta.get("chunks", 0))
 
-        hits = await loop.run_in_executor(None, lambda: search(user_id, subject, query_expandida))
+            hits = await loop.run_in_executor(None, lambda: search(user_id, subject, query_expandida))
+        except Exception as exc:
+            processing_times["retrieval"] = time.perf_counter() - retrieval_started_at
+            _save_metrics(
+                trace_id,
+                user_id,
+                chat_id,
+                subject,
+                started_at,
+                processing_times,
+                _estimate_pipeline_tokens(body.message, chat["messages"], [], ""),
+                "error",
+                None,
+            )
+            logger.exception("Chat: falha no RAG para %s: %s", subject, exc)
+            raise HTTPException(
+                status_code=500,
+                detail="Falha ao recuperar materiais da disciplina",
+            ) from exc
         processing_times["retrieval"] = time.perf_counter() - retrieval_started_at
         logger.info("Chat: busca retornou %d hits para %s (query: %s)", len(hits), subject, query_expandida[:50])
         answer_started_at = time.perf_counter()
@@ -294,22 +337,7 @@ async def send_message(
         logger.warning("Falha ao criar estudante para o chat: %s", exc)
         student = None
 
-    question_tokens = _estimate_tokens(body.message)
-    history_tokens = sum(
-        _estimate_tokens(str(message.get("content", "")))
-        for message in chat["messages"]
-    )
-    context_tokens = sum(_estimate_tokens(str(hit.get("text", ""))) for hit in hits)
-    prompt_tokens = question_tokens + history_tokens + context_tokens
-    answer_tokens = _estimate_tokens(answer)
-    tokens = {
-        "question_tokens": question_tokens,
-        "history_tokens": history_tokens,
-        "context_tokens": context_tokens,
-        "prompt_tokens": prompt_tokens,
-        "answer_tokens": answer_tokens,
-        "total_tokens": prompt_tokens + answer_tokens,
-    }
+    tokens = _estimate_pipeline_tokens(body.message, chat["messages"], hits, answer)
 
     if model_used == "GROQ_ERROR":
         _save_metrics(

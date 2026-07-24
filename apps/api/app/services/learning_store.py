@@ -172,7 +172,16 @@ def save_student_interaction(
 def list_student_interactions(student_id: str, limit: int = 100) -> list[dict]:
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT * FROM student_interactions WHERE student_id = ? ORDER BY timestamp ASC LIMIT ?",
+            """
+            SELECT * FROM (
+                SELECT *
+                FROM student_interactions
+                WHERE student_id = ?
+                ORDER BY timestamp DESC
+                LIMIT ?
+            )
+            ORDER BY timestamp ASC
+            """,
             (student_id, max(0, limit)),
         ).fetchall()
         return [dict(row) for row in rows]

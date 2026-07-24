@@ -81,6 +81,9 @@ def test_analyzer_reports_downward_trend():
 
 def test_analyzer_reports_stable_trend():
     result = analyze_cognitive_progression([
+        interaction(4),
+        interaction(4),
+        interaction(4),
         interaction(2),
         interaction(3),
         interaction(2),
@@ -89,3 +92,22 @@ def test_analyzer_reports_stable_trend():
     ])
 
     assert result["trend"] == "stable"
+
+
+def test_trend_uses_last_five_interactions_only():
+    result = analyze_cognitive_progression([
+        interaction(4),
+        interaction(4),
+        interaction(4),
+        interaction(4),
+        interaction(4),
+        interaction(1),
+        interaction(1),
+        interaction(2),
+        interaction(3),
+        interaction(4),
+    ])
+
+    assert result["trend"] == "upward"
+    assert "analyzed_at" in result
+    assert any("interacoes recentes" in observation.lower() for observation in result["observations"])

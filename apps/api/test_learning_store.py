@@ -96,6 +96,39 @@ def test_student_interaction_round_trips_and_orders_by_timestamp(tmp_path):
     assert interactions[1]["dok_confidence"] == 1.0
 
 
+def test_student_interactions_limit_uses_most_recent_rows_in_chronological_order(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+
+    for index in range(105):
+        learning_store.save_student_interaction(
+            student_id="alice",
+            profile_id=student["profile_id"],
+            chat_id="chat-1",
+            question=f"Question {index}",
+            answer="Answer",
+            dok_level=(index % 4) + 1,
+            dok_confidence=0.5,
+            theme=None,
+            subject="CALCULO_I",
+            model="test-model",
+            lumia_version="test-version",
+            trace_id=f"trace-{index}",
+            timestamp=float(index),
+        )
+
+    interactions = learning_store.list_student_interactions("alice", limit=100)
+
+    assert len(interactions) == 100
+    assert interactions[0]["question"] == "Question 5"
+    assert interactions[-1]["question"] == "Question 104"
+    assert [item["timestamp"] for item in interactions] == sorted(
+        item["timestamp"] for item in interactions
+    )
+
+
 def test_student_interaction_rejects_invalid_dok_level(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
 

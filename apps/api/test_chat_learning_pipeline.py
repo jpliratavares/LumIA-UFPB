@@ -144,3 +144,32 @@ def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch,
     with sqlite3.connect(db_path) as connection:
         status = connection.execute("select status from pipeline_metrics").fetchone()[0]
     assert status == "persistence_error"
+
+
+def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_classify_prompt(message, subject=None):
+        return "rag", message
+
+    def fail_ensure_store(user_id, subject):
+        raise RuntimeError("index unavailable")
+
+    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.routes.chat.ensure_store", fail_ensure_store)
+
+    client = TestClient(app)
+    response = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "Explique integrais"},
+    )
+
+    assert response.status_code == 500
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "select status, tokens_json, processing_times_json from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == "error"
+    assert json.loads(row[1])["total_tokens"] > 0
+    assert "retrieval" in json.loads(row[2])
