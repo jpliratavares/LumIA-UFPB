@@ -86,9 +86,10 @@ student's stored DOK interactions. It produces:
 
 - a distribution for DOK 1 through DOK 4 with counts, percentages, and total;
 - the dominant level, selecting the highest level on a count tie;
-- a trend based on the average DOK level in the first and second portions of
-  the interaction history: `upward` or `downward` when the difference is at
-  least 0.5 in magnitude, otherwise `stable`;
+- a trend based on the final five interactions only, comparing the average DOK
+  level in the first and second portions of that recent window: `upward` or
+  `downward` when the difference is at least 0.5 in magnitude, otherwise
+  `stable`;
 - observations describing the dominant level and trend. Fewer than three
   interactions produce `insufficient_data` for the trend.
 
