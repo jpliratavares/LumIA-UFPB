@@ -425,7 +425,7 @@ async def send_message(
         interaction_id = record_result.interaction_id
         interaction_status = record_result.interaction_status
         profile_status = record_result.profile_status
-        if interaction_status != "success":
+        if interaction_status != "success" or profile_status == "error":
             persistence_status = "persistence_error"
     except Exception as exc:
         persistence_status = "persistence_error"

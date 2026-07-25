@@ -302,6 +302,47 @@ def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch,
     assert row[1] is None
 
 
+def test_chat_message_marks_metrics_when_profile_rebuild_fails(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    def fail_rebuild(*args, **kwargs):
+        raise RuntimeError("profile rebuild failed")
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr(
+        learning_store,
+        "rebuild_learning_profile_by_profile_id",
+        fail_rebuild,
+    )
+
+    client = TestClient(app)
+    response = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer"] == "Resposta teste"
+    assert data["model"] == "test-model"
+
+    interactions = learning_store.list_student_interactions("alice")
+    assert len(interactions) == 1
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "select status, interaction_id, analysis_metadata_json from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == "persistence_error"
+    assert row[1] == interactions[0]["interaction_id"]
+    analysis_metadata = json.loads(row[2])
+    assert analysis_metadata["interaction_status"] == "success"
+    assert analysis_metadata["profile_status"] == "error"
+
+
 def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_path):
     db_path = _prepare_chat(monkeypatch, tmp_path)
 
