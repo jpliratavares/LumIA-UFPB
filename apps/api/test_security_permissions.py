@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app import security
 from app.services import rag_service
-from app.routes import chat as chat_routes
+from app.services.dok_service import DOKClassification
 from app.main import app
 
 
@@ -112,16 +112,40 @@ def test_chat_message_endpoint_enforces_permissions(monkeypatch, tmp_path):
         "chat_calculo": {"subject": "CALCULO_I", "messages": []},
         "chat_algebra": {"subject": "ALGEBRA_LINEAR", "messages": []}
     }
-    monkeypatch.setattr(chat_routes, "get_chat", lambda uid, cid: fake_chats.get(cid))
-    monkeypatch.setattr(chat_routes, "set_chat", lambda uid, cid, subj, msgs: None)
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.get_chat",
+        lambda uid, cid: fake_chats.get(cid),
+    )
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.set_chat",
+        lambda uid, cid, subj, msgs: None,
+    )
     async def fake_classify(msg, subject=None):
         return "quick", ""
 
-    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify)
+    async def fake_classify_dok(msg, subject=None):
+        return DOKClassification(
+            level=1,
+            confidence=0.8,
+            rationale="permission test classification",
+            source="test",
+            methodology_version="test",
+            prompt_version="test",
+            classifier_model="test",
+        )
+
+    monkeypatch.setattr(
+        "app.services.question_analysis_service.classify_prompt",
+        fake_classify,
+    )
+    monkeypatch.setattr(
+        "app.services.question_analysis_service.classify_dok",
+        fake_classify_dok,
+    )
     
     async def fake_answer(*args, **kwargs):
         return "fake answer", "log", "model"
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
 
     client = TestClient(app)
 

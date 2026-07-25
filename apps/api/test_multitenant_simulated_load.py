@@ -6,8 +6,8 @@ from datetime import datetime
 from fastapi.testclient import TestClient
 
 from app import main as app_main
-from app.routes import chat as chat_routes
 from app.schemas import SigaaLoginRequest
+from app.services.dok_service import DOKClassification
 from app.services import rag_service, token_service
 
 
@@ -47,6 +47,17 @@ def test_30_simulated_tenants_login_chat_and_ask_questions_concurrently(
     async def fake_classify_prompt(message: str, subject: str):
         return "rag", f"{subject}: {message}"
 
+    async def fake_classify_dok(message: str, subject: str):
+        return DOKClassification(
+            level=1,
+            confidence=0.8,
+            rationale="tenant isolation test classification",
+            source="test",
+            methodology_version="test",
+            prompt_version="test",
+            classifier_model="test",
+        )
+
     async def fake_answer_with_groq(
         message,
         hits,
@@ -65,16 +76,24 @@ def test_30_simulated_tenants_login_chat_and_ask_questions_concurrently(
             sync_service=types.SimpleNamespace(start_sync=lambda *args, **kwargs: None)
         ),
     )
-    monkeypatch.setattr(chat_routes, "classify_prompt", fake_classify_prompt)
-    monkeypatch.setattr(chat_routes, "answer_with_groq", fake_answer_with_groq)
     monkeypatch.setattr(
-        chat_routes,
-        "ensure_store",
+        "app.services.question_analysis_service.classify_prompt",
+        fake_classify_prompt,
+    )
+    monkeypatch.setattr(
+        "app.services.question_analysis_service.classify_dok",
+        fake_classify_dok,
+    )
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.answer_with_groq",
+        fake_answer_with_groq,
+    )
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.ensure_store",
         lambda user_id, subject: (object(), {"docs": 1, "chunks": 1}),
     )
     monkeypatch.setattr(
-        chat_routes,
-        "search",
+        "app.services.chat_pipeline.search",
         lambda user_id, subject, query: [
             {
                 "text": f"Hit isolated for {user_id}/{subject}",
@@ -83,7 +102,26 @@ def test_30_simulated_tenants_login_chat_and_ask_questions_concurrently(
             }
         ],
     )
-    monkeypatch.setattr(chat_routes, "save_question", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.save_question",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "app.services.chat_pipeline._get_or_create_student",
+        lambda user_id, subjects: {"profile_id": f"profile-{user_id}"},
+    )
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.record_learning_interaction",
+        lambda *args, **kwargs: types.SimpleNamespace(
+            interaction_id="interaction-test",
+            interaction_status="success",
+            profile_status="success",
+        ),
+    )
+    monkeypatch.setattr(
+        "app.services.chat_pipeline.save_pipeline_observation",
+        lambda *args, **kwargs: None,
+    )
 
     def run_user_flow(user: str):
         subject = subjects_by_user[user]

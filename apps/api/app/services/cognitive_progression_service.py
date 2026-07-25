@@ -1,7 +1,5 @@
 """Deterministic cognitive progression summaries for stored DOK interactions."""
 
-import time
-
 
 _DOK_LEVELS = (1, 2, 3, 4)
 _ANALYSIS_VERSION = "cognitive_progression_v1"
@@ -60,6 +58,15 @@ def _observations(trend: str, dominant_level: int | None) -> list[str]:
     return observations
 
 
+def _analyzed_at(interactions: list[dict]) -> float:
+    timestamps = [
+        float(interaction["timestamp"])
+        for interaction in interactions
+        if interaction.get("timestamp") is not None
+    ]
+    return max(timestamps) if timestamps else 0.0
+
+
 def analyze_cognitive_progression(interactions: list[dict]) -> dict:
     """Summarize DOK distribution, dominant level, and recent progression."""
     levels = _levels(interactions)
@@ -69,7 +76,7 @@ def analyze_cognitive_progression(interactions: list[dict]) -> dict:
 
     return {
         "analysis_version": _ANALYSIS_VERSION,
-        "analyzed_at": time.time(),
+        "analyzed_at": _analyzed_at(interactions),
         "sample_size": len(levels),
         "dominant_level": dominant_level,
         "trend": trend,

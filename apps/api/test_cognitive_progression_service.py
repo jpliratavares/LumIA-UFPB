@@ -39,6 +39,17 @@ def test_analyzer_reports_dominant_level_and_recent_upward_trend():
     assert result["observations"]
 
 
+def test_analyzer_is_deterministic_for_same_input_rows():
+    interactions = [
+        interaction(1),
+        interaction(2),
+        interaction(3),
+        interaction(4),
+    ]
+
+    assert analyze_cognitive_progression(interactions) == analyze_cognitive_progression(interactions)
+
+
 @pytest.mark.parametrize("level", [0, 5, "2.9", True, False])
 def test_invalid_dok_levels_are_rejected(level):
     with pytest.raises(ValueError):

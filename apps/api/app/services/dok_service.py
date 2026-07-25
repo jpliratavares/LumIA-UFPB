@@ -3,9 +3,12 @@ from dataclasses import dataclass
 import json
 import unicodedata
 
-from app.config import GROQ_API_KEY
-from app.prompts.dok import build_dok_messages
+from app.config import GROQ_API_KEY, GROQ_MODEL
+from app.prompts.dok import DOK_PROMPT_VERSION, build_dok_messages
 from app.services.llm_service import _call_groq, _get_groq_client
+
+
+DOK_METHODOLOGY_VERSION = "webb_dok_cognitive_load_v1"
 
 
 @dataclass(frozen=True)
@@ -14,6 +17,9 @@ class DOKClassification:
     confidence: float
     rationale: str
     source: str
+    methodology_version: str
+    prompt_version: str | None
+    classifier_model: str | None
 
 
 def _normalize_text(value: str) -> str:
@@ -27,16 +33,54 @@ def _normalize_text(value: str) -> str:
 
 def _heuristic_classify(question: str) -> DOKClassification:
     text = _normalize_text(question)
-    rules = (
-        (4, ("investigacao", "investigue", "crie", "projeto", "desenvolva", "planeje"), "A pergunta solicita criacao ou investigacao estendida."),
-        (3, ("justifique", "analise", "avalie", "argumente", "demonstre"), "A pergunta exige analise, justificativa ou raciocinio estrategico."),
-        (2, ("explique", "compare", "diferenca", "aplique", "calcule", "resolva"), "A pergunta solicita explicacao, comparacao ou aplicacao de habilidade."),
-        (1, ("o que e", "o que sao", "defina", "qual e", "liste", "identifique"), "A pergunta solicita recordacao ou definicao."),
+    stripped_question = question.strip()
+    has_clause_boundary = any(
+        separator in stripped_question[:-1]
+        for separator in (".", ";", ":", "?", "!", "\n")
     )
-    for level, markers, rationale in rules:
-        if any(marker in text for marker in markers):
-            return DOKClassification(level, 0.8, rationale, "heuristic")
-    return DOKClassification(2, 0.45, "Sem marcador explicito; classificado no nivel intermediario.", "heuristic")
+    direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
+    non_recall_markers = (
+        "explique", "explica", "diferenca", "compare", "comparar", "justifique",
+        "justificativa", "evidencia", "evidencias", "conclusao", "converge",
+        "metodo", "metodos", "porque", "como", "aplique", "calcule", "resolva",
+        "analise", "avalie", "relacione", "demonstre", "demonstracao", "prove",
+        "prova", "derive", "derivacao", "procedimento", "passo", "estrategia",
+        "planeje", "planejamento", "sintese", "investigue", "investigacao",
+    )
+    recall_marker = next(
+        (marker for marker in direct_recall_markers if text.startswith(f"{marker} ")),
+        None,
+    )
+    recall_subject = text.removeprefix(recall_marker).strip() if recall_marker else ""
+    recall_words = set(recall_subject.split())
+    is_clear_recall_only = (
+        recall_marker is not None
+        and bool(recall_subject)
+        and not has_clause_boundary
+        and not recall_words.intersection(non_recall_markers)
+        and not recall_words.intersection(("e", "ou", "tambem"))
+        and recall_subject not in ("a resposta", "a solucao", "isso", "isto")
+    )
+    if is_clear_recall_only:
+        return DOKClassification(
+            1,
+            0.6,
+            "Pergunta de recordacao direta claramente identificada pelo fallback.",
+            "heuristic",
+            DOK_METHODOLOGY_VERSION,
+            None,
+            None,
+        )
+
+    return DOKClassification(
+        2,
+        0.35,
+        "Fallback incerto; sem evidencia suficiente para um nivel mais extremo.",
+        "heuristic",
+        DOK_METHODOLOGY_VERSION,
+        None,
+        None,
+    )
 
 
 async def classify_dok(
@@ -67,6 +111,14 @@ async def classify_dok(
             raise ValueError("Invalid DOK confidence")
         if not 0.0 <= float(confidence) <= 1.0 or not isinstance(rationale, str):
             raise ValueError("Invalid DOK payload")
-        return DOKClassification(level, float(confidence), rationale, "groq")
+        return DOKClassification(
+            level,
+            float(confidence),
+            rationale,
+            "groq",
+            DOK_METHODOLOGY_VERSION,
+            DOK_PROMPT_VERSION,
+            GROQ_MODEL,
+        )
     except Exception:
         return _heuristic_classify(question)
