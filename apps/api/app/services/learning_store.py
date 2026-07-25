@@ -643,11 +643,40 @@ def upsert_student(
         )
 
 
-def get_student(student_id: str) -> dict | None:
+def get_student_by_user_id(user_id: str) -> dict | None:
     with _connect() as connection:
         return _row_to_dict(
-            connection.execute("SELECT * FROM students WHERE student_id = ?", (student_id,)).fetchone()
+            connection.execute("SELECT * FROM students WHERE student_id = ?", (user_id,)).fetchone()
         )
+
+
+def get_student_by_profile_id(profile_id: str) -> dict | None:
+    with _connect() as connection:
+        return _row_to_dict(
+            connection.execute("SELECT * FROM students WHERE profile_id = ?", (profile_id,)).fetchone()
+        )
+
+
+def resolve_profile_id(user_id: str) -> str | None:
+    student = get_student_by_user_id(user_id)
+    return student["profile_id"] if student is not None else None
+
+
+def ensure_student_for_user(user_id: str, subjects: list[str]) -> dict:
+    student = get_student_by_user_id(user_id)
+    if student is not None:
+        return student
+    return upsert_student(
+        student_id=user_id,
+        sigaa_user_id=user_id,
+        name=user_id,
+        role="student",
+        subjects=subjects,
+    )
+
+
+def get_student(student_id: str) -> dict | None:
+    return get_student_by_user_id(student_id)
 
 
 def save_student_interaction(
@@ -704,7 +733,9 @@ def save_student_interaction(
         )
 
 
-def list_student_interactions(student_id: str, limit: int | None = 100) -> list[dict]:
+def list_student_interactions_by_profile_id(
+    profile_id: str, limit: int | None = 100
+) -> list[dict]:
     effective_limit = -1 if limit is None else max(0, limit)
     with _connect() as connection:
         rows = connection.execute(
@@ -712,15 +743,22 @@ def list_student_interactions(student_id: str, limit: int | None = 100) -> list[
             SELECT * FROM (
                 SELECT *
                 FROM student_interactions
-                WHERE student_id = ?
+                WHERE profile_id = ?
                 ORDER BY timestamp DESC
                 LIMIT ?
             )
             ORDER BY timestamp ASC
             """,
-            (student_id, effective_limit),
+            (profile_id, effective_limit),
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+def list_student_interactions(student_id: str, limit: int | None = 100) -> list[dict]:
+    profile_id = resolve_profile_id(student_id)
+    if profile_id is None:
+        return []
+    return list_student_interactions_by_profile_id(profile_id, limit=limit)
 
 
 def save_student_learning_profile(
@@ -767,13 +805,20 @@ def save_student_learning_profile(
         )
 
 
-def get_student_learning_profile(student_id: str) -> dict | None:
+def get_student_learning_profile_by_profile_id(profile_id: str) -> dict | None:
     with _connect() as connection:
         return _row_to_dict(
             connection.execute(
-                "SELECT * FROM student_learning_profiles WHERE student_id = ?", (student_id,)
+                "SELECT * FROM student_learning_profiles WHERE profile_id = ?", (profile_id,)
             ).fetchone()
         )
+
+
+def get_student_learning_profile(student_id: str) -> dict | None:
+    profile_id = resolve_profile_id(student_id)
+    if profile_id is None:
+        return None
+    return get_student_learning_profile_by_profile_id(profile_id)
 
 
 def rebuild_learning_profile(
@@ -786,16 +831,17 @@ def rebuild_learning_profile(
         build_dok_distribution,
     )
 
-    student = get_student(student_id)
-    if student is None:
+    profile_id = resolve_profile_id(student_id)
+    if profile_id is None:
         return None
 
-    interactions = list_student_interactions(student_id, limit=None)
+    student = get_student_by_profile_id(profile_id)
+    interactions = list_student_interactions_by_profile_id(profile_id, limit=None)
     cognitive_profile = analyze_cognitive_progression(interactions)
     dok_distribution = build_dok_distribution(interactions)
     return save_student_learning_profile(
-        student_id=student_id,
-        profile_id=student["profile_id"],
+        student_id=student["student_id"],
+        profile_id=profile_id,
         cognitive_profile=cognitive_profile,
         dok_distribution=dok_distribution,
         analysis_version=cognitive_profile["analysis_version"],

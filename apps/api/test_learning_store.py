@@ -51,6 +51,64 @@ def test_upsert_student_generates_and_reuses_profile_id(tmp_path):
     assert json.loads(second["subjects_json"]) == ["CALCULO_I", "FISICA_I"]
 
 
+def test_profile_identity_helpers_resolve_user_boundary_and_profile_reads(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+
+    assert learning_store.resolve_profile_id("alice") == student["profile_id"]
+    assert learning_store.resolve_profile_id("missing") is None
+    assert learning_store.get_student_by_user_id("alice")["profile_id"] == student["profile_id"]
+    assert (
+        learning_store.get_student_by_profile_id(student["profile_id"])["student_id"] == "alice"
+    )
+
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="O que e derivada?",
+        answer="Answer",
+        dok_level=1,
+        dok_confidence=0.6,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-1",
+    )
+
+    interactions = learning_store.list_student_interactions_by_profile_id(student["profile_id"])
+    assert len(interactions) == 1
+    assert interactions[0]["profile_id"] == student["profile_id"]
+
+
+def test_profile_identity_helpers_create_students_and_read_profile_cache(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+
+    first = learning_store.ensure_student_for_user("alice", ["CALCULO_I"])
+    second = learning_store.ensure_student_for_user("alice", ["FISICA_I"])
+    profile = learning_store.save_student_learning_profile(
+        student_id="alice",
+        profile_id=first["profile_id"],
+        cognitive_profile={"observations": []},
+        dok_distribution={"total": 0},
+        analysis_version="cognitive_progression_v1",
+        model="test-model",
+        lumia_version="test-version",
+    )
+
+    assert first["profile_id"] == second["profile_id"]
+    assert first["sigaa_user_id"] == "alice"
+    assert first["name"] == "alice"
+    assert first["role"] == "student"
+    assert (
+        learning_store.get_student_learning_profile_by_profile_id(first["profile_id"])
+        == profile
+    )
+
+
 def test_student_interaction_round_trips_and_orders_by_timestamp(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = learning_store.upsert_student(
