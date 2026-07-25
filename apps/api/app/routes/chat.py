@@ -19,12 +19,11 @@ from app.security import require_user_id, validate_path_component
 from app.config import LUMIA_VERSION
 from app.services.learning_store import (
     get_student,
-    rebuild_learning_profile,
-    save_pipeline_metrics,
-    save_student_interaction,
     upsert_student,
 )
+from app.services.learning_recording_service import record_learning_interaction
 from app.services.llm_service import _estimate_tokens, answer_with_groq
+from app.services.pipeline_observer import save_pipeline_observation
 from app.services.question_analysis_service import analyze_question
 from app.services.questions_service import save_question
 from app.services.materials_service import list_subject_files as get_subject_files
@@ -92,6 +91,7 @@ def _get_or_create_student(user_id: str, subjects: list[str]) -> dict:
 def _save_metrics(
     trace_id: str,
     user_id: str,
+    profile_id: str | None,
     chat_id: str,
     subject: str,
     started_at: float,
@@ -100,17 +100,24 @@ def _save_metrics(
     status: str,
     model: str | None,
     interaction_id: str | None,
+    stage_statuses: dict,
+    classifier_metadata: dict,
+    analysis_metadata: dict,
 ) -> None:
     try:
-        save_pipeline_metrics(
+        save_pipeline_observation(
             trace_id=trace_id,
-            student_id=user_id,
+            user_id=user_id,
+            profile_id=profile_id,
             chat_id=chat_id,
             subject=subject,
             pipeline_times={"total": time.perf_counter() - started_at},
             tokens=tokens,
             processing_times=processing_times,
-            status=status,
+            request_status=status,
+            stage_statuses=stage_statuses,
+            classifier_metadata=classifier_metadata,
+            analysis_metadata=analysis_metadata,
             model=model,
             lumia_version=LUMIA_VERSION,
             interaction_id=interaction_id,
@@ -241,6 +248,9 @@ async def send_message(
     started_at = time.perf_counter()
     trace_id = str(uuid.uuid4())
     processing_times: dict[str, float] = {}
+    stage_statuses: dict = {}
+    classifier_metadata: dict = {}
+    student: dict | None = None
     user_id = validate_path_component(user_id)
 
     can_use, msg = check_token_limit(user_id)
@@ -277,6 +287,8 @@ async def send_message(
     query_expandida = analysis.expanded_query
     interaction_semantics = analysis.semantics
     processing_times.update(analysis.processing_times)
+    stage_statuses = dict(analysis.stage_statuses)
+    classifier_metadata = dict(analysis.classifier_metadata)
 
     if prompt_tipo == "quick":
         # Resposta rápida sem indexar/buscar
@@ -301,6 +313,7 @@ async def send_message(
             _save_metrics(
                 trace_id,
                 user_id,
+                student["profile_id"] if student is not None else None,
                 chat_id,
                 subject,
                 started_at,
@@ -309,6 +322,12 @@ async def send_message(
                 "error",
                 None,
                 None,
+                stage_statuses,
+                classifier_metadata,
+                {
+                    "interaction_status": "skipped",
+                    "profile_status": "skipped",
+                },
             )
             logger.exception("Chat: falha no RAG para %s: %s", subject, exc)
             raise HTTPException(
@@ -335,6 +354,7 @@ async def send_message(
         _save_metrics(
             trace_id,
             user_id,
+            student["profile_id"] if student is not None else None,
             chat_id,
             subject,
             started_at,
@@ -343,6 +363,12 @@ async def send_message(
             "groq_error",
             model_used,
             None,
+            stage_statuses,
+            classifier_metadata,
+            {
+                "interaction_status": "skipped",
+                "profile_status": "skipped",
+            },
         )
         logger.warning("Chat: erro Groq para %s; retornando sem fallback", subject)
         return MessageResponse(
@@ -368,12 +394,14 @@ async def send_message(
 
     persistence_status = "success"
     interaction_id = None
+    profile_status = "skipped"
+    interaction_status = "skipped"
     try:
         if student is None:
             student = _get_or_create_student(user_id, allowed_subjects)
-        saved_interaction = save_student_interaction(
-            student_id=user_id,
+        record_result = record_learning_interaction(
             profile_id=student["profile_id"],
+            user_id=user_id,
             chat_id=chat_id,
             question=body.message,
             answer=answer,
@@ -386,7 +414,7 @@ async def send_message(
             dok_rationale=dok.rationale,
             theme=theme,
             subject=subject,
-            model=model_used,
+            answer_model=model_used,
             lumia_version=LUMIA_VERSION,
             trace_id=trace_id,
             interaction_type=interaction_semantics.kind,
@@ -394,13 +422,11 @@ async def send_message(
             interaction_type_reason=interaction_semantics.reason,
             learning_eligible=interaction_semantics.learning_eligible,
         )
-        interaction_id = saved_interaction["interaction_id"]
-        if interaction_semantics.learning_eligible:
-            rebuild_learning_profile(
-                user_id,
-                model=model_used,
-                lumia_version=LUMIA_VERSION,
-            )
+        interaction_id = record_result.interaction_id
+        interaction_status = record_result.interaction_status
+        profile_status = record_result.profile_status
+        if interaction_status != "success":
+            persistence_status = "persistence_error"
     except Exception as exc:
         persistence_status = "persistence_error"
         logger.warning("Falha ao persistir aprendizagem do chat: %s", exc)
@@ -408,6 +434,7 @@ async def send_message(
         _save_metrics(
             trace_id,
             user_id,
+            student["profile_id"] if student is not None else None,
             chat_id,
             subject,
             started_at,
@@ -416,6 +443,12 @@ async def send_message(
             persistence_status,
             model_used,
             interaction_id,
+            stage_statuses,
+            classifier_metadata,
+            {
+                "interaction_status": interaction_status,
+                "profile_status": profile_status,
+            },
         )
 
     logger.info("Chat: resposta enviada para %s (modelo: %s)", subject, model_used)

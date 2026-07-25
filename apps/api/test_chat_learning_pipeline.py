@@ -80,8 +80,9 @@ def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, 
     assert profile is not None
     with sqlite3.connect(db_path) as connection:
         row = connection.execute(
-            "select trace_id, status, interaction_id, pipeline_times_json, tokens_json, processing_times_json "
-            "from pipeline_metrics"
+            "select trace_id, status, interaction_id, pipeline_times_json, tokens_json, "
+            "processing_times_json, stage_statuses_json, classifier_metadata_json, "
+            "analysis_metadata_json from pipeline_metrics"
         ).fetchone()
     assert row[0] == data["trace_id"]
     assert row[1] == "success"
@@ -95,6 +96,13 @@ def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, 
     assert processing_times["dok_classification"] >= 0
     assert processing_times["prompt_classification"] >= 0
     assert processing_times["answer_generation"] >= 0
+    assert json.loads(row[6])["dok_classification"] == "success"
+    classifier_metadata = json.loads(row[7])
+    assert classifier_metadata["dok_source"] == "test"
+    assert classifier_metadata["interaction_type"] == "academic"
+    analysis_metadata = json.loads(row[8])
+    assert analysis_metadata["interaction_status"] == "success"
+    assert analysis_metadata["profile_status"] == "rebuilt"
 
 
 def test_operational_chat_interaction_does_not_rebuild_learning_profile(monkeypatch, tmp_path):
@@ -272,11 +280,11 @@ def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch,
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Resposta teste", None, "test-model"
 
-    def fail_interaction(**kwargs):
+    def fail_record(**kwargs):
         raise RuntimeError("database write failed")
 
     monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
-    monkeypatch.setattr("app.routes.chat.save_student_interaction", fail_interaction)
+    monkeypatch.setattr("app.routes.chat.record_learning_interaction", fail_record)
 
     client = TestClient(app)
     response = client.post(
