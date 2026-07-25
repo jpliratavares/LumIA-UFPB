@@ -8,6 +8,12 @@ from app.config import LEARNING_DB_PATH
 
 
 _db_path = Path(LEARNING_DB_PATH)
+_LEARNING_TABLES = (
+    "students",
+    "student_interactions",
+    "student_learning_profiles",
+    "pipeline_metrics",
+)
 
 
 def _connect() -> sqlite3.Connection:
@@ -26,75 +32,241 @@ def _json(value: dict | list) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _create_current_tables(connection: sqlite3.Connection) -> None:
+    for statement in (
+        """
+        CREATE TABLE IF NOT EXISTS students (
+            profile_id TEXT PRIMARY KEY,
+            student_id TEXT NOT NULL UNIQUE,
+            sigaa_user_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            subjects_json TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS student_interactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            interaction_id TEXT NOT NULL UNIQUE,
+            student_id TEXT NOT NULL,
+            profile_id TEXT NOT NULL REFERENCES students(profile_id),
+            chat_id TEXT NOT NULL,
+            question TEXT NOT NULL,
+            answer TEXT NOT NULL,
+            dok_level INTEGER NOT NULL,
+            dok_confidence REAL NOT NULL,
+            theme TEXT,
+            subject TEXT,
+            timestamp REAL NOT NULL,
+            model TEXT,
+            lumia_version TEXT,
+            trace_id TEXT
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS student_learning_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL UNIQUE,
+            profile_id TEXT NOT NULL UNIQUE REFERENCES students(profile_id),
+            cognitive_profile_json TEXT NOT NULL,
+            dok_distribution_json TEXT NOT NULL,
+            analysis_version TEXT NOT NULL,
+            model TEXT,
+            lumia_version TEXT,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS pipeline_metrics (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            trace_id TEXT NOT NULL UNIQUE,
+            student_id TEXT NOT NULL,
+            chat_id TEXT,
+            subject TEXT,
+            pipeline_times_json TEXT NOT NULL,
+            tokens_json TEXT NOT NULL,
+            processing_times_json TEXT NOT NULL,
+            status TEXT NOT NULL,
+            model TEXT,
+            lumia_version TEXT,
+            interaction_id TEXT REFERENCES student_interactions(interaction_id),
+            created_at REAL NOT NULL
+        )
+        """,
+    ):
+        connection.execute(statement)
+
+
+def _table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    return {
+        row["name"]
+        for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
+    }
+
+
+def _has_foreign_key(
+    connection: sqlite3.Connection,
+    table: str,
+    column: str,
+    parent_table: str,
+    parent_column: str,
+) -> bool:
+    return any(
+        row["from"] == column
+        and row["table"] == parent_table
+        and row["to"] == parent_column
+        for row in connection.execute(f"PRAGMA foreign_key_list({table})").fetchall()
+    )
+
+
+def _is_current_schema(connection: sqlite3.Connection) -> bool:
+    tables = {
+        row["name"]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    if not set(_LEARNING_TABLES).issubset(tables):
+        return False
+
+    student_columns = connection.execute("PRAGMA table_info(students)").fetchall()
+    profile_id_column = next(
+        (column for column in student_columns if column["name"] == "profile_id"), None
+    )
+    return (
+        profile_id_column is not None
+        and profile_id_column["pk"] == 1
+        and "interaction_id" in _table_columns(connection, "pipeline_metrics")
+        and _has_foreign_key(
+            connection, "student_interactions", "profile_id", "students", "profile_id"
+        )
+        and _has_foreign_key(
+            connection, "student_learning_profiles", "profile_id", "students", "profile_id"
+        )
+        and _has_foreign_key(
+            connection, "pipeline_metrics", "interaction_id", "student_interactions", "interaction_id"
+        )
+    )
+
+
+def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
+    existing_tables = {
+        row["name"]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+        if row["name"] in _LEARNING_TABLES
+    }
+    legacy_tables = {table: f"_legacy_{table}" for table in existing_tables}
+
+    connection.execute("PRAGMA foreign_keys = OFF")
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        for table, legacy_table in legacy_tables.items():
+            connection.execute(f"ALTER TABLE {table} RENAME TO {legacy_table}")
+        _create_current_tables(connection)
+
+        if "students" in legacy_tables:
+            legacy_students = legacy_tables["students"]
+            connection.execute(
+                f"""
+                INSERT OR IGNORE INTO students
+                    (profile_id, student_id, sigaa_user_id, name, role, subjects_json,
+                     created_at, updated_at)
+                SELECT profile_id, student_id, sigaa_user_id, name, role, subjects_json,
+                       created_at, updated_at
+                FROM {legacy_students}
+                WHERE profile_id IS NOT NULL AND student_id IS NOT NULL
+                ORDER BY rowid
+                """
+            )
+
+        if "student_interactions" in legacy_tables:
+            legacy_interactions = legacy_tables["student_interactions"]
+            connection.execute(
+                f"""
+                INSERT OR IGNORE INTO student_interactions
+                    (interaction_id, student_id, profile_id, chat_id, question, answer,
+                     dok_level, dok_confidence, theme, subject, timestamp, model,
+                     lumia_version, trace_id)
+                SELECT interaction_id, interaction.student_id, interaction.profile_id,
+                       chat_id, question, answer, dok_level, dok_confidence, theme,
+                       subject, timestamp, model, lumia_version, trace_id
+                FROM {legacy_interactions} AS interaction
+                JOIN students ON students.profile_id = interaction.profile_id
+                ORDER BY interaction.rowid
+                """
+            )
+
+        if "student_learning_profiles" in legacy_tables:
+            legacy_profiles = legacy_tables["student_learning_profiles"]
+            connection.execute(
+                f"""
+                INSERT OR IGNORE INTO student_learning_profiles
+                    (student_id, profile_id, cognitive_profile_json, dok_distribution_json,
+                     analysis_version, model, lumia_version, created_at, updated_at)
+                SELECT profile.student_id, profile.profile_id, profile.cognitive_profile_json,
+                       profile.dok_distribution_json, profile.analysis_version, profile.model,
+                       profile.lumia_version, profile.created_at, profile.updated_at
+                FROM {legacy_profiles} AS profile
+                JOIN students ON students.profile_id = profile.profile_id
+                ORDER BY profile.rowid
+                """
+            )
+
+        if "pipeline_metrics" in legacy_tables:
+            legacy_metrics = legacy_tables["pipeline_metrics"]
+            legacy_columns = _table_columns(connection, legacy_metrics)
+            interaction_id = (
+                "CASE WHEN EXISTS ("
+                "SELECT 1 FROM student_interactions "
+                "WHERE student_interactions.interaction_id = metric.interaction_id"
+                ") THEN metric.interaction_id END"
+                if "interaction_id" in legacy_columns
+                else "NULL"
+            )
+            connection.execute(
+                f"""
+                INSERT OR IGNORE INTO pipeline_metrics
+                    (trace_id, student_id, chat_id, subject, pipeline_times_json,
+                     tokens_json, processing_times_json, status, model, lumia_version,
+                     interaction_id, created_at)
+                SELECT trace_id, student_id, chat_id, subject, pipeline_times_json,
+                       tokens_json, processing_times_json, status, model, lumia_version,
+                       {interaction_id}, created_at
+                FROM {legacy_metrics} AS metric
+                ORDER BY metric.rowid
+                """
+            )
+
+        for legacy_table in legacy_tables.values():
+            connection.execute(f"DROP TABLE {legacy_table}")
+        connection.execute("COMMIT")
+    except Exception:
+        connection.execute("ROLLBACK")
+        raise
+    finally:
+        connection.execute("PRAGMA foreign_keys = ON")
+
+
 def init_learning_store(db_path: Path | str | None = None) -> None:
     global _db_path
     if db_path is not None:
         _db_path = Path(db_path)
     with _connect() as connection:
-        connection.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS students (
-                profile_id TEXT PRIMARY KEY,
-                student_id TEXT NOT NULL UNIQUE,
-                sigaa_user_id TEXT NOT NULL,
-                name TEXT NOT NULL,
-                role TEXT NOT NULL,
-                subjects_json TEXT NOT NULL,
-                created_at REAL NOT NULL,
-                updated_at REAL NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS student_interactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                interaction_id TEXT NOT NULL UNIQUE,
-                student_id TEXT NOT NULL,
-                profile_id TEXT NOT NULL REFERENCES students(profile_id),
-                chat_id TEXT NOT NULL,
-                question TEXT NOT NULL,
-                answer TEXT NOT NULL,
-                dok_level INTEGER NOT NULL,
-                dok_confidence REAL NOT NULL,
-                theme TEXT,
-                subject TEXT,
-                timestamp REAL NOT NULL,
-                model TEXT,
-                lumia_version TEXT,
-                trace_id TEXT
-            );
-            CREATE TABLE IF NOT EXISTS student_learning_profiles (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                student_id TEXT NOT NULL UNIQUE,
-                profile_id TEXT NOT NULL UNIQUE REFERENCES students(profile_id),
-                cognitive_profile_json TEXT NOT NULL,
-                dok_distribution_json TEXT NOT NULL,
-                analysis_version TEXT NOT NULL,
-                model TEXT,
-                lumia_version TEXT,
-                created_at REAL NOT NULL,
-                updated_at REAL NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS pipeline_metrics (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                trace_id TEXT NOT NULL UNIQUE,
-                student_id TEXT NOT NULL,
-                chat_id TEXT,
-                subject TEXT,
-                pipeline_times_json TEXT NOT NULL,
-                tokens_json TEXT NOT NULL,
-                processing_times_json TEXT NOT NULL,
-                status TEXT NOT NULL,
-                model TEXT,
-                lumia_version TEXT,
-                interaction_id TEXT REFERENCES student_interactions(interaction_id),
-                created_at REAL NOT NULL
-            );
-            """
-        )
-        columns = {
+        existing_tables = {
             row["name"]
-            for row in connection.execute("PRAGMA table_info(pipeline_metrics)").fetchall()
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
         }
-        if "interaction_id" not in columns:
-            connection.execute("ALTER TABLE pipeline_metrics ADD COLUMN interaction_id TEXT")
+        if not set(_LEARNING_TABLES).intersection(existing_tables):
+            _create_current_tables(connection)
+        elif not _is_current_schema(connection):
+            _migrate_legacy_schema(connection)
 
 
 def upsert_student(

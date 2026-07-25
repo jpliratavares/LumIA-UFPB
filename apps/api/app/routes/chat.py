@@ -18,17 +18,12 @@ from app.schemas import (
 from app.security import require_user_id, validate_path_component
 from app.config import LUMIA_VERSION
 from app.services.analytics_service import categorize_question
-from app.services.cognitive_progression_service import (
-    analyze_cognitive_progression,
-    build_dok_distribution,
-)
 from app.services.dok_service import classify_dok
 from app.services.learning_store import (
     get_student,
-    list_student_interactions,
+    rebuild_learning_profile,
     save_pipeline_metrics,
     save_student_interaction,
-    save_student_learning_profile,
     upsert_student,
 )
 from app.services.llm_service import _estimate_tokens, answer_with_groq, classify_prompt
@@ -397,14 +392,8 @@ async def send_message(
             trace_id=trace_id,
         )
         interaction_id = saved_interaction["interaction_id"]
-        interactions = list_student_interactions(user_id)
-        cognitive_profile = analyze_cognitive_progression(interactions)
-        save_student_learning_profile(
-            student_id=user_id,
-            profile_id=student["profile_id"],
-            cognitive_profile=cognitive_profile,
-            dok_distribution=build_dok_distribution(interactions),
-            analysis_version=cognitive_profile["analysis_version"],
+        rebuild_learning_profile(
+            user_id,
             model=model_used,
             lumia_version=LUMIA_VERSION,
         )

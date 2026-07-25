@@ -28,6 +28,12 @@ def _normalize_text(value: str) -> str:
 def _heuristic_classify(question: str) -> DOKClassification:
     text = _normalize_text(question)
     direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
+    complex_task_markers = (
+        "explique", "explica", "diferenca", "compare", "comparar", "justifique",
+        "justificativa", "evidencia", "evidencias", "conclusao", "converge",
+        "metodo", "metodos", "porque", "como", "aplique", "calcule", "resolva",
+        "analise", "avalie", "relacione",
+    )
     long_horizon_markers = ("projeto", "investigacao", "ao longo", "planeje", "desenvolva")
     task_action_markers = ("crie", "desenvolva", "investigue", "planeje")
     extended_work_markers = ("semestre", "varias etapas", "comparando tres", "pesquisa", "plano")
@@ -39,7 +45,12 @@ def _heuristic_classify(question: str) -> DOKClassification:
     ):
         return DOKClassification(4, 0.6, "Pergunta de investigacao estendida claramente identificada pelo fallback.", "heuristic")
 
-    if any(marker in text for marker in direct_recall_markers):
+    words = set(text.split())
+    is_direct_recall = any(
+        text == marker or text.startswith(f"{marker} ")
+        for marker in direct_recall_markers
+    ) and not words.intersection(complex_task_markers)
+    if is_direct_recall:
         return DOKClassification(1, 0.6, "Pergunta de recordacao direta claramente identificada pelo fallback.", "heuristic")
 
     return DOKClassification(2, 0.35, "Fallback incerto; sem evidencia suficiente para um nivel mais extremo.", "heuristic")

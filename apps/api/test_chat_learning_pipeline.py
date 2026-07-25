@@ -89,6 +89,42 @@ def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, 
     assert processing_times["answer_generation"] >= 0
 
 
+def test_live_chat_profile_uses_complete_interaction_history(monkeypatch, tmp_path):
+    _prepare_chat(monkeypatch, tmp_path)
+    student = learning_store.get_student("alice")
+    for index in range(105):
+        learning_store.save_student_interaction(
+            student_id="alice",
+            profile_id=student["profile_id"],
+            chat_id="chat-1",
+            question=f"Question {index}",
+            answer="Answer",
+            dok_level=1,
+            dok_confidence=0.6,
+            theme=None,
+            subject="CALCULO_I",
+            model="test-model",
+            lumia_version="test-version",
+            trace_id=f"trace-{index}",
+            timestamp=float(index),
+        )
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+
+    response = TestClient(app).post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert response.status_code == 200
+    profile = learning_store.get_student_learning_profile("alice")
+    assert json.loads(profile["dok_distribution_json"])["total"] == 106
+
+
 def test_chat_message_records_groq_error_metrics_and_returns_metadata(monkeypatch, tmp_path):
     db_path = _prepare_chat(monkeypatch, tmp_path, create_student=False)
 

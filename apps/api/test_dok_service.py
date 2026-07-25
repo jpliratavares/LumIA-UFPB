@@ -21,6 +21,36 @@ def test_dok_level_2_for_explain_compare(monkeypatch):
     assert classify("Explique a diferenca entre limite e derivada").level == 2
 
 
+def test_fallback_keeps_mixed_recall_and_explanation_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("O que explica a diferenca entre limite e derivada?")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
+def test_fallback_keeps_comparison_with_identification_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Compare os metodos e identifique qual converge mais rapido.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
+def test_fallback_keeps_identification_with_justification_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Identifique evidencias e justifique a conclusao.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
 def test_fallback_does_not_promote_justification_keyword_to_dok_3(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
 

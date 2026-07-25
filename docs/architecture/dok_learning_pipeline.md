@@ -9,10 +9,10 @@ results.
 
 It contains four tables:
 
-- `students`: one row per student identity. `id` is the integer primary key;
-  `student_id` is unique; and `profile_id` is a unique, stable UUID generated
-  on first login. The row also stores the SIGAA user id, display name, role,
-  enrolled subjects, and timestamps.
+- `students`: one row per student identity. `profile_id` is the primary key
+  and a stable UUID generated on first login; `student_id` is unique. The row
+  also stores the SIGAA user id, display name, role, enrolled subjects, and
+  timestamps.
 - `student_interactions`: one row per persisted chat answer. `id` is the
   integer primary key and `interaction_id` is a unique UUID. `student_id` and
   `profile_id` identify the student, with `profile_id` linked to the parent

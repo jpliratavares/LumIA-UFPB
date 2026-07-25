@@ -328,6 +328,170 @@ def test_foreign_keys_reject_orphan_interaction_and_profile(tmp_path):
         )
 
 
+def test_init_learning_store_migrates_legacy_schema_to_foreign_keys(tmp_path):
+    db_path = tmp_path / "learning.sqlite3"
+    with sqlite3.connect(db_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE students (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id TEXT NOT NULL UNIQUE,
+                sigaa_user_id TEXT NOT NULL,
+                profile_id TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                role TEXT NOT NULL,
+                subjects_json TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE student_interactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                interaction_id TEXT NOT NULL UNIQUE,
+                student_id TEXT NOT NULL,
+                profile_id TEXT NOT NULL,
+                chat_id TEXT NOT NULL,
+                question TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                dok_level INTEGER NOT NULL,
+                dok_confidence REAL NOT NULL,
+                theme TEXT,
+                subject TEXT,
+                timestamp REAL NOT NULL,
+                model TEXT,
+                lumia_version TEXT,
+                trace_id TEXT
+            );
+            CREATE TABLE student_learning_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id TEXT NOT NULL UNIQUE,
+                profile_id TEXT NOT NULL,
+                cognitive_profile_json TEXT NOT NULL,
+                dok_distribution_json TEXT NOT NULL,
+                analysis_version TEXT NOT NULL,
+                model TEXT,
+                lumia_version TEXT,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE pipeline_metrics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trace_id TEXT NOT NULL UNIQUE,
+                student_id TEXT NOT NULL,
+                chat_id TEXT,
+                subject TEXT,
+                pipeline_times_json TEXT NOT NULL,
+                tokens_json TEXT NOT NULL,
+                processing_times_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                model TEXT,
+                lumia_version TEXT,
+                interaction_id TEXT,
+                created_at REAL NOT NULL
+            );
+            """
+        )
+        connection.execute(
+            "INSERT INTO students VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("alice", "alice.sigaa", "profile-alice", "Alice", "student", "[]", 1.0, 1.0),
+        )
+        connection.execute(
+            "INSERT INTO student_interactions VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("interaction-alice", "alice", "profile-alice", "chat-1", "Question", "Answer", 2,
+             0.4, None, "CALCULO_I", 1.0, "test-model", "test-version", "trace-alice"),
+        )
+        connection.execute(
+            "INSERT INTO student_interactions VALUES (2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("interaction-orphan", "missing", "profile-missing", "chat-1", "Question", "Answer", 2,
+             0.4, None, "CALCULO_I", 2.0, "test-model", "test-version", "trace-orphan"),
+        )
+        connection.execute(
+            "INSERT INTO student_learning_profiles VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("alice", "profile-alice", "{}", "{}", "v1", "test-model", "test-version", 1.0, 1.0),
+        )
+        connection.execute(
+            "INSERT INTO student_learning_profiles VALUES (2, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("missing", "profile-missing", "{}", "{}", "v1", "test-model", "test-version", 2.0, 2.0),
+        )
+        connection.execute(
+            """
+                INSERT INTO pipeline_metrics
+                    (id, trace_id, student_id, chat_id, subject, pipeline_times_json,
+                     tokens_json, processing_times_json, status, model, lumia_version,
+                     interaction_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (1, "metric-alice", "alice", "chat-1", "CALCULO_I", "{}", "{}", "{}",
+                 "success", "test-model", "test-version", "interaction-alice", 1.0),
+            )
+
+    learning_store.init_learning_store(db_path)
+    learning_store.init_learning_store(db_path)
+
+    with sqlite3.connect(db_path) as connection:
+        interaction_foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(student_interactions)"
+        ).fetchall()
+        profile_foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(student_learning_profiles)"
+        ).fetchall()
+        metrics_foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(pipeline_metrics)"
+        ).fetchall()
+        assert ("profile_id", "students", "profile_id") in {
+            (row[3], row[2], row[4]) for row in interaction_foreign_keys
+        }
+        assert ("profile_id", "students", "profile_id") in {
+            (row[3], row[2], row[4]) for row in profile_foreign_keys
+        }
+        assert ("interaction_id", "student_interactions", "interaction_id") in {
+            (row[3], row[2], row[4]) for row in metrics_foreign_keys
+        }
+        assert connection.execute(
+            "SELECT interaction_id FROM student_interactions ORDER BY interaction_id"
+        ).fetchall() == [("interaction-alice",)]
+        assert connection.execute(
+            "SELECT student_id FROM student_learning_profiles"
+        ).fetchall() == [("alice",)]
+        assert connection.execute(
+            "SELECT trace_id, interaction_id FROM pipeline_metrics"
+        ).fetchall() == [
+            ("metric-alice", "interaction-alice")
+        ]
+
+    with learning_store._connect() as connection:
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_student_interaction(
+            student_id="missing",
+            profile_id="profile-missing",
+            chat_id="chat-1",
+            question="Question",
+            answer="Answer",
+            dok_level=2,
+            dok_confidence=0.4,
+            theme=None,
+            subject="CALCULO_I",
+            model="test-model",
+            lumia_version="test-version",
+            trace_id="trace-missing",
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_pipeline_metrics(
+            trace_id="metric-orphan",
+            student_id="alice",
+            chat_id="chat-1",
+            subject="CALCULO_I",
+            pipeline_times={},
+            tokens={},
+            processing_times={},
+            status="success",
+            model="test-model",
+            lumia_version="test-version",
+            interaction_id="interaction-missing",
+        )
+
+
 def test_pipeline_metrics_interaction_id_fk_is_enforced_but_nullable(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = learning_store.upsert_student(
