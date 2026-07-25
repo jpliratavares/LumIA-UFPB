@@ -27,16 +27,20 @@ def _normalize_text(value: str) -> str:
 
 def _heuristic_classify(question: str) -> DOKClassification:
     text = _normalize_text(question)
-    rules = (
-        (4, ("investigacao", "investigue", "crie", "projeto", "desenvolva", "planeje"), "A pergunta solicita criacao ou investigacao estendida."),
-        (3, ("justifique", "analise", "avalie", "argumente", "demonstre"), "A pergunta exige analise, justificativa ou raciocinio estrategico."),
-        (2, ("explique", "compare", "diferenca", "aplique", "calcule", "resolva"), "A pergunta solicita explicacao, comparacao ou aplicacao de habilidade."),
-        (1, ("o que e", "o que sao", "defina", "qual e", "liste", "identifique"), "A pergunta solicita recordacao ou definicao."),
-    )
-    for level, markers, rationale in rules:
-        if any(marker in text for marker in markers):
-            return DOKClassification(level, 0.8, rationale, "heuristic")
-    return DOKClassification(2, 0.45, "Sem marcador explicito; classificado no nivel intermediario.", "heuristic")
+    direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
+    long_horizon_markers = ("projeto", "investigacao", "ao longo", "planeje", "desenvolva")
+    extended_work_markers = ("semestre", "varias etapas", "comparando tres", "pesquisa", "plano")
+
+    if any(marker in text for marker in direct_recall_markers):
+        return DOKClassification(1, 0.6, "Pergunta de recordacao direta claramente identificada pelo fallback.", "heuristic")
+
+    if (
+        any(marker in text for marker in long_horizon_markers)
+        and any(marker in text for marker in extended_work_markers)
+    ):
+        return DOKClassification(4, 0.6, "Pergunta de investigacao estendida claramente identificada pelo fallback.", "heuristic")
+
+    return DOKClassification(2, 0.35, "Fallback incerto; sem evidencia suficiente para um nivel mais extremo.", "heuristic")
 
 
 async def classify_dok(

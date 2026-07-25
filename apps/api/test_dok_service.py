@@ -1,5 +1,6 @@
 import asyncio
 
+from app.prompts.dok import build_dok_messages
 from app.services.dok_service import classify_dok
 
 
@@ -20,14 +21,53 @@ def test_dok_level_2_for_explain_compare(monkeypatch):
     assert classify("Explique a diferenca entre limite e derivada").level == 2
 
 
-def test_dok_level_3_for_justify_analyze(monkeypatch):
+def test_fallback_does_not_promote_justification_keyword_to_dok_3(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
-    assert classify("Justifique por que esta funcao nao e continua").level == 3
+
+    result = classify("Justifique sua resposta sobre limites.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
 
 
 def test_dok_level_4_for_design_investigation(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
     assert classify("Crie uma investigacao comparando tres metodos numericos").level == 4
+
+
+def test_fallback_marks_direct_recall_as_dok_1_with_moderate_confidence(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("O que e uma derivada?")
+
+    assert result.level == 1
+    assert 0.5 <= result.confidence <= 0.7
+    assert result.source == "heuristic"
+
+
+def test_fallback_marks_explicit_extended_investigation_as_dok_4(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify(
+        "Desenvolva um projeto de investigacao ao longo do semestre comparando tres metodos numericos."
+    )
+
+    assert result.level == 4
+    assert 0.5 <= result.confidence <= 0.7
+    assert result.source == "heuristic"
+
+
+def test_dok_prompt_classifies_cognitive_load_instead_of_keywords():
+    system_prompt = build_dok_messages("Analise a situacao.")[0]["content"].lower()
+
+    assert "numero de etapas cognitivas" in system_prompt
+    assert "recordacao direta" in system_prompt
+    assert "procedimento conhecido" in system_prompt
+    assert "justificativa, evidencia ou raciocinio estrategico" in system_prompt
+    assert "planejamento ou sintese" in system_prompt
+    assert "investigacao estendida" in system_prompt
+    assert "nao use palavras-chave isoladas" in system_prompt
 
 
 class FakeClient:
