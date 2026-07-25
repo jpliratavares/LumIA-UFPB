@@ -36,6 +36,9 @@ def _prepare_chat(monkeypatch, tmp_path, create_student=True):
             confidence=0.8,
             rationale="deterministic test classification",
             source="test",
+            methodology_version="webb_dok_cognitive_load_v1",
+            prompt_version="test_chat_pipeline_prompt_v1",
+            classifier_model="deterministic-chat-test-classifier",
         )
 
     monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
@@ -67,6 +70,11 @@ def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, 
     interactions = learning_store.list_student_interactions("alice")
     assert len(interactions) == 1
     assert interactions[0]["question"] == "O que e derivada?"
+    assert interactions[0]["dok_source"] == "test"
+    assert interactions[0]["dok_methodology_version"] == "webb_dok_cognitive_load_v1"
+    assert interactions[0]["dok_prompt_version"] == "test_chat_pipeline_prompt_v1"
+    assert interactions[0]["dok_classifier_model"] == "deterministic-chat-test-classifier"
+    assert interactions[0]["dok_rationale"] == "deterministic test classification"
 
     profile = learning_store.get_student_learning_profile("alice")
     assert profile is not None
