@@ -76,6 +76,7 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
             model TEXT,
             lumia_version TEXT,
             trace_id TEXT,
+            UNIQUE(interaction_id, profile_id, student_id),
             FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id)
         )
         """,
@@ -102,7 +103,7 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             trace_id TEXT NOT NULL UNIQUE,
             student_id TEXT NOT NULL,
-            profile_id TEXT REFERENCES students(profile_id),
+            profile_id TEXT NOT NULL REFERENCES students(profile_id),
             chat_id TEXT,
             subject TEXT,
             pipeline_times_json TEXT NOT NULL,
@@ -116,7 +117,9 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
             lumia_version TEXT,
             interaction_id TEXT REFERENCES student_interactions(interaction_id),
             created_at REAL NOT NULL,
-            FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id)
+            FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id),
+            FOREIGN KEY(interaction_id, profile_id, student_id)
+                REFERENCES student_interactions(interaction_id, profile_id, student_id)
         )
         """,
         """
@@ -278,7 +281,13 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
         and _column_is_not_null(connection, "student_interactions", "student_id")
         and _column_is_not_null(connection, "student_learning_profiles", "student_id")
         and _column_is_not_null(connection, "pipeline_metrics", "student_id")
+        and _column_is_not_null(connection, "pipeline_metrics", "profile_id")
         and _has_unique_index(connection, "students", ("profile_id", "student_id"))
+        and _has_unique_index(
+            connection,
+            "student_interactions",
+            ("interaction_id", "profile_id", "student_id"),
+        )
         and _has_foreign_key(
             connection, "student_interactions", "profile_id", "students", "profile_id"
         )
@@ -311,6 +320,13 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
         )
         and _has_foreign_key(
             connection, "pipeline_metrics", "interaction_id", "student_interactions", "interaction_id"
+        )
+        and _has_composite_foreign_key(
+            connection,
+            "pipeline_metrics",
+            ("interaction_id", "profile_id", "student_id"),
+            "student_interactions",
+            ("interaction_id", "profile_id", "student_id"),
         )
     )
 
@@ -525,10 +541,28 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
             legacy_metrics = legacy_tables["pipeline_metrics"]
             legacy_columns = _table_columns(connection, legacy_metrics)
             profile_id = (
-                "metric.profile_id"
+                "COALESCE(metric.profile_id, student.profile_id)"
                 if "profile_id" in legacy_columns
                 else "student.profile_id"
             )
+            identity_matches = []
+            identity_consistency = []
+            if "student_id" in legacy_columns:
+                identity_matches.append(
+                    "(metric.student_id IS NOT NULL AND student.student_id = metric.student_id)"
+                )
+                identity_consistency.append(
+                    "(metric.student_id IS NULL OR student.student_id = metric.student_id)"
+                )
+            if "profile_id" in legacy_columns:
+                identity_matches.append(
+                    "(metric.profile_id IS NOT NULL AND student.profile_id = metric.profile_id)"
+                )
+                identity_consistency.append(
+                    "(metric.profile_id IS NULL OR student.profile_id = metric.profile_id)"
+                )
+            identity_match = " OR ".join(identity_matches) or "0"
+            identity_filter = " AND ".join(identity_consistency) or "1"
             stage_statuses = _sql_column_or_literal(
                 legacy_columns,
                 "stage_statuses_json",
@@ -548,6 +582,8 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                 "CASE WHEN EXISTS ("
                 "SELECT 1 FROM student_interactions "
                 "WHERE student_interactions.interaction_id = metric.interaction_id"
+                f" AND student_interactions.profile_id = {profile_id}"
+                " AND student_interactions.student_id = student.student_id"
                 ") THEN metric.interaction_id END"
                 if "interaction_id" in legacy_columns
                 else "NULL"
@@ -568,10 +604,8 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                        metric.model, metric.lumia_version, {interaction_id}, metric.created_at
                 FROM {legacy_metrics} AS metric
                 JOIN students AS student
-                  ON (
-                    (metric.student_id IS NULL OR student.student_id = metric.student_id)
-                    AND ({profile_id} IS NULL OR student.profile_id = {profile_id})
-                  )
+                  ON ({identity_match})
+                 AND ({identity_filter})
                 WHERE metric.trace_id IS NOT NULL
                 ORDER BY metric.rowid
                 """

@@ -159,6 +159,12 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
     stage_statuses = dict(analysis.stage_statuses)
     classifier_metadata = dict(analysis.classifier_metadata)
 
+    try:
+        student = _get_or_create_student(command.user_id, allowed_subjects)
+    except Exception as exc:
+        logger.warning("Falha ao criar estudante para o chat: %s", exc)
+        student = None
+
     if prompt_tipo == "quick":
         hits = []
         answer_started_at = time.perf_counter()
@@ -208,12 +214,6 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
             command.message, hits, chat["messages"], subject=subject
         )
         processing_times["answer_generation"] = time.perf_counter() - answer_started_at
-
-    try:
-        student = _get_or_create_student(command.user_id, allowed_subjects)
-    except Exception as exc:
-        logger.warning("Falha ao criar estudante para o chat: %s", exc)
-        student = None
 
     tokens = _estimate_pipeline_tokens(command.message, chat["messages"], hits, answer)
 

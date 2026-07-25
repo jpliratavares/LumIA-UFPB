@@ -751,6 +751,61 @@ def test_init_learning_store_migrates_legacy_schema_to_foreign_keys(tmp_path):
         )
 
 
+def test_legacy_migration_drops_unidentified_pipeline_metrics(tmp_path):
+    db_path = tmp_path / "learning.sqlite3"
+    with sqlite3.connect(db_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE students (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id TEXT NOT NULL UNIQUE,
+                sigaa_user_id TEXT NOT NULL,
+                profile_id TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                role TEXT NOT NULL,
+                subjects_json TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE pipeline_metrics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trace_id TEXT NOT NULL UNIQUE,
+                student_id TEXT,
+                profile_id TEXT,
+                chat_id TEXT,
+                subject TEXT,
+                pipeline_times_json TEXT NOT NULL,
+                tokens_json TEXT NOT NULL,
+                processing_times_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                model TEXT,
+                lumia_version TEXT,
+                interaction_id TEXT,
+                created_at REAL NOT NULL
+            );
+            """
+        )
+        connection.execute(
+            "INSERT INTO students VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("alice", "alice.sigaa", "profile-alice", "Alice", "student", "[]", 1.0, 1.0),
+        )
+        connection.execute(
+            """
+            INSERT INTO pipeline_metrics
+                (trace_id, student_id, profile_id, chat_id, subject,
+                 pipeline_times_json, tokens_json, processing_times_json, status,
+                 model, lumia_version, interaction_id, created_at)
+            VALUES ('unidentified-metric', NULL, NULL, 'chat-1', 'CALCULO_I',
+                    '{}', '{}', '{}', 'error', NULL, 'test-version', NULL, 1.0)
+            """
+        )
+
+    learning_store.init_learning_store(db_path)
+
+    with sqlite3.connect(db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM pipeline_metrics").fetchone()[0] == 0
+
+
 def test_pipeline_metrics_interaction_id_fk_is_enforced_but_nullable(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = learning_store.upsert_student(
@@ -813,6 +868,61 @@ def test_pipeline_metrics_interaction_id_fk_is_enforced_but_nullable(tmp_path):
             model="test-model",
             lumia_version="test-version",
             interaction_id="missing-interaction",
+        )
+
+
+def test_pipeline_metrics_requires_profile_identity(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_pipeline_metrics(
+            trace_id="trace-without-profile",
+            student_id="alice",
+            chat_id="chat-1",
+            subject="CALCULO_I",
+            pipeline_times={"total": 0.1},
+            tokens={"total_tokens": 1},
+            processing_times={},
+            status="error",
+            model=None,
+            lumia_version="test-version",
+            interaction_id=None,
+        )
+
+
+def test_pipeline_metrics_rejects_cross_profile_interaction_id(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    alice = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+    bob = learning_store.upsert_student("bob", "bob.sigaa", "Bob", "student", [])
+    bob_interaction = learning_store.save_student_interaction(
+        student_id="bob",
+        profile_id=bob["profile_id"],
+        chat_id="chat-1",
+        question="Question",
+        answer="Answer",
+        dok_level=2,
+        dok_confidence=0.4,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-bob",
+    )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_pipeline_metrics(
+            trace_id="trace-cross-profile",
+            student_id="alice",
+            profile_id=alice["profile_id"],
+            chat_id="chat-1",
+            subject="CALCULO_I",
+            pipeline_times={"total": 0.1},
+            tokens={"total_tokens": 1},
+            processing_times={},
+            status="success",
+            model="test-model",
+            lumia_version="test-version",
+            interaction_id=bob_interaction["interaction_id"],
         )
 
 

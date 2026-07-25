@@ -35,21 +35,25 @@ limits.
   source of truth for learning evidence.
 - `pipeline_metrics`: one row per pipeline trace. `id` is the integer primary
   key and `trace_id` is unique. `student_id`, `profile_id`, `chat_id`, and
-  `subject` link the execution to its student and chat context. The row stores
+  `subject` link the execution to its student and chat context. The pipeline
+  resolves or creates the student before writing metrics, so `profile_id` is
+  required for every metric row. The row stores
   total timing JSON, token metrics JSON, processing timing JSON,
   `stage_statuses_json`, `classifier_metadata_json`, `analysis_metadata_json`,
   request status, model, LumIA version, creation time, and nullable
   `interaction_id`. When an interaction was persisted, `interaction_id` is
-  linked by foreign key to `student_interactions.interaction_id`; it remains
-  `NULL` for failures that occur before interaction persistence.
+  linked by a composite foreign key to the matching
+  `student_interactions(interaction_id, profile_id, student_id)` tuple; it
+  remains `NULL` for failures that occur before interaction persistence.
 
 SQLite foreign keys are enabled for every connection with `PRAGMA
 foreign_keys = ON`. `students.profile_id` is the stable learning-domain parent
 key. Database-enforced foreign keys link interaction and learning-profile rows
-to that parent key, link metric rows to `students.profile_id` when the metric
-has a profile, and link a present pipeline metric `interaction_id` to the
-corresponding student interaction. Composite identity constraints prevent
-child rows from pairing a valid `profile_id` with the wrong `student_id`.
+to that parent key, link metric rows to `students.profile_id`, and link a
+present pipeline metric `interaction_id` to the corresponding student
+interaction for the same `profile_id` and `student_id`. Composite identity
+constraints prevent child rows from pairing a valid `profile_id` with the
+wrong `student_id` or attaching a metric to another student's interaction.
 
 The schema also enforces CHECK constraints for DOK level `1..4`, confidence
 `0..1`, canonical DOK sources, student roles, metric statuses, interaction
@@ -101,9 +105,9 @@ For `POST /chat/{chat_id}/message`, the pipeline proceeds as follows:
    traceability but do not feed the profile or DOK distribution.
 8. `PipelineObserver` persists metrics keyed by `trace_id`, including timing,
    tokens, stage statuses, classifier metadata, analysis metadata, model,
-   LumIA version, status, `profile_id`, and `interaction_id` when available.
-   The response returns the same public shape: answer, retrieval hits when
-   applicable, model, DOK level/confidence, theme, and `trace_id`.
+   LumIA version, status, required `profile_id`, and `interaction_id` when
+   available. The response returns the same public shape: answer, retrieval
+   hits when applicable, model, DOK level/confidence, theme, and `trace_id`.
 
 For a successfully persisted interaction, the same `trace_id` is returned in
 the API response and stored in both `student_interactions` and
@@ -151,6 +155,13 @@ provenance are marked explicitly with `dok_source = "legacy"`,
 semantics default to academic and learning-eligible only for compatibility with
 historical stored evidence; new chat records receive explicit semantic
 classification before persistence.
+
+Legacy pipeline metrics are migrated only when they can be tied
+unambiguously to a known student by `student_id` or `profile_id`. Metrics with
+no identity are dropped instead of being assigned to an arbitrary student.
+Legacy `interaction_id` values are retained only when the referenced
+interaction belongs to the same `profile_id` and `student_id`; otherwise the
+metric is preserved without an interaction link.
 
 ## Operational Notes
 
