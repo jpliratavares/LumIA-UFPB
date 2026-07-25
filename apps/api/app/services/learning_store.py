@@ -698,10 +698,10 @@ def save_student_interaction(
     dok_prompt_version: str | None = None,
     dok_classifier_model: str | None = None,
     dok_rationale: str = "legacy DOK provenance unavailable",
-    interaction_type: str = "legacy",
-    interaction_type_confidence: float = 0.0,
-    interaction_type_reason: str | None = "legacy interaction semantics unavailable",
-    learning_eligible: int = 0,
+    interaction_type: str = "academic",
+    interaction_type_confidence: float = 1.0,
+    interaction_type_reason: str | None = None,
+    learning_eligible: bool = True,
 ) -> dict:
     if type(dok_level) is not int or dok_level not in {1, 2, 3, 4}:
         raise ValueError("dok_level must be between 1 and 4")

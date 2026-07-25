@@ -1,0 +1,105 @@
+from dataclasses import dataclass
+import re
+import unicodedata
+
+
+_OPERATIONAL_MARKERS = (
+    "oi",
+    "ola",
+    "bom dia",
+    "boa tarde",
+    "boa noite",
+    "tudo bem",
+    "obrigado",
+    "obrigada",
+    "login",
+    "acesso",
+    "acessar",
+    "upload",
+    "material",
+    "token",
+    "conta",
+    "perfil",
+    "interface",
+    "tela",
+    "horario",
+    "agenda",
+    "nota",
+    "prazo",
+    "matricula",
+)
+
+_ACADEMIC_MARKERS = (
+    "o que e",
+    "definicao",
+    "explique",
+    "explica",
+    "resolver",
+    "resolva",
+    "calcule",
+    "calcular",
+    "compare",
+    "comparar",
+    "analise",
+    "analisar",
+    "exercicio",
+    "questao",
+    "teorema",
+    "derivada",
+)
+
+
+@dataclass(frozen=True)
+class InteractionSemantics:
+    kind: str
+    confidence: float
+    reason: str
+    learning_eligible: bool
+
+
+def _normalize(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value)
+    without_accents = "".join(
+        character for character in normalized if not unicodedata.combining(character)
+    )
+    return re.sub(r"\s+", " ", without_accents.lower()).strip()
+
+
+def _contains_marker(message: str, markers: tuple[str, ...]) -> str | None:
+    return next((marker for marker in markers if marker in message), None)
+
+
+def classify_interaction_semantics(
+    message: str,
+    subject: str | None = None,
+    recent_messages: list[dict] | None = None,
+    answer_strategy: str | None = None,
+) -> InteractionSemantics:
+    """Classify learning eligibility independently from answer-routing strategy."""
+    del recent_messages, answer_strategy
+
+    normalized_message = _normalize(message)
+    operational_marker = _contains_marker(normalized_message, _OPERATIONAL_MARKERS)
+    if operational_marker:
+        return InteractionSemantics(
+            kind="operational",
+            confidence=0.8,
+            reason=f"operational marker: {operational_marker}",
+            learning_eligible=False,
+        )
+
+    academic_marker = _contains_marker(normalized_message, _ACADEMIC_MARKERS)
+    if academic_marker:
+        return InteractionSemantics(
+            kind="academic",
+            confidence=0.8,
+            reason=f"academic marker: {academic_marker}",
+            learning_eligible=True,
+        )
+
+    return InteractionSemantics(
+        kind="operational",
+        confidence=0.4,
+        reason="ambiguous message defaults to operational",
+        learning_eligible=False,
+    )
