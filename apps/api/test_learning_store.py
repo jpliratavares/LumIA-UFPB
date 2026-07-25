@@ -845,6 +845,7 @@ def test_init_learning_store_upgrades_nullable_v3_identity_links_without_losing_
         connection.execute(
             "INSERT INTO student_interactions SELECT * FROM student_interactions_strict"
         )
+        connection.execute("UPDATE student_interactions SET student_id = NULL")
         connection.execute("DROP TABLE student_interactions_strict")
         connection.execute("ALTER TABLE pipeline_metrics RENAME TO pipeline_metrics_strict")
         connection.execute(
@@ -872,6 +873,7 @@ def test_init_learning_store_upgrades_nullable_v3_identity_links_without_losing_
             """
         )
         connection.execute("INSERT INTO pipeline_metrics SELECT * FROM pipeline_metrics_strict")
+        connection.execute("UPDATE pipeline_metrics SET student_id = NULL")
         connection.execute("DROP TABLE pipeline_metrics_strict")
         learning_store._repair_current_schema_indexes(connection)
         connection.execute("PRAGMA foreign_keys = ON")
@@ -976,10 +978,10 @@ def test_learning_store_rejects_invalid_dok_confidence_type_and_status_direct_sq
             connection.execute(
                 """
                 INSERT INTO student_interactions
-                    (interaction_id, profile_id, chat_id, question, answer, dok_level,
+                    (interaction_id, student_id, profile_id, chat_id, question, answer, dok_level,
                      dok_confidence, dok_source, dok_methodology_version, dok_rationale,
                      interaction_type, interaction_type_confidence, learning_eligible, timestamp)
-                VALUES ('i1', ?, 'chat', 'q', 'a', 5, 0.5, 'heuristic', 'v', 'r',
+                VALUES ('i1', 'alice', ?, 'chat', 'q', 'a', 5, 0.5, 'heuristic', 'v', 'r',
                         'academic', 1.0, 1, 1.0)
                 """,
                 (student["profile_id"],),
@@ -988,10 +990,10 @@ def test_learning_store_rejects_invalid_dok_confidence_type_and_status_direct_sq
             connection.execute(
                 """
                 INSERT INTO student_interactions
-                    (interaction_id, profile_id, chat_id, question, answer, dok_level,
+                    (interaction_id, student_id, profile_id, chat_id, question, answer, dok_level,
                      dok_confidence, dok_source, dok_methodology_version, dok_rationale,
                      interaction_type, interaction_type_confidence, learning_eligible, timestamp)
-                VALUES ('i2', ?, 'chat', 'q', 'a', 2, 1.5, 'heuristic', 'v', 'r',
+                VALUES ('i2', 'alice', ?, 'chat', 'q', 'a', 2, 1.5, 'heuristic', 'v', 'r',
                         'academic', 1.0, 1, 1.0)
                 """,
                 (student["profile_id"],),
@@ -1000,9 +1002,9 @@ def test_learning_store_rejects_invalid_dok_confidence_type_and_status_direct_sq
             connection.execute(
                 """
                 INSERT INTO pipeline_metrics
-                    (trace_id, profile_id, pipeline_times_json, tokens_json,
+                    (trace_id, student_id, profile_id, pipeline_times_json, tokens_json,
                      processing_times_json, status, created_at)
-                VALUES ('t1', ?, '{}', '{}', '{}', 'unknown', 1.0)
+                VALUES ('t1', 'alice', ?, '{}', '{}', '{}', 'unknown', 1.0)
                 """,
                 (student["profile_id"],),
             )

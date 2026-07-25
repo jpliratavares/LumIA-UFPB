@@ -460,7 +460,7 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                      interaction_type, interaction_type_confidence, interaction_type_reason,
                      learning_eligible, theme, subject, timestamp, model, lumia_version,
                      trace_id)
-                SELECT interaction_id, interaction.student_id, interaction.profile_id,
+                SELECT interaction_id, students.student_id, interaction.profile_id,
                        chat_id, question, answer, dok_level, dok_confidence,
                        {dok_source}, {dok_methodology_version}, {dok_prompt_version},
                        {dok_classifier_model}, {dok_rationale}, {interaction_type},
@@ -470,7 +470,10 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                 FROM {legacy_interactions} AS interaction
                 JOIN students
                   ON students.profile_id = interaction.profile_id
-                 AND students.student_id = interaction.student_id
+                 AND (
+                    interaction.student_id IS NULL
+                    OR students.student_id = interaction.student_id
+                 )
                 WHERE dok_level BETWEEN 1 AND 4
                   AND dok_confidence BETWEEN 0 AND 1
                 ORDER BY interaction.rowid
@@ -551,7 +554,7 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                      tokens_json, processing_times_json, stage_statuses_json,
                      classifier_metadata_json, analysis_metadata_json, status, model,
                      lumia_version, interaction_id, created_at)
-                SELECT metric.trace_id, metric.student_id, {profile_id}, metric.chat_id,
+                SELECT metric.trace_id, student.student_id, {profile_id}, metric.chat_id,
                        metric.subject, metric.pipeline_times_json, metric.tokens_json,
                        metric.processing_times_json, {stage_statuses}, {classifier_metadata},
                        {analysis_metadata},
@@ -560,8 +563,10 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                        metric.model, metric.lumia_version, {interaction_id}, metric.created_at
                 FROM {legacy_metrics} AS metric
                 JOIN students AS student
-                  ON student.student_id = metric.student_id
-                 AND ({profile_id} IS NULL OR student.profile_id = {profile_id})
+                  ON (
+                    (metric.student_id IS NULL OR student.student_id = metric.student_id)
+                    AND ({profile_id} IS NULL OR student.profile_id = {profile_id})
+                  )
                 WHERE metric.trace_id IS NOT NULL
                 ORDER BY metric.rowid
                 """
