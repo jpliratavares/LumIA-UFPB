@@ -555,3 +555,119 @@ def test_pipeline_metrics_interaction_id_fk_is_enforced_but_nullable(tmp_path):
             lumia_version="test-version",
             interaction_id="missing-interaction",
         )
+
+
+def test_learning_store_schema_v3_constraints_indexes_and_pragmas(tmp_path):
+    db_path = tmp_path / "learning.sqlite3"
+    learning_store.init_learning_store(db_path)
+
+    with learning_store._connect() as connection:
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        assert connection.execute("PRAGMA busy_timeout").fetchone()[0] >= 1000
+        journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0].lower()
+        assert journal_mode in {"wal", "delete", "truncate", "persist", "memory", "off"}
+
+        interaction_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(student_interactions)")
+        }
+        assert {
+            "dok_source",
+            "dok_methodology_version",
+            "dok_prompt_version",
+            "dok_classifier_model",
+            "dok_rationale",
+            "interaction_type",
+            "interaction_type_confidence",
+            "interaction_type_reason",
+            "learning_eligible",
+        }.issubset(interaction_columns)
+
+        profile_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(student_learning_profiles)")
+        }
+        assert {
+            "source_interaction_count",
+            "source_interaction_hash",
+            "computed_at",
+        }.issubset(profile_columns)
+
+        metric_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(pipeline_metrics)")
+        }
+        assert {
+            "profile_id",
+            "stage_statuses_json",
+            "classifier_metadata_json",
+            "analysis_metadata_json",
+        }.issubset(metric_columns)
+
+        indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(student_interactions)")
+        }
+        assert "idx_student_interactions_profile_type_timestamp" in indexes
+        assert "idx_student_interactions_profile_timestamp" in indexes
+
+
+def test_learning_store_rejects_invalid_dok_confidence_type_and_status_direct_sql(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+
+    with learning_store._connect() as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO student_interactions
+                    (interaction_id, profile_id, chat_id, question, answer, dok_level,
+                     dok_confidence, dok_source, dok_methodology_version, dok_rationale,
+                     interaction_type, interaction_type_confidence, learning_eligible, timestamp)
+                VALUES ('i1', ?, 'chat', 'q', 'a', 5, 0.5, 'heuristic', 'v', 'r',
+                        'academic', 1.0, 1, 1.0)
+                """,
+                (student["profile_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO student_interactions
+                    (interaction_id, profile_id, chat_id, question, answer, dok_level,
+                     dok_confidence, dok_source, dok_methodology_version, dok_rationale,
+                     interaction_type, interaction_type_confidence, learning_eligible, timestamp)
+                VALUES ('i2', ?, 'chat', 'q', 'a', 2, 1.5, 'heuristic', 'v', 'r',
+                        'academic', 1.0, 1, 1.0)
+                """,
+                (student["profile_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO pipeline_metrics
+                    (trace_id, profile_id, pipeline_times_json, tokens_json,
+                     processing_times_json, status, created_at)
+                VALUES ('t1', ?, '{}', '{}', '{}', 'unknown', 1.0)
+                """,
+                (student["profile_id"],),
+            )
+
+
+def test_learning_store_rejects_profile_user_mismatch_when_student_id_is_present(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    alice = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+    learning_store.upsert_student("bob", "bob.sigaa", "Bob", "student", [])
+
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_student_interaction(
+            student_id="bob",
+            profile_id=alice["profile_id"],
+            chat_id="chat-1",
+            question="Question",
+            answer="Answer",
+            dok_level=2,
+            dok_confidence=0.4,
+            theme=None,
+            subject="CALCULO_I",
+            model="test-model",
+            lumia_version="test-version",
+            trace_id="trace-1",
+        )

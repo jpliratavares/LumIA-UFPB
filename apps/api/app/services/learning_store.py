@@ -21,6 +21,8 @@ def _connect() -> sqlite3.Connection:
     connection = sqlite3.connect(_db_path)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 5000")
+    connection.execute("PRAGMA journal_mode = WAL")
     return connection
 
 
@@ -40,29 +42,40 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
             student_id TEXT NOT NULL UNIQUE,
             sigaa_user_id TEXT NOT NULL,
             name TEXT NOT NULL,
-            role TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('student', 'teacher', 'admin')),
             subjects_json TEXT NOT NULL,
             created_at REAL NOT NULL,
-            updated_at REAL NOT NULL
+            updated_at REAL NOT NULL,
+            UNIQUE(profile_id, student_id)
         )
         """,
         """
         CREATE TABLE IF NOT EXISTS student_interactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             interaction_id TEXT NOT NULL UNIQUE,
-            student_id TEXT NOT NULL,
+            student_id TEXT,
             profile_id TEXT NOT NULL REFERENCES students(profile_id),
             chat_id TEXT NOT NULL,
             question TEXT NOT NULL,
             answer TEXT NOT NULL,
-            dok_level INTEGER NOT NULL,
-            dok_confidence REAL NOT NULL,
+            dok_level INTEGER NOT NULL CHECK (dok_level BETWEEN 1 AND 4),
+            dok_confidence REAL NOT NULL CHECK (dok_confidence BETWEEN 0 AND 1),
+            dok_source TEXT NOT NULL CHECK (dok_source IN ('groq', 'heuristic', 'legacy', 'test')),
+            dok_methodology_version TEXT NOT NULL,
+            dok_prompt_version TEXT,
+            dok_classifier_model TEXT,
+            dok_rationale TEXT NOT NULL,
+            interaction_type TEXT NOT NULL CHECK (interaction_type IN ('academic', 'operational', 'legacy')),
+            interaction_type_confidence REAL NOT NULL CHECK (interaction_type_confidence BETWEEN 0 AND 1),
+            interaction_type_reason TEXT,
+            learning_eligible INTEGER NOT NULL CHECK (learning_eligible IN (0, 1)),
             theme TEXT,
             subject TEXT,
             timestamp REAL NOT NULL,
             model TEXT,
             lumia_version TEXT,
-            trace_id TEXT
+            trace_id TEXT,
+            FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id)
         )
         """,
         """
@@ -76,25 +89,42 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
             model TEXT,
             lumia_version TEXT,
             created_at REAL NOT NULL,
-            updated_at REAL NOT NULL
+            updated_at REAL NOT NULL,
+            source_interaction_count INTEGER NOT NULL DEFAULT 0 CHECK (source_interaction_count >= 0),
+            source_interaction_hash TEXT,
+            computed_at REAL,
+            FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id)
         )
         """,
         """
         CREATE TABLE IF NOT EXISTS pipeline_metrics (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             trace_id TEXT NOT NULL UNIQUE,
-            student_id TEXT NOT NULL,
+            student_id TEXT,
+            profile_id TEXT REFERENCES students(profile_id),
             chat_id TEXT,
             subject TEXT,
             pipeline_times_json TEXT NOT NULL,
             tokens_json TEXT NOT NULL,
             processing_times_json TEXT NOT NULL,
-            status TEXT NOT NULL,
+            stage_statuses_json TEXT NOT NULL DEFAULT '{}',
+            classifier_metadata_json TEXT NOT NULL DEFAULT '{}',
+            analysis_metadata_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL CHECK (status IN ('success', 'error', 'groq_error', 'persistence_error')),
             model TEXT,
             lumia_version TEXT,
             interaction_id TEXT REFERENCES student_interactions(interaction_id),
-            created_at REAL NOT NULL
+            created_at REAL NOT NULL,
+            FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id)
         )
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_student_interactions_profile_timestamp
+        ON student_interactions(profile_id, timestamp)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_student_interactions_profile_type_timestamp
+        ON student_interactions(profile_id, interaction_type, timestamp)
         """,
     ):
         connection.execute(statement)
@@ -122,6 +152,39 @@ def _has_foreign_key(
     )
 
 
+def _has_composite_foreign_key(
+    connection: sqlite3.Connection,
+    table: str,
+    columns: tuple[str, ...],
+    parent_table: str,
+    parent_columns: tuple[str, ...],
+) -> bool:
+    foreign_keys: dict[int, list[sqlite3.Row]] = {}
+    for row in connection.execute(f"PRAGMA foreign_key_list({table})").fetchall():
+        foreign_keys.setdefault(row["id"], []).append(row)
+    return any(
+        tuple(row["from"] for row in sorted(rows, key=lambda item: item["seq"])) == columns
+        and tuple(row["table"] for row in rows) == (parent_table,) * len(columns)
+        and tuple(row["to"] for row in sorted(rows, key=lambda item: item["seq"])) == parent_columns
+        for rows in foreign_keys.values()
+    )
+
+
+def _has_unique_index(
+    connection: sqlite3.Connection, table: str, columns: tuple[str, ...]
+) -> bool:
+    for index in connection.execute(f"PRAGMA index_list({table})").fetchall():
+        if not index["unique"]:
+            continue
+        index_columns = tuple(
+            row["name"]
+            for row in connection.execute(f"PRAGMA index_info({index['name']})").fetchall()
+        )
+        if index_columns == columns:
+            return True
+    return False
+
+
 def _is_current_schema(connection: sqlite3.Connection) -> bool:
     tables = {
         row["name"]
@@ -136,19 +199,79 @@ def _is_current_schema(connection: sqlite3.Connection) -> bool:
     profile_id_column = next(
         (column for column in student_columns if column["name"] == "profile_id"), None
     )
+    required_columns = {
+        "student_interactions": {
+            "dok_source",
+            "dok_methodology_version",
+            "dok_prompt_version",
+            "dok_classifier_model",
+            "dok_rationale",
+            "interaction_type",
+            "interaction_type_confidence",
+            "interaction_type_reason",
+            "learning_eligible",
+        },
+        "student_learning_profiles": {
+            "source_interaction_count",
+            "source_interaction_hash",
+            "computed_at",
+        },
+        "pipeline_metrics": {
+            "profile_id",
+            "stage_statuses_json",
+            "classifier_metadata_json",
+            "analysis_metadata_json",
+        },
+    }
+    interaction_indexes = {
+        row["name"]
+        for row in connection.execute("PRAGMA index_list(student_interactions)").fetchall()
+    }
     return (
         profile_id_column is not None
         and profile_id_column["pk"] == 1
-        and "interaction_id" in _table_columns(connection, "pipeline_metrics")
+        and all(
+            columns.issubset(_table_columns(connection, table))
+            for table, columns in required_columns.items()
+        )
+        and _has_unique_index(connection, "students", ("profile_id", "student_id"))
         and _has_foreign_key(
             connection, "student_interactions", "profile_id", "students", "profile_id"
+        )
+        and _has_composite_foreign_key(
+            connection,
+            "student_interactions",
+            ("profile_id", "student_id"),
+            "students",
+            ("profile_id", "student_id"),
         )
         and _has_foreign_key(
             connection, "student_learning_profiles", "profile_id", "students", "profile_id"
         )
+        and _has_composite_foreign_key(
+            connection,
+            "student_learning_profiles",
+            ("profile_id", "student_id"),
+            "students",
+            ("profile_id", "student_id"),
+        )
+        and _has_foreign_key(
+            connection, "pipeline_metrics", "profile_id", "students", "profile_id"
+        )
+        and _has_composite_foreign_key(
+            connection,
+            "pipeline_metrics",
+            ("profile_id", "student_id"),
+            "students",
+            ("profile_id", "student_id"),
+        )
         and _has_foreign_key(
             connection, "pipeline_metrics", "interaction_id", "student_interactions", "interaction_id"
         )
+        and {
+            "idx_student_interactions_profile_timestamp",
+            "idx_student_interactions_profile_type_timestamp",
+        }.issubset(interaction_indexes)
     )
 
 
@@ -179,7 +302,9 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                 SELECT profile_id, student_id, sigaa_user_id, name, role, subjects_json,
                        created_at, updated_at
                 FROM {legacy_students}
-                WHERE profile_id IS NOT NULL AND student_id IS NOT NULL
+                WHERE profile_id IS NOT NULL
+                  AND student_id IS NOT NULL
+                  AND role IN ('student', 'teacher', 'admin')
                 ORDER BY rowid
                 """
             )
@@ -190,13 +315,22 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                 f"""
                 INSERT OR IGNORE INTO student_interactions
                     (interaction_id, student_id, profile_id, chat_id, question, answer,
-                     dok_level, dok_confidence, theme, subject, timestamp, model,
-                     lumia_version, trace_id)
+                     dok_level, dok_confidence, dok_source, dok_methodology_version,
+                     dok_prompt_version, dok_classifier_model, dok_rationale,
+                     interaction_type, interaction_type_confidence, interaction_type_reason,
+                     learning_eligible, theme, subject, timestamp, model, lumia_version,
+                     trace_id)
                 SELECT interaction_id, interaction.student_id, interaction.profile_id,
-                       chat_id, question, answer, dok_level, dok_confidence, theme,
-                       subject, timestamp, model, lumia_version, trace_id
+                       chat_id, question, answer, dok_level, dok_confidence, 'legacy',
+                       'legacy_unknown', NULL, NULL, 'legacy DOK provenance unavailable',
+                       'legacy', 0.0, 'legacy interaction semantics unavailable', 0,
+                       theme, subject, timestamp, model, lumia_version, trace_id
                 FROM {legacy_interactions} AS interaction
-                JOIN students ON students.profile_id = interaction.profile_id
+                JOIN students
+                  ON students.profile_id = interaction.profile_id
+                 AND students.student_id = interaction.student_id
+                WHERE dok_level BETWEEN 1 AND 4
+                  AND dok_confidence BETWEEN 0 AND 1
                 ORDER BY interaction.rowid
                 """
             )
@@ -207,12 +341,16 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                 f"""
                 INSERT OR IGNORE INTO student_learning_profiles
                     (student_id, profile_id, cognitive_profile_json, dok_distribution_json,
-                     analysis_version, model, lumia_version, created_at, updated_at)
+                     analysis_version, model, lumia_version, created_at, updated_at,
+                     source_interaction_count, source_interaction_hash, computed_at)
                 SELECT profile.student_id, profile.profile_id, profile.cognitive_profile_json,
                        profile.dok_distribution_json, profile.analysis_version, profile.model,
-                       profile.lumia_version, profile.created_at, profile.updated_at
+                       profile.lumia_version, profile.created_at, profile.updated_at,
+                       0, NULL, profile.updated_at
                 FROM {legacy_profiles} AS profile
-                JOIN students ON students.profile_id = profile.profile_id
+                JOIN students
+                  ON students.profile_id = profile.profile_id
+                 AND students.student_id = profile.student_id
                 ORDER BY profile.rowid
                 """
             )
@@ -231,19 +369,28 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
             connection.execute(
                 f"""
                 INSERT OR IGNORE INTO pipeline_metrics
-                    (trace_id, student_id, chat_id, subject, pipeline_times_json,
-                     tokens_json, processing_times_json, status, model, lumia_version,
-                     interaction_id, created_at)
-                SELECT trace_id, student_id, chat_id, subject, pipeline_times_json,
-                       tokens_json, processing_times_json, status, model, lumia_version,
-                       {interaction_id}, created_at
+                    (trace_id, student_id, profile_id, chat_id, subject, pipeline_times_json,
+                     tokens_json, processing_times_json, stage_statuses_json,
+                     classifier_metadata_json, analysis_metadata_json, status, model,
+                     lumia_version, interaction_id, created_at)
+                SELECT metric.trace_id, metric.student_id, student.profile_id, metric.chat_id,
+                       metric.subject, metric.pipeline_times_json, metric.tokens_json,
+                       metric.processing_times_json, '{{}}', '{{}}', '{{}}',
+                       CASE WHEN metric.status IN ('success', 'error', 'groq_error', 'persistence_error')
+                            THEN metric.status ELSE 'error' END,
+                       metric.model, metric.lumia_version, {interaction_id}, metric.created_at
                 FROM {legacy_metrics} AS metric
+                LEFT JOIN students AS student ON student.student_id = metric.student_id
+                WHERE metric.trace_id IS NOT NULL
                 ORDER BY metric.rowid
                 """
             )
 
         for legacy_table in legacy_tables.values():
             connection.execute(f"DROP TABLE {legacy_table}")
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(f"foreign key violations after migration: {violations}")
         connection.execute("COMMIT")
     except Exception:
         connection.execute("ROLLBACK")
@@ -323,6 +470,15 @@ def save_student_interaction(
     lumia_version: str | None,
     trace_id: str | None,
     timestamp: float | None = None,
+    dok_source: str = "legacy",
+    dok_methodology_version: str = "legacy_unknown",
+    dok_prompt_version: str | None = None,
+    dok_classifier_model: str | None = None,
+    dok_rationale: str = "legacy DOK provenance unavailable",
+    interaction_type: str = "legacy",
+    interaction_type_confidence: float = 0.0,
+    interaction_type_reason: str | None = "legacy interaction semantics unavailable",
+    learning_eligible: int = 0,
 ) -> dict:
     if type(dok_level) is not int or dok_level not in {1, 2, 3, 4}:
         raise ValueError("dok_level must be between 1 and 4")
@@ -333,13 +489,19 @@ def save_student_interaction(
             """
             INSERT INTO student_interactions
                 (interaction_id, student_id, profile_id, chat_id, question, answer,
-                 dok_level, dok_confidence, theme, subject, timestamp, model,
-                 lumia_version, trace_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  dok_level, dok_confidence, dok_source, dok_methodology_version,
+                  dok_prompt_version, dok_classifier_model, dok_rationale,
+                  interaction_type, interaction_type_confidence, interaction_type_reason,
+                  learning_eligible, theme, subject, timestamp, model, lumia_version,
+                  trace_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (interaction_id, student_id, profile_id, chat_id, question, answer, dok_level,
-             confidence, theme, subject, timestamp if timestamp is not None else time.time(),
-             model, lumia_version, trace_id),
+             confidence, dok_source, dok_methodology_version, dok_prompt_version,
+             dok_classifier_model, dok_rationale, interaction_type,
+             interaction_type_confidence, interaction_type_reason, learning_eligible, theme,
+             subject, timestamp if timestamp is not None else time.time(), model,
+             lumia_version, trace_id),
         )
         return _row_to_dict(
             connection.execute(
@@ -375,6 +537,9 @@ def save_student_learning_profile(
     analysis_version: str,
     model: str | None,
     lumia_version: str | None,
+    source_interaction_count: int = 0,
+    source_interaction_hash: str | None = None,
+    computed_at: float | None = None,
 ) -> dict:
     now = time.time()
     with _connect() as connection:
@@ -382,8 +547,9 @@ def save_student_learning_profile(
             """
             INSERT INTO student_learning_profiles
                 (student_id, profile_id, cognitive_profile_json, dok_distribution_json,
-                 analysis_version, model, lumia_version, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  analysis_version, model, lumia_version, created_at, updated_at,
+                  source_interaction_count, source_interaction_hash, computed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(student_id) DO UPDATE SET
                 profile_id = excluded.profile_id,
                 cognitive_profile_json = excluded.cognitive_profile_json,
@@ -391,10 +557,14 @@ def save_student_learning_profile(
                 analysis_version = excluded.analysis_version,
                 model = excluded.model,
                 lumia_version = excluded.lumia_version,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                source_interaction_count = excluded.source_interaction_count,
+                source_interaction_hash = excluded.source_interaction_hash,
+                computed_at = excluded.computed_at
             """,
             (student_id, profile_id, _json(cognitive_profile), _json(dok_distribution),
-             analysis_version, model, lumia_version, now, now),
+             analysis_version, model, lumia_version, now, now, source_interaction_count,
+             source_interaction_hash, computed_at if computed_at is not None else now),
         )
         return _row_to_dict(
             connection.execute(
@@ -437,6 +607,8 @@ def rebuild_learning_profile(
         analysis_version=cognitive_profile["analysis_version"],
         model=model,
         lumia_version=lumia_version,
+        source_interaction_count=len(interactions),
+        computed_at=time.time(),
     )
 
 
@@ -452,28 +624,45 @@ def save_pipeline_metrics(
     model: str | None,
     lumia_version: str | None,
     interaction_id: str | None = None,
+    profile_id: str | None = None,
+    stage_statuses: dict | None = None,
+    classifier_metadata: dict | None = None,
+    analysis_metadata: dict | None = None,
 ) -> dict:
     with _connect() as connection:
+        if profile_id is None and student_id is not None:
+            student = connection.execute(
+                "SELECT profile_id FROM students WHERE student_id = ?", (student_id,)
+            ).fetchone()
+            profile_id = student["profile_id"] if student is not None else None
         connection.execute(
             """
             INSERT INTO pipeline_metrics
-                (trace_id, student_id, chat_id, subject, pipeline_times_json, tokens_json,
-                 processing_times_json, status, model, lumia_version, interaction_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (trace_id, student_id, profile_id, chat_id, subject, pipeline_times_json,
+                 tokens_json, processing_times_json, stage_statuses_json,
+                 classifier_metadata_json, analysis_metadata_json, status, model,
+                 lumia_version, interaction_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(trace_id) DO UPDATE SET
                 student_id = excluded.student_id,
+                profile_id = excluded.profile_id,
                 chat_id = excluded.chat_id,
                 subject = excluded.subject,
                 pipeline_times_json = excluded.pipeline_times_json,
                 tokens_json = excluded.tokens_json,
                 processing_times_json = excluded.processing_times_json,
+                stage_statuses_json = excluded.stage_statuses_json,
+                classifier_metadata_json = excluded.classifier_metadata_json,
+                analysis_metadata_json = excluded.analysis_metadata_json,
                 status = excluded.status,
                 model = excluded.model,
                 lumia_version = excluded.lumia_version,
                 interaction_id = excluded.interaction_id
             """,
-            (trace_id, student_id, chat_id, subject, _json(pipeline_times), _json(tokens),
-             _json(processing_times), status, model, lumia_version, interaction_id, time.time()),
+            (trace_id, student_id, profile_id, chat_id, subject, _json(pipeline_times),
+             _json(tokens), _json(processing_times), _json(stage_statuses or {}),
+             _json(classifier_metadata or {}), _json(analysis_metadata or {}), status, model,
+             lumia_version, interaction_id, time.time()),
         )
         return _row_to_dict(
             connection.execute("SELECT * FROM pipeline_metrics WHERE trace_id = ?", (trace_id,)).fetchone()
