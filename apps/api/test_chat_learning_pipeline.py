@@ -117,6 +117,39 @@ def test_operational_chat_interaction_does_not_rebuild_learning_profile(monkeypa
     assert row[1] == interactions[0]["interaction_id"]
 
 
+def test_operational_interaction_is_excluded_from_later_academic_profile_rebuild(
+    monkeypatch, tmp_path
+):
+    _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+
+    client = TestClient(app)
+    operational = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "Oi, tudo bem?"},
+    )
+    academic = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert operational.status_code == 200
+    assert academic.status_code == 200
+    interactions = learning_store.list_student_interactions("alice")
+    assert [item["interaction_type"] for item in interactions] == [
+        "operational",
+        "academic",
+    ]
+    profile = learning_store.get_student_learning_profile("alice")
+    assert json.loads(profile["dok_distribution_json"])["total"] == 1
+
+
 def test_operational_rag_message_does_not_feed_question_analytics(monkeypatch, tmp_path):
     _prepare_chat(monkeypatch, tmp_path)
     saved_questions = []

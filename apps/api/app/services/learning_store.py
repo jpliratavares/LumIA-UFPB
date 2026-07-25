@@ -836,7 +836,11 @@ def rebuild_learning_profile(
         return None
 
     student = get_student_by_profile_id(profile_id)
-    interactions = list_student_interactions_by_profile_id(profile_id, limit=None)
+    interactions = [
+        interaction
+        for interaction in list_student_interactions_by_profile_id(profile_id, limit=None)
+        if interaction.get("learning_eligible") == 1
+    ]
     cognitive_profile = analyze_cognitive_progression(interactions)
     dok_distribution = build_dok_distribution(interactions)
     return save_student_learning_profile(
