@@ -15,26 +15,32 @@ It contains four tables:
   enrolled subjects, and timestamps.
 - `student_interactions`: one row per persisted chat answer. `id` is the
   integer primary key and `interaction_id` is a unique UUID. `student_id` and
-  `profile_id` identify the student by application convention. The row stores
+  `profile_id` identify the student, with `profile_id` linked to the parent
+  `students.profile_id`. The row stores
   the question and answer, DOK level and confidence, theme, subject, model,
   LumIA version, timestamp, chat id, and pipeline `trace_id`.
 - `student_learning_profiles`: the latest cognitive summary for a student.
   `id` is the integer primary key and `student_id` is unique; together with
-  `profile_id`, these identify the current profile for that student. The row
-  stores the cognitive profile JSON, DOK distribution JSON, analysis version,
-  model, LumIA version, and timestamps. Its summary is calculated from the
-  student's `student_interactions` history.
+  `profile_id`, these identify the current profile for that student, with
+  `profile_id` linked to `students.profile_id`. The row stores the cognitive
+  profile JSON, DOK distribution JSON, analysis version, model, LumIA version,
+  and timestamps. It is a derived, rebuildable cache calculated from the
+  student's `student_interactions` history; `student_interactions` is the
+  source of truth for learning evidence.
 - `pipeline_metrics`: one row per pipeline trace. `id` is the integer primary
   key and `trace_id` is unique. `student_id`, `chat_id`, and `subject` link the
   execution to its student and chat context by application convention. The
   row stores total and stage timing JSON, token metrics JSON, processing timing
-  JSON, status, model, LumIA version, and creation time.
+  JSON, status, model, LumIA version, creation time, and nullable
+  `interaction_id`. When an interaction was persisted, `interaction_id` is
+  linked by foreign key to `student_interactions.interaction_id`; it remains
+  `NULL` for failures that occur before interaction persistence.
 
-The schema does not declare SQLite `FOREIGN KEY` constraints. The links between
-`students`, `student_interactions`, `student_learning_profiles`, and
-`pipeline_metrics` are therefore application-level conventions maintained by
-the services and their shared identifiers, rather than database-enforced
-relationships.
+SQLite foreign keys are enabled for every connection with `PRAGMA
+foreign_keys = ON`. `students.profile_id` is the stable learning-domain parent
+key. Database-enforced foreign keys link interaction and learning-profile rows
+to that parent key, and link a present pipeline metric `interaction_id` to the
+corresponding student interaction.
 
 ## SIGAA Login
 
@@ -51,7 +57,10 @@ For `POST /chat/{chat_id}/message`, the pipeline proceeds as follows:
 
 1. Generate a UUID `trace_id` and start timing the request.
 2. Classify the prompt as `quick` or `rag` and classify the question's DOK
-   level, confidence, and theme.
+   level, confidence, and theme. DOK classification is LLM-first and is based
+   on cognitive load. If the LLM is unavailable or returns invalid JSON, a
+   conservative heuristic fallback is used; it is not a scientific classifier
+   and returns low-confidence DOK 2 for ambiguous or moderate cases.
 3. For `quick`, generate an answer without retrieval. For `rag`, ensure the
    subject index exists, retrieve relevant material, and generate an answer
    with that context.
