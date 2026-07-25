@@ -214,7 +214,7 @@ def _has_index(
     return False
 
 
-def _is_current_schema(connection: sqlite3.Connection) -> bool:
+def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
     tables = {
         row["name"]
         for row in connection.execute(
@@ -293,7 +293,12 @@ def _is_current_schema(connection: sqlite3.Connection) -> bool:
         and _has_foreign_key(
             connection, "pipeline_metrics", "interaction_id", "student_interactions", "interaction_id"
         )
-        and _has_index(
+    )
+
+
+def _is_current_schema(connection: sqlite3.Connection) -> bool:
+    return _has_current_schema_structure(connection) and (
+        _has_index(
             connection,
             "student_interactions",
             ("profile_id", "timestamp"),
@@ -320,6 +325,35 @@ def _is_current_schema(connection: sqlite3.Connection) -> bool:
         )
         and _has_index(connection, "pipeline_metrics", ("trace_id",))
     )
+
+
+def _repair_current_schema_indexes(connection: sqlite3.Connection) -> None:
+    required_indexes = (
+        (
+            "student_interactions",
+            "idx_student_interactions_profile_timestamp",
+            ("profile_id", "timestamp"),
+        ),
+        (
+            "student_interactions",
+            "idx_student_interactions_profile_type_timestamp",
+            ("profile_id", "interaction_type", "timestamp", "id"),
+        ),
+        (
+            "pipeline_metrics",
+            "idx_pipeline_metrics_profile_created_at",
+            ("profile_id", "created_at"),
+        ),
+        (
+            "pipeline_metrics",
+            "idx_pipeline_metrics_interaction_id",
+            ("interaction_id",),
+        ),
+    )
+    for table, name, columns in required_indexes:
+        if not _has_index(connection, table, columns, name):
+            connection.execute(f"DROP INDEX IF EXISTS {name}")
+    _create_current_tables(connection)
 
 
 def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
@@ -461,7 +495,10 @@ def init_learning_store(db_path: Path | str | None = None) -> None:
         if not set(_LEARNING_TABLES).intersection(existing_tables):
             _create_current_tables(connection)
         elif not _is_current_schema(connection):
-            _migrate_legacy_schema(connection)
+            if _has_current_schema_structure(connection):
+                _repair_current_schema_indexes(connection)
+            else:
+                _migrate_legacy_schema(connection)
 
 
 def upsert_student(

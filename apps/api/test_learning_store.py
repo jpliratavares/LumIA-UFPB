@@ -664,6 +664,126 @@ def test_learning_store_schema_v3_constraints_indexes_and_pragmas(tmp_path):
         assert learning_store._is_current_schema(connection)
 
 
+def test_init_learning_store_repairs_missing_v3_index_without_remigrating_data(tmp_path):
+    db_path = tmp_path / "learning.sqlite3"
+    learning_store.init_learning_store(db_path)
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+    interaction = learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="Question",
+        answer="Answer",
+        dok_level=3,
+        dok_confidence=0.91,
+        theme="integrals",
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-1",
+        dok_source="groq",
+        dok_methodology_version="dok-v4",
+        dok_prompt_version="prompt-v2",
+        dok_classifier_model="classifier-v1",
+        dok_rationale="Applied DOK analysis",
+        interaction_type="academic",
+        interaction_type_confidence=0.94,
+        interaction_type_reason="Curriculum question",
+        learning_eligible=1,
+    )
+    learning_store.save_student_learning_profile(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        cognitive_profile={"level": "progressing"},
+        dok_distribution={"3": 1},
+        analysis_version="cognitive-v2",
+        model="test-model",
+        lumia_version="test-version",
+        source_interaction_count=1,
+        source_interaction_hash="interaction-hash",
+        computed_at=1234.5,
+    )
+
+    with learning_store._connect() as connection:
+        connection.execute("DROP INDEX idx_student_interactions_profile_type_timestamp")
+
+    learning_store.init_learning_store(db_path)
+
+    with learning_store._connect() as connection:
+        preserved_interaction = connection.execute(
+            """
+            SELECT dok_source, dok_methodology_version, dok_prompt_version,
+                   dok_classifier_model, dok_rationale, interaction_type,
+                   interaction_type_confidence, interaction_type_reason, learning_eligible
+            FROM student_interactions
+            WHERE interaction_id = ?
+            """,
+            (interaction["interaction_id"],),
+        ).fetchone()
+        assert dict(preserved_interaction) == {
+            "dok_source": "groq",
+            "dok_methodology_version": "dok-v4",
+            "dok_prompt_version": "prompt-v2",
+            "dok_classifier_model": "classifier-v1",
+            "dok_rationale": "Applied DOK analysis",
+            "interaction_type": "academic",
+            "interaction_type_confidence": 0.94,
+            "interaction_type_reason": "Curriculum question",
+            "learning_eligible": 1,
+        }
+        preserved_profile = connection.execute(
+            """
+            SELECT source_interaction_count, source_interaction_hash, computed_at
+            FROM student_learning_profiles
+            WHERE student_id = 'alice'
+            """
+        ).fetchone()
+        assert tuple(preserved_profile) == (1, "interaction-hash", 1234.5)
+        assert learning_store._has_index(
+            connection,
+            "student_interactions",
+            ("profile_id", "interaction_type", "timestamp", "id"),
+            "idx_student_interactions_profile_type_timestamp",
+        )
+
+
+def test_connect_attempts_wal_journal_mode(tmp_path, monkeypatch):
+    db_path = tmp_path / "learning.sqlite3"
+    executed_statements = []
+    real_connect = sqlite3.connect
+
+    class RecordingConnection:
+        def __init__(self, connection):
+            object.__setattr__(self, "_connection", connection)
+
+        def __getattr__(self, name):
+            return getattr(self._connection, name)
+
+        def __setattr__(self, name, value):
+            setattr(self._connection, name, value)
+
+        def execute(self, statement, *args, **kwargs):
+            executed_statements.append(statement)
+            return self._connection.execute(statement, *args, **kwargs)
+
+    def recording_connect(*args, **kwargs):
+        return RecordingConnection(real_connect(*args, **kwargs))
+
+    monkeypatch.setattr(learning_store, "_db_path", db_path)
+    monkeypatch.setattr(learning_store.sqlite3, "connect", recording_connect)
+
+    connection = learning_store._connect()
+    try:
+        journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0].lower()
+    finally:
+        connection.close()
+
+    assert "PRAGMA journal_mode = WAL" in executed_statements
+    assert journal_mode in {"wal", "delete", "truncate", "persist", "memory", "off"}
+
+
 def test_learning_store_rejects_invalid_dok_confidence_type_and_status_direct_sql(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = learning_store.upsert_student(
