@@ -124,7 +124,15 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
         """,
         """
         CREATE INDEX IF NOT EXISTS idx_student_interactions_profile_type_timestamp
-        ON student_interactions(profile_id, interaction_type, timestamp)
+        ON student_interactions(profile_id, interaction_type, timestamp, id)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_pipeline_metrics_profile_created_at
+        ON pipeline_metrics(profile_id, created_at)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_pipeline_metrics_interaction_id
+        ON pipeline_metrics(interaction_id)
         """,
     ):
         connection.execute(statement)
@@ -185,6 +193,27 @@ def _has_unique_index(
     return False
 
 
+def _has_index(
+    connection: sqlite3.Connection,
+    table: str,
+    columns: tuple[str, ...],
+    name: str | None = None,
+) -> bool:
+    for index in connection.execute(f"PRAGMA index_list({table})").fetchall():
+        if name is not None and index["name"] != name:
+            continue
+        index_columns = tuple(
+            row["name"]
+            for row in sorted(
+                connection.execute(f"PRAGMA index_info({index['name']})").fetchall(),
+                key=lambda row: row["seqno"],
+            )
+        )
+        if index_columns == columns:
+            return True
+    return False
+
+
 def _is_current_schema(connection: sqlite3.Connection) -> bool:
     tables = {
         row["name"]
@@ -222,10 +251,6 @@ def _is_current_schema(connection: sqlite3.Connection) -> bool:
             "classifier_metadata_json",
             "analysis_metadata_json",
         },
-    }
-    interaction_indexes = {
-        row["name"]
-        for row in connection.execute("PRAGMA index_list(student_interactions)").fetchall()
     }
     return (
         profile_id_column is not None
@@ -268,10 +293,32 @@ def _is_current_schema(connection: sqlite3.Connection) -> bool:
         and _has_foreign_key(
             connection, "pipeline_metrics", "interaction_id", "student_interactions", "interaction_id"
         )
-        and {
+        and _has_index(
+            connection,
+            "student_interactions",
+            ("profile_id", "timestamp"),
             "idx_student_interactions_profile_timestamp",
+        )
+        and _has_index(
+            connection,
+            "student_interactions",
+            ("profile_id", "interaction_type", "timestamp", "id"),
             "idx_student_interactions_profile_type_timestamp",
-        }.issubset(interaction_indexes)
+        )
+        and _has_index(connection, "student_learning_profiles", ("profile_id",))
+        and _has_index(
+            connection,
+            "pipeline_metrics",
+            ("profile_id", "created_at"),
+            "idx_pipeline_metrics_profile_created_at",
+        )
+        and _has_index(
+            connection,
+            "pipeline_metrics",
+            ("interaction_id",),
+            "idx_pipeline_metrics_interaction_id",
+        )
+        and _has_index(connection, "pipeline_metrics", ("trace_id",))
     )
 
 
@@ -388,6 +435,7 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
 
         for legacy_table in legacy_tables.values():
             connection.execute(f"DROP TABLE {legacy_table}")
+        _create_current_tables(connection)
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise sqlite3.IntegrityError(f"foreign key violations after migration: {violations}")

@@ -601,11 +601,67 @@ def test_learning_store_schema_v3_constraints_indexes_and_pragmas(tmp_path):
             "analysis_metadata_json",
         }.issubset(metric_columns)
 
-        indexes = {
-            row[1] for row in connection.execute("PRAGMA index_list(student_interactions)")
+        expected_named_indexes = {
+            "student_interactions": {
+                "idx_student_interactions_profile_timestamp": ("profile_id", "timestamp"),
+                "idx_student_interactions_profile_type_timestamp": (
+                    "profile_id",
+                    "interaction_type",
+                    "timestamp",
+                    "id",
+                ),
+            },
+            "pipeline_metrics": {
+                "idx_pipeline_metrics_profile_created_at": ("profile_id", "created_at"),
+                "idx_pipeline_metrics_interaction_id": ("interaction_id",),
+            },
         }
-        assert "idx_student_interactions_profile_type_timestamp" in indexes
-        assert "idx_student_interactions_profile_timestamp" in indexes
+        for table, expected_indexes in expected_named_indexes.items():
+            index_columns = {
+                row["name"]: tuple(
+                    column["name"]
+                    for column in connection.execute(
+                        f"PRAGMA index_info({row['name']})"
+                    ).fetchall()
+                )
+                for row in connection.execute(f"PRAGMA index_list({table})").fetchall()
+            }
+            for index_name, columns in expected_indexes.items():
+                assert index_columns[index_name] == columns
+
+        def has_index(table, columns):
+            return any(
+                tuple(
+                    column["name"]
+                    for column in connection.execute(
+                        f"PRAGMA index_info({row['name']})"
+                    ).fetchall()
+                )
+                == columns
+                for row in connection.execute(f"PRAGMA index_list({table})").fetchall()
+            )
+
+        assert has_index("student_learning_profiles", ("profile_id",))
+        assert has_index("pipeline_metrics", ("trace_id",))
+        assert learning_store._is_current_schema(connection)
+
+        connection.execute("DROP INDEX idx_pipeline_metrics_profile_created_at")
+        connection.execute(
+            "CREATE INDEX idx_pipeline_metrics_profile_created_at "
+            "ON pipeline_metrics(created_at, profile_id)"
+        )
+        assert not learning_store._is_current_schema(connection)
+
+    learning_store.init_learning_store(db_path)
+    with learning_store._connect() as connection:
+        migrated_index_columns = tuple(
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA index_info(idx_pipeline_metrics_profile_created_at)"
+            ).fetchall()
+        )
+        assert migrated_index_columns == ("profile_id", "created_at")
+        assert learning_store._is_current_schema(connection)
 
 
 def test_learning_store_rejects_invalid_dok_confidence_type_and_status_direct_sql(tmp_path):

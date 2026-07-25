@@ -42,6 +42,12 @@ key. Database-enforced foreign keys link interaction and learning-profile rows
 to that parent key, and link a present pipeline metric `interaction_id` to the
 corresponding student interaction.
 
+The file-backed learning store requests `PRAGMA journal_mode = WAL` and sets a
+busy timeout for concurrent local access. When WAL is active, backups must
+include `learning.sqlite3`, `learning.sqlite3-wal`, and `learning.sqlite3-shm`
+as a consistent set. SQLite may use a different journal mode when WAL is not
+available; in that case, back up the database according to that active mode.
+
 ## SIGAA Login
 
 After SIGAA credentials are validated and courses are extracted, the login
