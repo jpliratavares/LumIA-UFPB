@@ -372,6 +372,178 @@ def test_rebuild_learning_profile_uses_complete_interaction_history(tmp_path):
     }
 
 
+def test_profile_rebuild_uses_only_learning_eligible_academic_interactions(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="Oi",
+        answer="Ola",
+        dok_level=1,
+        dok_confidence=0.6,
+        interaction_type="operational",
+        interaction_type_confidence=0.9,
+        interaction_type_reason="greeting",
+        learning_eligible=False,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-operational",
+    )
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="O que e derivada?",
+        answer="Answer",
+        dok_level=1,
+        dok_confidence=0.6,
+        interaction_type="academic",
+        interaction_type_confidence=0.9,
+        interaction_type_reason="academic content",
+        learning_eligible=True,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-academic",
+    )
+
+    profile = learning_store.rebuild_learning_profile_by_profile_id(
+        student["profile_id"],
+        model="test-model",
+        lumia_version="test-version",
+    )
+
+    assert json.loads(profile["dok_distribution_json"])["total"] == 1
+    assert profile["source_interaction_count"] == 1
+
+
+def test_list_academic_interactions_by_profile_id_filters_and_orders_evidence(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+    profile_id = student["profile_id"]
+
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=profile_id,
+        chat_id="chat-1",
+        question="Operational but eligible",
+        answer="Answer",
+        dok_level=4,
+        dok_confidence=0.6,
+        interaction_type="operational",
+        learning_eligible=True,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-operational",
+        timestamp=1.0,
+    )
+    second = learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=profile_id,
+        chat_id="chat-1",
+        question="Second academic",
+        answer="Answer",
+        dok_level=2,
+        dok_confidence=0.6,
+        interaction_type="academic",
+        learning_eligible=True,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-second",
+        timestamp=3.0,
+    )
+    first = learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=profile_id,
+        chat_id="chat-1",
+        question="First academic",
+        answer="Answer",
+        dok_level=1,
+        dok_confidence=0.6,
+        interaction_type="academic",
+        learning_eligible=True,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-first",
+        timestamp=2.0,
+    )
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=profile_id,
+        chat_id="chat-1",
+        question="Academic but ineligible",
+        answer="Answer",
+        dok_level=3,
+        dok_confidence=0.6,
+        interaction_type="academic",
+        learning_eligible=False,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-ineligible",
+        timestamp=4.0,
+    )
+
+    interactions = learning_store.list_academic_interactions_by_profile_id(profile_id, limit=None)
+
+    assert [interaction["interaction_id"] for interaction in interactions] == [
+        first["interaction_id"],
+        second["interaction_id"],
+    ]
+
+
+def test_profile_rebuild_persists_stable_source_interaction_hash(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+    profile_id = student["profile_id"]
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=profile_id,
+        chat_id="chat-1",
+        question="O que e derivada?",
+        answer="Answer",
+        dok_level=1,
+        dok_confidence=0.6,
+        dok_source="test",
+        interaction_type="academic",
+        learning_eligible=True,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-academic",
+        timestamp=1.0,
+    )
+
+    first_profile = learning_store.rebuild_learning_profile_by_profile_id(
+        profile_id,
+        model="test-model",
+        lumia_version="test-version",
+    )
+    second_profile = learning_store.rebuild_learning_profile_by_profile_id(
+        profile_id,
+        model="test-model",
+        lumia_version="test-version",
+    )
+
+    assert first_profile["source_interaction_hash"]
+    assert len(first_profile["source_interaction_hash"]) == 64
+    assert first_profile["source_interaction_hash"] == second_profile["source_interaction_hash"]
+
+
 def test_rebuild_learning_profile_returns_none_for_unknown_student(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
 

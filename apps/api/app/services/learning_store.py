@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 import time
@@ -758,6 +759,29 @@ def list_student_interactions_by_profile_id(
         return [dict(row) for row in rows]
 
 
+def list_academic_interactions_by_profile_id(
+    profile_id: str, limit: int | None = None
+) -> list[dict]:
+    effective_limit = -1 if limit is None else max(0, limit)
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM (
+                SELECT *
+                FROM student_interactions
+                WHERE profile_id = ?
+                  AND interaction_type = 'academic'
+                  AND learning_eligible = 1
+                ORDER BY timestamp DESC, id DESC
+                LIMIT ?
+            )
+            ORDER BY timestamp ASC, id ASC
+            """,
+            (profile_id, effective_limit),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
 def list_student_interactions(student_id: str, limit: int | None = 100) -> list[dict]:
     profile_id = resolve_profile_id(student_id)
     if profile_id is None:
@@ -825,8 +849,23 @@ def get_student_learning_profile(student_id: str) -> dict | None:
     return get_student_learning_profile_by_profile_id(profile_id)
 
 
-def rebuild_learning_profile(
-    student_id: str,
+def _source_interaction_hash(interactions: list[dict]) -> str:
+    source_rows = [
+        {
+            "interaction_id": interaction["interaction_id"],
+            "dok_level": interaction["dok_level"],
+            "dok_confidence": interaction["dok_confidence"],
+            "dok_source": interaction["dok_source"],
+            "timestamp": interaction["timestamp"],
+        }
+        for interaction in interactions
+    ]
+    payload = json.dumps(source_rows, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def rebuild_learning_profile_by_profile_id(
+    profile_id: str,
     model: str | None,
     lumia_version: str | None,
 ) -> dict | None:
@@ -835,16 +874,11 @@ def rebuild_learning_profile(
         build_dok_distribution,
     )
 
-    profile_id = resolve_profile_id(student_id)
-    if profile_id is None:
+    student = get_student_by_profile_id(profile_id)
+    if student is None:
         return None
 
-    student = get_student_by_profile_id(profile_id)
-    interactions = [
-        interaction
-        for interaction in list_student_interactions_by_profile_id(profile_id, limit=None)
-        if interaction.get("learning_eligible") == 1
-    ]
+    interactions = list_academic_interactions_by_profile_id(profile_id, limit=None)
     cognitive_profile = analyze_cognitive_progression(interactions)
     dok_distribution = build_dok_distribution(interactions)
     return save_student_learning_profile(
@@ -856,7 +890,23 @@ def rebuild_learning_profile(
         model=model,
         lumia_version=lumia_version,
         source_interaction_count=len(interactions),
+        source_interaction_hash=_source_interaction_hash(interactions),
         computed_at=time.time(),
+    )
+
+
+def rebuild_learning_profile(
+    student_id: str,
+    model: str | None,
+    lumia_version: str | None,
+) -> dict | None:
+    profile_id = resolve_profile_id(student_id)
+    if profile_id is None:
+        return None
+    return rebuild_learning_profile_by_profile_id(
+        profile_id,
+        model=model,
+        lumia_version=lumia_version,
     )
 
 
