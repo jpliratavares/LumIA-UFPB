@@ -31,3 +31,19 @@ def test_ambiguous_message_defaults_to_operational():
     assert result.kind == "operational"
     assert result.learning_eligible is False
     assert result.confidence <= 0.5
+
+
+def test_academic_notation_does_not_match_operational_grade_marker():
+    result = classify_interaction_semantics("Explique a notação de limite.", subject="CALCULO_I")
+
+    assert result.kind == "academic"
+    assert result.learning_eligible is True
+
+
+def test_operational_marker_wins_over_academic_marker():
+    result = classify_interaction_semantics(
+        "Explique como acessar o material da disciplina.", subject="CALCULO_I"
+    )
+
+    assert result.kind == "operational"
+    assert result.learning_eligible is False

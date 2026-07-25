@@ -89,6 +89,72 @@ def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, 
     assert processing_times["answer_generation"] >= 0
 
 
+def test_operational_chat_interaction_does_not_rebuild_learning_profile(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Ola", None, "test-model"
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+
+    response = TestClient(app).post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "Oi, tudo bem?"},
+    )
+
+    assert response.status_code == 200
+    interactions = learning_store.list_student_interactions("alice")
+    assert len(interactions) == 1
+    assert interactions[0]["interaction_type"] == "operational"
+    assert interactions[0]["learning_eligible"] == 0
+    assert learning_store.get_student_learning_profile("alice") is None
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "select status, interaction_id from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == "success"
+    assert row[1] == interactions[0]["interaction_id"]
+
+
+def test_operational_rag_message_does_not_feed_question_analytics(monkeypatch, tmp_path):
+    _prepare_chat(monkeypatch, tmp_path)
+    saved_questions = []
+
+    async def fake_classify_prompt(message, subject=None):
+        return "rag", message
+
+    def fake_ensure_store(user_id, subject):
+        return object(), {"chunks": 1}
+
+    def fake_search(user_id, subject, query):
+        return []
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Verifique seus materiais no menu.", None, "test-model"
+
+    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.routes.chat.ensure_store", fake_ensure_store)
+    monkeypatch.setattr("app.routes.chat.search", fake_search)
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr(
+        "app.routes.chat.save_question",
+        lambda *args, **kwargs: saved_questions.append((args, kwargs)),
+    )
+
+    response = TestClient(app).post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "Nao consigo acessar o material de CALCULO_I"},
+    )
+
+    assert response.status_code == 200
+    assert saved_questions == []
+    interactions = learning_store.list_student_interactions("alice")
+    assert interactions[0]["interaction_type"] == "operational"
+    assert interactions[0]["learning_eligible"] == 0
+
+
 def test_live_chat_profile_uses_complete_interaction_history(monkeypatch, tmp_path):
     _prepare_chat(monkeypatch, tmp_path)
     student = learning_store.get_student("alice")

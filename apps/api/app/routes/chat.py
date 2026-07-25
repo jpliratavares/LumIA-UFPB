@@ -19,6 +19,7 @@ from app.security import require_user_id, validate_path_component
 from app.config import LUMIA_VERSION
 from app.services.analytics_service import categorize_question
 from app.services.dok_service import classify_dok
+from app.services.interaction_semantics_service import classify_interaction_semantics
 from app.services.learning_store import (
     get_student,
     rebuild_learning_profile,
@@ -283,6 +284,14 @@ async def send_message(
     prompt_started_at = time.perf_counter()
     prompt_tipo, query_expandida = await classify_prompt(body.message, subject=subject)
     processing_times["prompt_classification"] = time.perf_counter() - prompt_started_at
+    semantics_started_at = time.perf_counter()
+    interaction_semantics = classify_interaction_semantics(
+        body.message,
+        subject=subject,
+        recent_messages=chat["messages"],
+        answer_strategy=prompt_tipo,
+    )
+    processing_times["interaction_semantics"] = time.perf_counter() - semantics_started_at
 
     if prompt_tipo == "quick":
         # Resposta rápida sem indexar/buscar
@@ -362,7 +371,7 @@ async def send_message(
             trace_id=trace_id,
         )
 
-    if prompt_tipo != "quick":
+    if prompt_tipo != "quick" and interaction_semantics.learning_eligible:
         try:
             save_question(user_id, subject, body.message, chat_id, answer)
         except Exception as exc:
@@ -390,13 +399,18 @@ async def send_message(
             model=model_used,
             lumia_version=LUMIA_VERSION,
             trace_id=trace_id,
+            interaction_type=interaction_semantics.kind,
+            interaction_type_confidence=interaction_semantics.confidence,
+            interaction_type_reason=interaction_semantics.reason,
+            learning_eligible=interaction_semantics.learning_eligible,
         )
         interaction_id = saved_interaction["interaction_id"]
-        rebuild_learning_profile(
-            user_id,
-            model=model_used,
-            lumia_version=LUMIA_VERSION,
-        )
+        if interaction_semantics.learning_eligible:
+            rebuild_learning_profile(
+                user_id,
+                model=model_used,
+                lumia_version=LUMIA_VERSION,
+            )
     except Exception as exc:
         persistence_status = "persistence_error"
         logger.warning("Falha ao persistir aprendizagem do chat: %s", exc)

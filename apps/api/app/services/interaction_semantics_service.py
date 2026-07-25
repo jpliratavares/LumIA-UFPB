@@ -66,7 +66,15 @@ def _normalize(value: str) -> str:
 
 
 def _contains_marker(message: str, markers: tuple[str, ...]) -> str | None:
-    return next((marker for marker in markers if marker in message), None)
+    padded_message = f" {message} "
+    for marker in markers:
+        if " " in marker:
+            if f" {marker} " in padded_message:
+                return marker
+            continue
+        if re.search(rf"(?<![a-z0-9]){re.escape(marker)}(?![a-z0-9])", message):
+            return marker
+    return None
 
 
 def classify_interaction_semantics(
