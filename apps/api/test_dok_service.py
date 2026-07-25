@@ -71,6 +71,16 @@ def test_fallback_keeps_definition_with_proof_at_dok_2(monkeypatch):
     assert result.source == "heuristic"
 
 
+def test_fallback_keeps_multi_sentence_recall_and_action_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Defina continuidade. Apresente o teorema do valor intermediario.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
 def test_fallback_keeps_identification_with_derivation_at_dok_2(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
 

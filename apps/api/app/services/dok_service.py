@@ -27,6 +27,11 @@ def _normalize_text(value: str) -> str:
 
 def _heuristic_classify(question: str) -> DOKClassification:
     text = _normalize_text(question)
+    stripped_question = question.strip()
+    has_clause_boundary = any(
+        separator in stripped_question[:-1]
+        for separator in (".", ";", ":", "\n")
+    )
     direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
     non_recall_markers = (
         "explique", "explica", "diferenca", "compare", "comparar", "justifique",
@@ -56,6 +61,7 @@ def _heuristic_classify(question: str) -> DOKClassification:
     is_clear_recall_only = (
         recall_marker is not None
         and bool(recall_subject)
+        and not has_clause_boundary
         and not recall_words.intersection(non_recall_markers)
         and not recall_words.intersection(("e", "ou", "tambem"))
         and recall_subject not in ("a resposta", "a solucao", "isso", "isto")
