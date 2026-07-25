@@ -176,7 +176,8 @@ def save_student_interaction(
         )
 
 
-def list_student_interactions(student_id: str, limit: int = 100) -> list[dict]:
+def list_student_interactions(student_id: str, limit: int | None = 100) -> list[dict]:
+    effective_limit = -1 if limit is None else max(0, limit)
     with _connect() as connection:
         rows = connection.execute(
             """
@@ -189,7 +190,7 @@ def list_student_interactions(student_id: str, limit: int = 100) -> list[dict]:
             )
             ORDER BY timestamp ASC
             """,
-            (student_id, max(0, limit)),
+            (student_id, effective_limit),
         ).fetchall()
         return [dict(row) for row in rows]
 
@@ -253,7 +254,7 @@ def rebuild_learning_profile(
     if student is None:
         return None
 
-    interactions = list_student_interactions(student_id)
+    interactions = list_student_interactions(student_id, limit=None)
     cognitive_profile = analyze_cognitive_progression(interactions)
     dok_distribution = build_dok_distribution(interactions)
     return save_student_learning_profile(

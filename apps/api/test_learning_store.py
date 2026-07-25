@@ -247,6 +247,56 @@ def test_learning_profile_is_rebuildable_cache_from_interactions(tmp_path):
     assert json.loads(rebuilt["dok_distribution_json"])["total"] == 1
 
 
+def test_rebuild_learning_profile_uses_complete_interaction_history(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+
+    for index in range(105):
+        learning_store.save_student_interaction(
+            student_id="alice",
+            profile_id=student["profile_id"],
+            chat_id="chat-1",
+            question=f"Question {index}",
+            answer="Answer",
+            dok_level=1 if index < 5 else 2,
+            dok_confidence=0.6,
+            theme=None,
+            subject="CALCULO_I",
+            model="test-model",
+            lumia_version="test-version",
+            trace_id=f"trace-{index}",
+            timestamp=float(index),
+        )
+
+    rebuilt = learning_store.rebuild_learning_profile(
+        "alice",
+        model="test-model",
+        lumia_version="test-version",
+    )
+
+    assert json.loads(rebuilt["dok_distribution_json"])["total"] == 105
+    assert json.loads(rebuilt["dok_distribution_json"])["counts"] == {
+        "1": 5,
+        "2": 100,
+        "3": 0,
+        "4": 0,
+    }
+
+
+def test_rebuild_learning_profile_returns_none_for_unknown_student(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+
+    rebuilt = learning_store.rebuild_learning_profile(
+        "missing",
+        model="test-model",
+        lumia_version="test-version",
+    )
+
+    assert rebuilt is None
+
+
 def test_foreign_keys_reject_orphan_interaction_and_profile(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
 
