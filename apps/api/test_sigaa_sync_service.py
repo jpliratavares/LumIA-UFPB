@@ -79,11 +79,10 @@ def test_sigaa_login_parses_teacher_role(monkeypatch):
 
     result = sigaa_login_service.run_sigaa_login(body, mode="login")
 
-    assert result == {
-        "user_name": "Docente Teste",
-        "courses": ["BANCO DE DADOS", "COMPILADORES"],
-        "role": "teacher",
-    }
+    assert result["user_name"] == "Docente Teste"
+    assert result["courses"] == ["BANCO_DE_DADOS", "COMPILADORES"]
+    assert result["role"] == "teacher"
+    assert isinstance(result["profile_id"], str)
 
 
 def test_sigaa_login_removes_academic_period_from_courses(monkeypatch):
@@ -109,7 +108,8 @@ def test_sigaa_login_removes_academic_period_from_courses(monkeypatch):
 
     result = sigaa_login_service.run_sigaa_login(body, mode="login")
 
-    assert result["courses"] == ["BANCO DE DADOS", "COMPILADORES", "ENGENHARIA"]
+    assert result["courses"] == ["BANCO_DE_DADOS", "COMPILADORES", "ENGENHARIA"]
+    assert isinstance(result["profile_id"], str)
 
 
 def test_sigaa_login_persists_subject_directories(monkeypatch, tmp_path):
@@ -136,7 +136,7 @@ def test_sigaa_login_persists_subject_directories(monkeypatch, tmp_path):
 
     sigaa_login_service.run_sigaa_login(body, mode="login")
 
-    assert (tmp_path / "docente.teste" / "BANCO DE DADOS").is_dir()
+    assert (tmp_path / "docente.teste" / "BANCO_DE_DADOS").is_dir()
     assert (tmp_path / "docente.teste" / "COMPILADORES").is_dir()
 
 
