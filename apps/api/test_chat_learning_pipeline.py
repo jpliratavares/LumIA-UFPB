@@ -115,11 +115,12 @@ def test_chat_message_records_groq_error_metrics_and_returns_metadata(monkeypatc
     assert learning_store.list_student_interactions("alice") == []
     with sqlite3.connect(db_path) as connection:
         row = connection.execute(
-            "select trace_id, status, pipeline_times_json from pipeline_metrics"
+            "select trace_id, status, interaction_id, pipeline_times_json from pipeline_metrics"
         ).fetchone()
     assert row[0] == data["trace_id"]
     assert row[1] == "groq_error"
-    assert json.loads(row[2])["total"] >= 0
+    assert row[2] is None
+    assert json.loads(row[3])["total"] >= 0
 
 
 def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch, tmp_path):
@@ -143,8 +144,11 @@ def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch,
 
     assert response.status_code == 200
     with sqlite3.connect(db_path) as connection:
-        status = connection.execute("select status from pipeline_metrics").fetchone()[0]
-    assert status == "persistence_error"
+        row = connection.execute(
+            "select status, interaction_id from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == "persistence_error"
+    assert row[1] is None
 
 
 def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_path):
