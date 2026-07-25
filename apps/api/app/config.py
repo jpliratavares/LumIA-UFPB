@@ -22,6 +22,11 @@ def _resolve_project_path(raw: str) -> Path:
 # Diretórios
 DATA_DIR = _resolve_project_path(os.getenv("DATA_DIR", "data"))
 INDEX_DIR = DATA_DIR / "_indices"
+ARTICLES_DIR = _resolve_project_path(os.getenv("ARTICLES_DIR", "docs/articles"))
+LEARNING_DB_PATH = _resolve_project_path(
+    os.getenv("LEARNING_DB_PATH", str(DATA_DIR / "learning.sqlite3"))
+)
+LUMIA_VERSION = os.getenv("LUMIA_VERSION", "0.3.0")
 
 # RAG
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
@@ -37,7 +42,7 @@ LAZY_INDEX_THRESHOLD = int(os.getenv("LAZY_INDEX_THRESHOLD", "150"))
 LAZY_TOP_K = int(os.getenv("LAZY_TOP_K", "30"))  # Chunks a embedar por pergunta
 
 # LLM
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama3-8b-8192")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 # Limite de tokens por request (Groq on_demand ~6000)
 GROQ_MAX_TOKENS = int(os.getenv("GROQ_MAX_TOKENS", "5500"))

@@ -12,6 +12,7 @@ from app.config import ALLOWED_ORIGINS
 from app.routes import chat, health, admin, admin_tokens, sigaa
 from app.security import create_token, validate_path_component
 from app.schemas import SigaaLoginRequest, LoginResponse
+from app.services import learning_store
 from app.services.sigaa_login_service import run_sigaa_login
 from app.services.sigaa_login_service import _clean_arg as clean_sigaa_arg
 from app.services.token_service import _load_token_limits, _periodic_save
@@ -47,6 +48,7 @@ app.include_router(sigaa.router)
 
 @app.on_event("startup")
 async def startup():
+    learning_store.init_learning_store()
     _load_token_limits()
     asyncio.create_task(_periodic_save())
     # PrÃ©-carregar modelo de embeddings em background (evita ~2 min na 1Âª requisiÃ§Ã£o)
@@ -74,6 +76,7 @@ def sigaa_login(body: SigaaLoginRequest):
     result = run_sigaa_login(body, mode="login")
     user_name = result["user_name"]
     courses = result["courses"]
+    role = result.get("role", "student")
 
     # Iniciar sync em background
     try:
@@ -94,7 +97,9 @@ def sigaa_login(body: SigaaLoginRequest):
         status="ok",
         token=token,
         user_id=body.user_id,
+        profile_id=result.get("profile_id"),
         user_name=user_name,
+        role=role,
         subjects=courses,
     )
 

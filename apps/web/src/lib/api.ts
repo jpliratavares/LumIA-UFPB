@@ -23,5 +23,6 @@ export function clearAuth(): void {
   sessionStorage.removeItem("token");
   sessionStorage.removeItem("user_id");
   sessionStorage.removeItem("user_name");
+  sessionStorage.removeItem("user_role");
   sessionStorage.removeItem("subjects");
 }

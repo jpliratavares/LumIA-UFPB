@@ -17,7 +17,12 @@ from app.services.professor_service import get_professor_subjects, is_professor_
 from app.services.questions_service import get_subjects_with_questions
 from app.services.analytics_service import get_analytics_by_subject
 from app.services.innovation_service import build_subject_innovation_suggestions, save_intervention_feedback
-from app.services.rag_service import invalidate_shared, trigger_index_subject, trigger_index_user_subject
+from app.services.rag_service import (
+    get_all_subjects_in_system,
+    invalidate_shared,
+    trigger_index_subject,
+    trigger_index_user_subject,
+)
 from app.services.backoffice_service import get_backoffice_stats
 from app.services.token_service import (
     get_all_limits,
@@ -40,6 +45,12 @@ def _admin_deps():
 def get_backoffice():
     """Métricas gerais do LumIA: documentos indexados, chunks, usuários, perguntas, tokens."""
     return get_backoffice_stats()
+
+
+@router.get("/subjects", dependencies=[Depends(require_admin_or_uploader)])
+def admin_list_subjects():
+    """Lista todas as matérias do sistema (shared + usuários). Uso exclusivo do painel admin."""
+    return {"subjects": get_all_subjects_in_system()}
 
 
 @router.get("/analytics")
@@ -95,7 +106,7 @@ def get_innovation_analytics(
     period: str | None = None,
 ):
     """
-    Sugestoes de intervencao pedagógica baseadas nas dúvidas recorrentes.
+    Sugestões de intervenção pedagógica baseadas nas dúvidas recorrentes.
     Inclui materiais sugeridos (novos e existentes) e status da decisão do professor.
     """
     available = get_subjects_with_questions()
@@ -264,7 +275,7 @@ async def upload_from_url(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
             response = await client.get(body.url)
             response.raise_for_status()
             content_type = response.headers.get("content-type", "").lower()

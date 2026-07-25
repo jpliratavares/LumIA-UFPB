@@ -37,6 +37,7 @@ const Login = () => {
         const data = await response.json();
         sessionStorage.setItem("user_id", data.user_id || username);
         sessionStorage.setItem("user_name", data.user_name || "Usuário");
+        sessionStorage.setItem("user_role", data.role || "student");
         sessionStorage.setItem("subjects", JSON.stringify(data.subjects || []));
         if (data.token) {
           sessionStorage.setItem("token", data.token);

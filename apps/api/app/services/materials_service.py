@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
 
-SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
+SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".text", ".md", ".markdown", ".html", ".htm", ".docx", ".rtf"}
 
 
 def _normalize_subject_for_folder(name: str) -> str:

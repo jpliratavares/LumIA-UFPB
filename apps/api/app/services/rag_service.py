@@ -1,8 +1,9 @@
 """Serviço RAG: stores compartilhados + por usuário, com persistência."""
+import json
 import logging
 import shutil
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 from app.config import (
     CHUNK_OVERLAP,
@@ -20,6 +21,7 @@ from app.config import (
 from app.core.chunking import chunk_documents
 from app.core.document_loader import load_documents, SUPPORTED_EXTENSIONS
 from app.core.vectorstore import ChromaVectorStore, LazyVectorStore, VectorStore
+from app.services.materials_service import _normalize_subject_for_folder
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,54 @@ _store_meta: Dict[str, Dict[str, Dict[str, int]]] = {}
 _chats: Dict[str, Dict[str, Dict[str, List[Dict[str, str]]]]] = {}
 
 
+def _chat_dir(user_id: str) -> Path:
+    return DATA_DIR / "_chats" / user_id
+
+
+def _chat_path(user_id: str, chat_id: str) -> Path:
+    return _chat_dir(user_id) / f"{chat_id}.json"
+
+
+def _load_user_chats(user_id: str) -> Dict[str, Dict[str, Any]]:
+    if user_id in _chats:
+        return _chats[user_id]
+
+    chats: Dict[str, Dict[str, Any]] = {}
+    base = _chat_dir(user_id)
+    if base.exists():
+        for path in base.glob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                subject = data.get("subject")
+                messages = data.get("messages")
+                if isinstance(subject, str) and isinstance(messages, list):
+                    chats[path.stem] = {"subject": subject, "messages": messages}
+            except (OSError, json.JSONDecodeError) as exc:
+                logger.warning("Nao foi possivel carregar chat %s: %s", path, exc)
+
+    _chats[user_id] = chats
+    return chats
+
+
+def _save_chat(user_id: str, chat_id: str, chat: Dict[str, Any]) -> None:
+    base = _chat_dir(user_id)
+    base.mkdir(parents=True, exist_ok=True)
+    path = _chat_path(user_id, chat_id)
+    tmp_path = path.with_suffix(".json.tmp")
+    payload = {
+        "subject": chat.get("subject", ""),
+        "messages": chat.get("messages", []),
+    }
+    try:
+        tmp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        tmp_path.replace(path)
+    except OSError as exc:
+        logger.warning("Nao foi possivel salvar chat %s: %s", path, exc)
+
+
 def _index_path(scope: str, subject: str, user_id: str | None = None) -> Path:
     """Caminho para persistir índice."""
     if scope == "shared":
@@ -40,15 +90,47 @@ def _index_path(scope: str, subject: str, user_id: str | None = None) -> Path:
     return INDEX_DIR / "user" / user_id / subject
 
 
+def _subject_folder_candidates(subject: str) -> List[str]:
+    """Gera variações de nome de pasta para a matéria (CALCULO_I vs CALCULO I)."""
+    normalized = _normalize_subject_for_folder(subject)
+    candidates = [normalized, subject, subject.replace("_", " "), subject.replace(" ", "_")]
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for cand in candidates:
+        if cand and cand not in seen:
+            seen.add(cand)
+            ordered.append(cand)
+    return ordered
+
+
 def _resolve_shared_dir(subject: str) -> Path | None:
     """Resolve o diretório shared para a matéria, tentando variações (CALCULO_I vs CALCULO I)."""
     shared_base = DATA_DIR / SHARED_DIR_NAME
-    candidates = [subject, subject.replace("_", " "), subject.replace(" ", "_")]
-    for cand in candidates:
+    for cand in _subject_folder_candidates(subject):
         path = shared_base / cand
         if path.exists() and path.is_dir():
             return path
     return None
+
+
+def _resolve_user_subject_dir(user_id: str, subject: str) -> Path | None:
+    """Resolve o diretório do usuário para a matéria."""
+    user_base = DATA_DIR / user_id
+    for cand in _subject_folder_candidates(subject):
+        path = user_base / cand
+        if path.exists() and path.is_dir():
+            return path
+    return None
+
+
+def _list_supported_files(base_dir: Path | None) -> List[str]:
+    if not base_dir or not base_dir.exists() or not base_dir.is_dir():
+        return []
+    return [
+        f.relative_to(base_dir).as_posix()
+        for f in base_dir.glob("**/*")
+        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
+    ]
 
 
 def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
@@ -74,11 +156,9 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
             if loaded and store.chunks:
                 # Validar: índice compatível com arquivos atuais? (sem extrair PDF)
                 shared_dir = _resolve_shared_dir(subject)
-                if shared_dir and shared_dir.exists():
-                    current_files = [
-                        f.name for f in shared_dir.iterdir()
-                        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
-                    ]
+                shared_files = [Path(f).name for f in _list_supported_files(shared_dir)]
+                current_files = list(dict.fromkeys(shared_files))
+                if current_files:
                     indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
                     min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)
                     missing_files = set(current_files) - indexed_sources
@@ -106,10 +186,13 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
 
     # Índice não existe ou não é ChromaDB: carregar docs e indexar
     shared_dir = _resolve_shared_dir(subject)
-    docs = []
-    if shared_dir is not None:
-        logger.info("RAG: carregando shared/%s...", subject)
-        docs = load_documents(shared_dir, subject, include_shared=False, base_dir=DATA_DIR)
+    logger.info("RAG: carregando shared/%s...", subject)
+    docs = load_documents(
+        shared_dir or (DATA_DIR / SHARED_DIR_NAME / subject),
+        subject,
+        include_shared=False,
+        base_dir=DATA_DIR,
+    )
 
     chunks_preview = chunk_documents(docs, CHUNK_SIZE, CHUNK_OVERLAP) if docs else []
     use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD and not USE_CHROMADB
@@ -148,8 +231,8 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
     if subject in user_stores:
         return user_stores[subject], user_metas.get(subject, {})
 
-    subject_dir = DATA_DIR / user_id / subject
-    if not subject_dir.exists() or not subject_dir.is_dir():
+    subject_dir = _resolve_user_subject_dir(user_id, subject)
+    if not subject_dir:
         raise FileNotFoundError(f"Materia não encontrada: {subject}")
 
     index_path = _index_path("user", subject, user_id)
@@ -169,9 +252,9 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
             loaded = store.load(index_path)
             if loaded and store.chunks:
                 # Validar: índice compatível com arquivos atuais? (user + shared)
-                user_files = [f.name for f in subject_dir.iterdir() if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS]
+                user_files = [Path(f).name for f in _list_supported_files(subject_dir)]
                 shared_dir = _resolve_shared_dir(subject)
-                shared_files = [f.name for f in shared_dir.iterdir() if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS] if shared_dir and shared_dir.exists() else []
+                shared_files = [Path(f).name for f in _list_supported_files(shared_dir)]
                 current_files = list(dict.fromkeys(user_files + shared_files))
                 indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
                 min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)
@@ -347,19 +430,96 @@ def invalidate_user(user_id: str, subject: str | None = None) -> None:
 
 
 def get_chats(user_id: str) -> Dict[str, Dict[str, List[Dict[str, str]]]]:
-    return _chats.setdefault(user_id, {})
+    return _load_user_chats(user_id)
+
+
+def _normalize_chat_subject(value: str) -> str:
+    return "".join(c for c in value.lower() if c.isalnum())
+
+
+def list_chat_summaries(user_id: str, subject: str | None = None) -> List[Dict[str, Any]]:
+    chats = _load_user_chats(user_id)
+    summaries: List[Dict[str, Any]] = []
+    normalized_subject = _normalize_chat_subject(subject) if subject else None
+
+    for chat_id, chat in chats.items():
+        messages = chat.get("messages", [])
+        if not messages:
+            continue
+        chat_subject = str(chat.get("subject", ""))
+        if normalized_subject and _normalize_chat_subject(chat_subject) != normalized_subject:
+            continue
+
+        preview = ""
+        for message in messages:
+            if message.get("role") == "user" and message.get("content"):
+                preview = str(message["content"])
+                break
+        if not preview and messages:
+            preview = str(messages[-1].get("content", ""))
+
+        path = _chat_path(user_id, chat_id)
+        updated_at = path.stat().st_mtime if path.exists() else 0
+        summaries.append(
+            {
+                "chat_id": chat_id,
+                "subject": chat_subject,
+                "message_count": len(messages),
+                "preview": preview[:140],
+                "updated_at": updated_at,
+            }
+        )
+
+    return sorted(summaries, key=lambda item: item["updated_at"], reverse=True)
 
 
 def set_chat(user_id: str, chat_id: str, subject: str, messages: List[Dict[str, str]]) -> None:
-    _chats.setdefault(user_id, {})[chat_id] = {"subject": subject, "messages": messages}
+    chat = {"subject": subject, "messages": messages}
+    _load_user_chats(user_id)[chat_id] = chat
+    _save_chat(user_id, chat_id, chat)
 
 
 def get_chat(user_id: str, chat_id: str) -> Dict | None:
-    return _chats.get(user_id, {}).get(chat_id)
+    return _load_user_chats(user_id).get(chat_id)
+
+
+def get_all_subjects_in_system() -> List[str]:
+    """Retorna todas as matérias únicas existentes no sistema (shared + pastas de usuários)."""
+    subjects = set()
+    
+    # 1. Matérias na pasta shared
+    shared_dir = DATA_DIR / "shared"
+    if shared_dir.exists() and shared_dir.is_dir():
+        for p in shared_dir.iterdir():
+            if p.is_dir() and not p.name.startswith("_"):
+                subjects.add(p.name)
+                
+    # 2. Matérias nas pastas individuais de usuários
+    if DATA_DIR.exists() and DATA_DIR.is_dir():
+        for user_folder in DATA_DIR.iterdir():
+            if user_folder.is_dir() and not user_folder.name.startswith("_") and user_folder.name != "shared":
+                for p in user_folder.iterdir():
+                    if p.is_dir() and not p.name.startswith("_"):
+                        subjects.add(p.name)
+                        
+    return sorted(list(subjects))
 
 
 def list_subjects(user_id: str) -> List[str]:
+    """Retorna apenas as matérias atribuídas ao usuário (login SIGAA / pasta data/<user_id>)."""
     user_dir = DATA_DIR / user_id
     if not user_dir.exists():
         return []
+
+    enrolled_path = user_dir / "_enrolled.json"
+    if enrolled_path.exists():
+        try:
+            data = json.loads(enrolled_path.read_text(encoding="utf-8"))
+            subjects = [s for s in data.get("subjects", []) if isinstance(s, str) and s.strip()]
+            if subjects:
+                return sorted(subjects)
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("Falha ao ler matrículas de %s: %s", user_id, exc)
+
     return sorted([p.name for p in user_dir.iterdir() if p.is_dir() and not p.name.startswith("_")])
+

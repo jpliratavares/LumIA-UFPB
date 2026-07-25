@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
+import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +41,12 @@ interface Course {
   source?: 'sigaa' | 'filesystem';
 }
 
+interface SigaaCourse {
+  course_id: string;
+  course_name: string;
+  files?: Material[];
+}
+
 interface UserTokenLimit {
   user_id: string;
   daily_limit: number;
@@ -71,6 +78,8 @@ const Admin = () => {
   });
 
   const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Estado para nova matéria
   const [showNewSubjectForm, setShowNewSubjectForm] = useState(false);
@@ -94,28 +103,28 @@ const Admin = () => {
         headers: getAuthHeaders(),
       });
 
-      let sigaaCourses = [];
+      let sigaaCourses: SigaaCourse[] = [];
       if (coursesResponse.ok) {
         const coursesData = await coursesResponse.json();
         sigaaCourses = coursesData.courses || [];
       }
 
-      // Carregar matérias existentes do sistema de arquivos
-      const subjectsResponse = await fetch(`/subjects`, {
+      // Carregar todas as matérias do sistema (painel admin)
+      const subjectsResponse = await fetch(`/admin/subjects`, {
         headers: getAuthHeaders(),
       });
 
-      let existingSubjects = [];
+      let existingSubjects: string[] = [];
       if (subjectsResponse.ok) {
         const subjectsData = await subjectsResponse.json();
         existingSubjects = subjectsData.subjects || [];
       }
 
       // Combinar cursos do SIGAA com matérias existentes
-      const combinedCourses = new Map();
+      const combinedCourses = new Map<string, Course>();
 
       // Adicionar cursos do SIGAA
-      sigaaCourses.forEach((course: any) => {
+      sigaaCourses.forEach((course) => {
         combinedCourses.set(course.course_id, {
           course_id: course.course_id,
           course_name: course.course_name,
@@ -126,7 +135,7 @@ const Admin = () => {
 
       // Adicionar matérias existentes que não estão no SIGAA
       existingSubjects.forEach((subject: string) => {
-        const courseId = `local_${subject.replace(/\s+/g, '_').toLowerCase()}`;
+        const courseId = `local_${toSubjectApiKey(subject).toLowerCase()}`;
         if (!combinedCourses.has(courseId)) {
           combinedCourses.set(courseId, {
             course_id: courseId,
@@ -266,7 +275,7 @@ const Admin = () => {
     if (!selectedCourseData) return;
 
     // Carregar arquivos do shared (uploads via Admin) para exibir junto
-    const subjectForApi = (selectedCourseData.course_name || '').replace(/\s+/g, '_');
+    const subjectForApi = toSubjectApiKey(selectedCourseData.course_name || '');
     if (!subjectForApi) return;
 
     try {
@@ -300,8 +309,6 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
-
       // Simula upload do arquivo (em produção, isso seria feito via API)
       const materialData = {
         id: Date.now().toString(),
@@ -333,27 +340,37 @@ const Admin = () => {
     }
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file || !selectedCourse) {
-      setMessage({ type: 'error', text: 'Selecione um arquivo e uma matéria' });
+    if (!file) {
+      setSelectedFile(null);
       return;
     }
 
-    // Validar apenas PDF e TXT
     const allowedTypes = ['application/pdf', 'text/plain'];
     if (!allowedTypes.includes(file.type)) {
       setMessage({ type: 'error', text: 'Apenas arquivos PDF e TXT são permitidos' });
+      event.target.value = '';
+      setSelectedFile(null);
+      return;
+    }
+
+    setSelectedFile(file);
+    setMessage(null);
+  };
+
+  const handleFileUpload = async () => {
+    if (!selectedFile || !selectedCourse) {
+      setMessage({ type: 'error', text: 'Selecione um arquivo e uma matéria' });
       return;
     }
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
       const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', selectedFile);
       formData.append('course_id', selectedCourse);
       formData.append('course_name', selectedCourseData?.course_name || '');
 
@@ -366,7 +383,7 @@ const Admin = () => {
       const response = await fetch('/admin/upload-file', {
         method: 'POST',
         headers,
-        body: formData
+        body: formData,
       });
 
       if (!response.ok) {
@@ -376,15 +393,16 @@ const Admin = () => {
 
       const result = await response.json();
 
-      // Atualiza o estado local
       setCourses(prev => prev.map(course =>
         course.course_id === selectedCourse
           ? { ...course, files: [...course.files, result.file] }
           : course
       ));
 
-      // Limpar input de arquivo
-      event.target.value = '';
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
 
       const msg = result.indexing_status === 'in_progress'
         ? 'Arquivo enviado com sucesso! Indexação em andamento...'
@@ -416,7 +434,6 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
       const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
 
       const response = await fetch('/admin/upload-url', {
@@ -469,10 +486,8 @@ const Admin = () => {
 
     try {
       setIsSaving(true);
-      const userId = sessionStorage.getItem("user_id");
-
       // Criar nova matéria no sistema de arquivos
-      const courseId = `local_${newSubjectName.replace(/\s+/g, '_').toLowerCase()}`;
+      const courseId = `local_${toSubjectApiKey(newSubjectName).toLowerCase()}`;
 
       // Verificar se já existe
       if (courses.some(c => c.course_name.toLowerCase() === newSubjectName.toLowerCase())) {
@@ -524,7 +539,10 @@ const Admin = () => {
     }
   };
 
-  const selectedCourseData = courses.find(c => c.course_id === selectedCourse);
+  const selectedCourseData = useMemo(
+    () => courses.find(c => c.course_id === selectedCourse),
+    [courses, selectedCourse]
+  );
 
   return (
     <div className="min-h-screen bg-background">
@@ -537,6 +555,7 @@ const Admin = () => {
               size="icon"
               className="text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/dashboard")}
+              aria-label="Voltar para o dashboard"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -635,6 +654,7 @@ const Admin = () => {
                         <Button
                           variant="outline"
                           onClick={() => setShowNewSubjectForm(false)}
+                          aria-label="Cancelar criação de matéria"
                         >
                           <X className="h-4 w-4" />
                         </Button>
@@ -655,7 +675,7 @@ const Admin = () => {
                       <option value="">Selecione uma matéria</option>
                       {courses.map(course => (
                         <option key={course.course_id} value={course.course_id}>
-                          {course.course_name} {course.source === 'filesystem' ? '(Sistema)' : '(SIGAA)'}
+                          {formatSubjectName(course.course_name)} {course.source === 'filesystem' ? '(Sistema)' : '(SIGAA)'}
                         </option>
                       ))}
                     </select>
@@ -706,20 +726,46 @@ const Admin = () => {
                 </div>
 
                 {uploadMode === 'file' ? (
-                  <div>
-                    <label className="text-sm font-medium mb-2 block">
-                      Arquivo Local
-                    </label>
-                    <input
-                      type="file"
-                      accept=".pdf,.txt"
-                      onChange={handleFileUpload}
-                      className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
-                      disabled={isSaving || !selectedCourse}
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Tipos aceitos: PDF, TXT
-                    </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-sm font-medium mb-2 block">
+                        Arquivo Local
+                      </label>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.txt"
+                        onChange={handleFileSelect}
+                        className="w-full px-3 py-2 border border-input rounded-md bg-background file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                        disabled={isSaving || !selectedCourse}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Tipos aceitos: PDF, TXT
+                      </p>
+                      {selectedFile && (
+                        <p className="text-xs text-foreground mt-2">
+                          Arquivo selecionado: <span className="font-medium">{selectedFile.name}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <Button
+                      onClick={handleFileUpload}
+                      disabled={isSaving || !selectedCourse || !selectedFile}
+                      className="w-full"
+                    >
+                      {isSaving ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                          Enviando...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-4 w-4 mr-2" />
+                          Enviar
+                        </>
+                      )}
+                    </Button>
                   </div>
                 ) : (
                   <>
@@ -779,7 +825,7 @@ const Admin = () => {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <FileText className="h-5 w-5" />
-                    Materiais de {selectedCourseData.course_name}
+                    Materiais de {formatSubjectName(selectedCourseData.course_name)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -799,7 +845,7 @@ const Admin = () => {
                               <FileText className="h-4 w-4 text-destructive" />
                             </div>
                           <div>
-                              <p className="font-medium">{material.nome || material.name || "Arquivo sem nome"}</p>
+                              <p className="font-medium">{formatFileName(material.nome || material.name || "Arquivo sem nome")}</p>
                               <p className="text-sm text-muted-foreground">{material.tipo || material.file_type || "—"}</p>
                           </div>
                           </div>
@@ -808,6 +854,7 @@ const Admin = () => {
                             size="icon"
                             onClick={() => handleRemoveMaterial(selectedCourse, material.id, material.nome || material.name)}
                             className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            aria-label={`Remover material ${formatFileName(material.nome || material.name || "Arquivo sem nome")}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -851,7 +898,7 @@ const Admin = () => {
                   <Card key={course.course_id}>
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
-                        <span>{course.course_name}</span>
+                        <span>{formatSubjectName(course.course_name)}</span>
                         <Badge variant="secondary">
                           {course.files.length} material{course.files.length !== 1 ? 's' : ''}
                         </Badge>
@@ -991,6 +1038,7 @@ const Admin = () => {
                                 size="sm"
                                 variant="default"
                                 onClick={() => handleSetLimit(user.user_id, newLimitValue)}
+                                aria-label={`Salvar limite de ${user.user_id}`}
                               >
                                 <Save className="h-4 w-4" />
                               </Button>
@@ -998,6 +1046,7 @@ const Admin = () => {
                                 size="sm"
                                 variant="outline"
                                 onClick={() => setEditingUserId(null)}
+                                aria-label={`Cancelar edição de ${user.user_id}`}
                               >
                                 <X className="h-4 w-4" />
                               </Button>

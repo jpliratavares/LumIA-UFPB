@@ -1,12 +1,161 @@
 {
-  "joao.tavares": {
-    "last_reset_date": "2026-04-24",
-    "usage_today": 2,
+  "tenant_user_00": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_01": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_02": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_03": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_04": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_05": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_06": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_07": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_08": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_09": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_10": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_11": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_12": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_13": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_14": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_15": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_16": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_17": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_18": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_19": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_20": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_21": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_22": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_23": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_24": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_25": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_26": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_27": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_28": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "tenant_user_29": {
+    "daily_limit": 100,
+    "usage_today": 1,
+    "last_reset_date": "2026-07-23"
+  },
+  "aluno1": {
+    "last_reset_date": "2026-07-23",
+    "usage_today": 1,
     "daily_limit": 100
   },
-  "isak": {
-    "last_reset_date": "2026-04-18",
-    "usage_today": 8,
-    "daily_limit": 100
+  "admin": {
+    "last_reset_date": "2026-07-23",
+    "usage_today": 0
   }
 }

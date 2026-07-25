@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { getAuthHeaders, clearAuth } from "@/lib/api";
+import { formatSubjectName } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,6 @@ import {
   Bell,
   User,
   MessageSquare,
-  Clock,
   Users,
   LogOut,
   Settings,
@@ -25,13 +25,14 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const [materias, setMaterias] = useState<string[]>([]);
   const [userName, setUserName] = useState<string>("Usuário");
+  const [userRole, setUserRole] = useState<"student" | "teacher">("student");
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
 
   // Função para verificar status da sincronização
-  const checkSyncStatus = async (userId: string): Promise<boolean> => {
+  const checkSyncStatus = useCallback(async (): Promise<boolean> => {
     try {
       const response = await fetch("/api/sigaa/sync/status", {
         headers: getAuthHeaders(false),
@@ -59,15 +60,15 @@ const Dashboard = () => {
       console.error("Erro ao verificar status de sincronização:", error);
       return true;
     }
-  };
+  }, []);
 
   // Função para aguardar sincronização terminar
-  const waitForSync = async (userId: string) => {
+  const waitForSync = useCallback(async () => {
     const maxAttempts = 60; // 60 tentativas = 1 minuto
     let attempts = 0;
 
     while (attempts < maxAttempts) {
-      const syncCompleted = await checkSyncStatus(userId);
+      const syncCompleted = await checkSyncStatus();
       
       if (syncCompleted) {
         break;
@@ -80,7 +81,7 @@ const Dashboard = () => {
 
     // Sincronização terminou ou timeout
     setIsSyncing(false);
-  };
+  }, [checkSyncStatus]);
 
   useEffect(() => {
     const loadUserData = async () => {
@@ -100,6 +101,10 @@ const Dashboard = () => {
         if (storedUserName) {
           setUserName(storedUserName);
         }
+        const storedUserRole = sessionStorage.getItem("user_role");
+        if (storedUserRole === "teacher" || storedUserRole === "student") {
+          setUserRole(storedUserRole);
+        }
 
         // Aquecer modelo/FAISS em background
         // TODO: Desabilitado temporariamente - conflitando com preindex
@@ -108,7 +113,7 @@ const Dashboard = () => {
         // });
 
         // Verificar se há sincronização em andamento
-        await waitForSync(userId || "");
+        await waitForSync();
 
         // Pré-indexar matérias em background para reduzir latência do primeiro chat
         fetch("/preindex", {
@@ -135,6 +140,7 @@ const Dashboard = () => {
             setMaterias(JSON.parse(storedSubjects));
           }
         }
+
       } catch (error) {
         console.error("Erro ao carregar dados do usuário:", error);
         // Fallback: usar localStorage se houver erro
@@ -148,16 +154,21 @@ const Dashboard = () => {
     };
 
     loadUserData();
-  }, [navigate]);
-
-  const handleMateriaClick = (subject: string) => {
-    navigate(`/chat/${encodeURIComponent(subject)}`);
-  };
+  }, [navigate, waitForSync]);
 
   const handleLogout = () => {
     clearAuth();
     navigate("/");
   };
+
+  const subjectCards = useMemo(
+    () =>
+      materias.map((subject) => ({
+        subject,
+        displayName: formatSubjectName(subject),
+      })),
+    [materias]
+  );
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -183,6 +194,7 @@ const Dashboard = () => {
               variant="ghost"
               size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              aria-label="Abrir notificações"
             >
               <Bell className="h-5 w-5" />
             </Button>
@@ -192,6 +204,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/analytics")}
               title="Analytics"
+              aria-label="Abrir analytics"
             >
               <BarChart3 className="h-5 w-5" />
             </Button>
@@ -201,6 +214,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/suggestions")}
               title="Sugestões"
+              aria-label="Abrir sugestões"
             >
               <Lightbulb className="h-5 w-5" />
             </Button>
@@ -210,6 +224,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/backoffice")}
               title="Backoffice"
+              aria-label="Abrir backoffice"
             >
               <LayoutDashboard className="h-5 w-5" />
             </Button>
@@ -219,6 +234,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/admin")}
               title="Admin"
+              aria-label="Abrir administração"
             >
               <Settings className="h-5 w-5" />
             </Button>
@@ -227,6 +243,9 @@ const Dashboard = () => {
                 <User className="h-4 w-4" />
               </div>
               <span className="text-sm font-medium">{userName}</span>
+              <Badge variant="secondary" className="text-xs">
+                {userRole === "teacher" ? "Docente" : "Discente"}
+              </Badge>
             </div>
             <Button
               variant="ghost"
@@ -234,6 +253,7 @@ const Dashboard = () => {
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
               onClick={handleLogout}
               title="Sair"
+              aria-label="Sair"
             >
               <LogOut className="h-5 w-5" />
             </Button>
@@ -316,42 +336,54 @@ const Dashboard = () => {
                     <p className="text-sm mt-2">
                       Faça login no SIGAA para sincronizar suas matérias
                     </p>
+                    <Button
+                      className="mt-6"
+                      onClick={() => navigate("/sigaa-sync")}
+                    >
+                      Sincronizar SIGAA
+                    </Button>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {materias.map((subject, index) => (
-                    <Card
+                    {subjectCards.map(({ subject, displayName }, index) => (
+                    <Link
                       key={index}
-                      className="group cursor-pointer border-0 shadow-card hover:shadow-card-hover transition-all duration-300 hover:-translate-y-1 animate-slide-up"
+                      to={`/chat/${encodeURIComponent(subject)}`}
+                      className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 animate-slide-up"
                       style={{ animationDelay: `${index * 0.1}s` }}
-                      onClick={() => handleMateriaClick(subject)}
+                      aria-label={`Abrir chat de ${displayName}`}
                     >
-                      <CardHeader className="pb-3">
-                        <div className="flex items-start justify-between">
-                          <div className="bg-blue-500 p-2.5 rounded-lg">
-                            <BookOpen className="h-5 w-5 text-white" />
+                      <Card className="h-full border-0 shadow-card transition-all duration-300 group-hover:shadow-card-hover group-hover:-translate-y-1">
+                        <CardHeader className="pb-3">
+                          <div className="flex items-start justify-between">
+                            <div className="bg-blue-500 p-2.5 rounded-lg">
+                              <BookOpen className="h-5 w-5 text-white" />
+                            </div>
+                            <Badge variant="secondary" className="text-xs font-medium">
+                              2025.1
+                            </Badge>
                           </div>
-                          <Badge variant="secondary" className="text-xs font-medium">
-                            2025.1
-                          </Badge>
-                        </div>
-                        <div className="mt-3">
-                          <CardTitle className="text-lg font-display mt-1 group-hover:text-primary transition-colors">
-                            {subject}
-                          </CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="mt-4 pt-4 border-t border-border">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium text-primary">
-                              Abrir Chat IA
-                            </span>
-                            <MessageSquare className="h-4 w-4 text-primary group-hover:translate-x-1 transition-transform" />
+                          <div className="mt-3">
+                            <CardTitle
+                              className="text-lg font-display mt-1 leading-snug group-hover:text-primary transition-colors break-words"
+                              title={subject}
+                            >
+                              {displayName}
+                            </CardTitle>
                           </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="mt-4 pt-4 border-t border-border">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium text-primary">
+                                Abrir Chat IA
+                              </span>
+                              <MessageSquare className="h-4 w-4 text-primary group-hover:translate-x-1 transition-transform" />
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </Link>
                     ))}
                   </div>
                 )}

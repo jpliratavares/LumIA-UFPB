@@ -5,10 +5,12 @@ groq
 python-multipart
 beautifulsoup4
 pymupdf
+python-docx
 python-jose[cryptography]
 python-dotenv
 chromadb
 rank-bm25
 numpy
 scikit-learn
+faiss-cpu
 sentence-transformers

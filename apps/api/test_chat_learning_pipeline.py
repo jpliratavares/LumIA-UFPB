@@ -1,0 +1,175 @@
+import json
+import sqlite3
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services import learning_store, rag_service
+from app.services.dok_service import DOKClassification
+
+
+def _prepare_chat(monkeypatch, tmp_path, create_student=True):
+    db_path = tmp_path / "learning.sqlite3"
+    learning_store.init_learning_store(db_path)
+    if create_student:
+        learning_store.upsert_student(
+            student_id="alice",
+            sigaa_user_id="alice",
+            name="Alice",
+            role="student",
+            subjects=["CALCULO_I"],
+        )
+    monkeypatch.setattr(rag_service, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(rag_service, "_chats", {})
+    rag_service.set_chat("alice", "chat-1", "CALCULO_I", [])
+
+    monkeypatch.setattr("app.routes.chat.check_token_limit", lambda user_id: (True, "ok"))
+    monkeypatch.setattr("app.routes.chat.increment_user_usage", lambda user_id: None)
+    monkeypatch.setattr("app.routes.chat.list_subjects", lambda user_id: ["CALCULO_I"])
+
+    async def fake_classify_prompt(message, subject=None):
+        return "quick", message
+
+    async def fake_classify_dok(message, subject=None):
+        return DOKClassification(
+            level=1,
+            confidence=0.8,
+            rationale="deterministic test classification",
+            source="test",
+        )
+
+    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.routes.chat.classify_dok", fake_classify_dok)
+    return db_path
+
+
+def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+
+    client = TestClient(app)
+    response = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["dok_level"] == 1
+    assert data["dok_confidence"] > 0
+    assert data["trace_id"]
+
+    interactions = learning_store.list_student_interactions("alice")
+    assert len(interactions) == 1
+    assert interactions[0]["question"] == "O que e derivada?"
+
+    profile = learning_store.get_student_learning_profile("alice")
+    assert profile is not None
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "select trace_id, status, pipeline_times_json, tokens_json, processing_times_json "
+            "from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == data["trace_id"]
+    assert row[1] == "success"
+    assert json.loads(row[2])["total"] >= 0
+    tokens = json.loads(row[3])
+    assert tokens["question_tokens"] > 0
+    assert tokens["answer_tokens"] > 0
+    assert tokens["total_tokens"] > 0
+    processing_times = json.loads(row[4])
+    assert processing_times["dok_classification"] >= 0
+    assert processing_times["prompt_classification"] >= 0
+    assert processing_times["answer_generation"] >= 0
+
+
+def test_chat_message_records_groq_error_metrics_and_returns_metadata(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path, create_student=False)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Servico indisponivel", "upstream failure", "GROQ_ERROR"
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+
+    client = TestClient(app)
+    response = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["dok_level"] == 1
+    assert data["trace_id"]
+    student = learning_store.get_student("alice")
+    assert student is not None
+    assert student["profile_id"]
+    assert json.loads(student["subjects_json"]) == ["CALCULO_I"]
+    assert learning_store.list_student_interactions("alice") == []
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "select trace_id, status, pipeline_times_json from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == data["trace_id"]
+    assert row[1] == "groq_error"
+    assert json.loads(row[2])["total"] >= 0
+
+
+def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    def fail_interaction(**kwargs):
+        raise RuntimeError("database write failed")
+
+    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.routes.chat.save_student_interaction", fail_interaction)
+
+    client = TestClient(app)
+    response = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert response.status_code == 200
+    with sqlite3.connect(db_path) as connection:
+        status = connection.execute("select status from pipeline_metrics").fetchone()[0]
+    assert status == "persistence_error"
+
+
+def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_path):
+    db_path = _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_classify_prompt(message, subject=None):
+        return "rag", message
+
+    def fail_ensure_store(user_id, subject):
+        raise RuntimeError("index unavailable")
+
+    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.routes.chat.ensure_store", fail_ensure_store)
+
+    client = TestClient(app)
+    response = client.post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "Explique integrais"},
+    )
+
+    assert response.status_code == 500
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "select status, tokens_json, processing_times_json from pipeline_metrics"
+        ).fetchone()
+    assert row[0] == "error"
+    assert json.loads(row[1])["total_tokens"] > 0
+    assert "retrieval" in json.loads(row[2])

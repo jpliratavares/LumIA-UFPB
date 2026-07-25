@@ -18,15 +18,69 @@ from app.services.questions_service import (
     get_top_questions_by_subject,
 )
 
-# Categorias e palavras-chave (ordem importa: primeira match vence).
-# As comparações removem acentos para melhorar a categorização de perguntas reais digitadas livremente.
-CATEGORY_KEYWORDS: List[Tuple[str, List[str]]] = [
-    ("definicao", ["o que e", "definicao", "significado", "conceito de", "o que significa", "defina", "definir"]),
-    ("exercicio", ["exercicio", "resolver", "resolva", "questao", "problema", "atividade", "lista", "passo a passo"]),
-    ("calculo", ["calcular", "como calcular", "calcule", "formula", "resultado", "quanto e", "conta", "derivar", "integrar"]),
-    ("conceito", ["conceito", "explicar", "explique", "entender", "como funciona", "diferenca entre", "interpretar", "por que"]),
-    ("exemplos", ["exemplo", "exemplifique", "exemplo de", "mostre um exemplo", "caso pratico", "aplicacao"]),
-    ("teoria", ["teorema", "demonstracao", "prova", "demonstre", "propriedade", "regra", "lei"]),
+# Categorias por regras ponderadas para reduzir ambiguidades e falso-positivos.
+# Cada regex adiciona pontos para a categoria; o maior score vence.
+CATEGORY_PATTERNS: Dict[str, List[Tuple[str, int]]] = {
+    "definicao": [
+        (r"\bo que (?:e|sao)\b", 6),
+        (r"\b(?:qual|quais) (?:e|sao)\b", 4),
+        (r"\bdefin(?:icao|ir|a|e)\w*\b", 5),
+        (r"\bsignificad\w*\b", 4),
+        (r"\bconceito de\b", 3),
+    ],
+    "exercicio": [
+        (r"\bexercic\w*\b", 5),
+        (r"\bresolv\w*\b", 5),
+        (r"\bquest(?:ao|oes)?\b", 4),
+        (r"\bproblema\w*\b", 4),
+        (r"\batividade\w*\b", 3),
+        (r"\blista\b", 3),
+        (r"\bpasso a passo\b", 4),
+    ],
+    "calculo": [
+        (r"\bcalcul\w*\b", 5),
+        (r"\bformula\w*\b", 4),
+        (r"\bresultado\w*\b", 3),
+        (r"\bquanto\b", 3),
+        (r"\bderivad\w*\b", 5),
+        (r"\bintegr\w*\b", 5),
+        (r"\blimit\w*\b", 4),
+        (r"\bequac\w*\b", 3),
+        (r"\bconta\w*\b", 2),
+    ],
+    "conceito": [
+        (r"\bconceito\w*\b", 4),
+        (r"\bexplic\w*\b", 5),
+        (r"\bentend\w*\b", 4),
+        (r"\bcomo funciona\b", 5),
+        (r"\bdiferenca entre\b", 5),
+        (r"\binterpret\w*\b", 4),
+        (r"\bpor que\b", 4),
+    ],
+    "exemplos": [
+        (r"\bexemplo\w*\b", 6),
+        (r"\bexemplifi\w*\b", 5),
+        (r"\bcaso pratico\b", 4),
+        (r"\baplicac\w*\b", 3),
+    ],
+    "teoria": [
+        (r"\bteorema\w*\b", 5),
+        (r"\bdemonstrac\w*\b", 5),
+        (r"\bprova\w*\b", 4),
+        (r"\bdemonstre\b", 4),
+        (r"\bpropriedad\w*\b", 4),
+        (r"\bregra\w*\b", 3),
+        (r"\blei(?:es)?\b", 3),
+    ],
+}
+
+CATEGORY_TIE_BREAKER: List[str] = [
+    "exercicio",
+    "exemplos",
+    "calculo",
+    "definicao",
+    "conceito",
+    "teoria",
 ]
 
 CATEGORY_LABELS: Dict[str, str] = {
@@ -47,15 +101,100 @@ def _normalize_for_category(text: str) -> str:
     return re.sub(r"\s+", " ", normalized).strip()
 
 
-def categorize_question(question: str) -> str:
-    """Categoriza pergunta por heurística (keywords em português)."""
-    if not question or not question.strip():
-        return "outros"
+def _clean_question_text(question: str) -> str:
+    """Remove prefixos conversacionais que geram ruído de classificação."""
     text = _normalize_for_category(question)
-    for cat, keywords in CATEGORY_KEYWORDS:
-        for kw in keywords:
-            if kw in text:
-                return cat
+    return re.sub(r"^(?:(?:oi+|ola+|hey+|e|entao|tipo)\s+)+", "", text).strip()
+
+
+def _score_categories(text: str) -> Dict[str, int]:
+    scores: Dict[str, int] = defaultdict(int)
+    for category, patterns in CATEGORY_PATTERNS.items():
+        for pattern, weight in patterns:
+            if re.search(pattern, text):
+                scores[category] += weight
+
+    # Sinais de intenção refinam empates frequentes.
+    if re.search(r"\b(?:me )?da exemplos?\b", text):
+        scores["exemplos"] += 2
+    if re.search(r"\b(?:como|pode) (?:resolver|fazer|calcular)\b", text):
+        scores["exercicio"] += 2
+        scores["calculo"] += 1
+    if re.search(r"\b(?:explic\w*|entend\w*)\b", text) and not re.search(r"\b(?:calcular|resolver|calcule|resolva)\b", text):
+        scores["conceito"] += 2
+    if re.search(r"\bo que (?:e|sao)\b", text):
+        scores["definicao"] += 5
+
+    return scores
+
+
+def _merge_weighted_scores(base: Dict[str, float], incoming: Dict[str, int], weight: float) -> None:
+    for category, score in incoming.items():
+        base[category] = base.get(category, 0.0) + (score * weight)
+
+
+def _intent_category_from_question(question_text: str) -> str:
+    """Detecta intenção explícita da pergunta para evitar viés do tópico."""
+    if not question_text:
+        return ""
+
+    if re.search(r"\b(?:o que|qual|quais) (?:e|sao)\b", question_text) or re.search(
+        r"\b(?:defin(?:ir|a|icao)|significad\w*)\b", question_text
+    ):
+        return "definicao"
+
+    if re.search(r"\b(?:explic\w*|entend\w*|como funciona|diferenca entre|por que)\b", question_text):
+        return "conceito"
+
+    if re.search(r"\b(?:exemplo\w*|exemplifi\w*)\b", question_text):
+        return "exemplos"
+
+    if re.search(r"\b(?:exercic\w*|resolv\w*|quest(?:ao|oes)?|passo a passo)\b", question_text):
+        return "exercicio"
+
+    if re.search(r"\b(?:teorema\w*|demonstrac\w*|prova\w*|demonstre|propriedad\w*)\b", question_text):
+        return "teoria"
+
+    if re.search(r"\b(?:calcul\w*|formula\w*|resultado\w*|derivad\w*|integr\w*|limit\w*|equac\w*)\b", question_text):
+        return "calculo"
+
+    return ""
+
+
+def categorize_question(question: str, topic: str = "", sample_answer: str = "") -> str:
+    """Categoriza pergunta por heurística ponderada (regex + contexto)."""
+    if not any(part and part.strip() for part in [question, topic, sample_answer]):
+        return "outros"
+
+    question_text = _clean_question_text(question)
+    explicit_intent = _intent_category_from_question(question_text)
+    if explicit_intent:
+        return explicit_intent
+
+    topic_text = _normalize_for_category(topic)
+    answer_text = _normalize_for_category(sample_answer)
+
+    weighted_scores: Dict[str, float] = {}
+    if question_text:
+        _merge_weighted_scores(weighted_scores, _score_categories(question_text), 1.0)
+    if topic_text:
+        _merge_weighted_scores(weighted_scores, _score_categories(topic_text), 0.65)
+    if answer_text:
+        _merge_weighted_scores(weighted_scores, _score_categories(answer_text), 0.45)
+
+    if not weighted_scores:
+        return "outros"
+
+    best_score = max(weighted_scores.values())
+    epsilon = 1e-9
+    best_categories = [cat for cat, score in weighted_scores.items() if abs(score - best_score) <= epsilon]
+    if len(best_categories) == 1:
+        return best_categories[0]
+
+    for category in CATEGORY_TIE_BREAKER:
+        if category in best_categories:
+            return category
+
     return "outros"
 
 
@@ -170,7 +309,12 @@ def get_analytics_by_subject(subject: str, days: int = 30) -> Dict[str, Any]:
 
     by_category: Dict[str, int] = defaultdict(int)
     for q in questions:
-        by_category[categorize_question(q.get("question", ""))] += 1
+        by_category[
+            categorize_question(
+                q.get("question", ""),
+                sample_answer=q.get("answer", ""),
+            )
+        ] += 1
 
     # by_period: inclui dúvida mais frequente por dia
     by_period = [
@@ -204,7 +348,10 @@ def get_analytics_by_subject(subject: str, days: int = 30) -> Dict[str, Any]:
     for q in questions:
         text = (q.get("question") or "").strip()
         if text:
-            key_to_cat[text.lower().strip()] = categorize_question(text)
+            key_to_cat[text.lower().strip()] = categorize_question(
+                text,
+                sample_answer=q.get("answer", ""),
+            )
     key_to_answer = _build_question_answer_map(questions)
 
     qtexts = [c["question"] for c in clustered]
@@ -216,8 +363,14 @@ def get_analytics_by_subject(subject: str, days: int = 30) -> Dict[str, Any]:
         qtext = c["question"]
         count = c["count"]
         topic = topics[i] if i < len(topics) else (qtext[:40] + "…" if len(qtext) > 40 else qtext)
-        cat = key_to_cat.get(qtext.lower().strip(), "outros")
         sample_answer = key_to_answer.get(qtext.lower().strip(), "")
+        cat = categorize_question(
+            qtext,
+            topic=topic,
+            sample_answer=sample_answer,
+        )
+        if cat == "outros":
+            cat = key_to_cat.get(qtext.lower().strip(), "outros")
         top_questions_with_topic.append({
             "question": qtext,
             "topic": topic,

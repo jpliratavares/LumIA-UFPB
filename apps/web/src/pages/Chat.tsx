@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
+import { formatFileName, formatSubjectName, toSubjectApiKey } from "@/lib/format";
+import { MessageContent } from "@/components/MessageContent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -23,6 +25,10 @@ interface Message {
   timestamp: Date;
   sources?: string[];
   model?: string; // Qual modelo de IA gerou a resposta
+  dokLevel?: number;
+  dokConfidence?: number;
+  theme?: string;
+  traceId?: string;
 }
 
 interface Material {
@@ -31,9 +37,33 @@ interface Material {
   tipo: string;
 }
 
+interface UploadedFile {
+  nome?: string;
+  name?: string;
+  tipo?: string;
+  file_type?: string;
+}
+
 interface ChatResponse {
   chat_id: string;
   subject: string;
+}
+
+interface ChatDetailResponse {
+  chat_id: string;
+  subject: string;
+  messages: Array<{
+    role: string;
+    content: string;
+  }>;
+}
+
+interface ChatSummary {
+  chat_id: string;
+  subject: string;
+  message_count: number;
+  preview: string;
+  updated_at: number;
 }
 
 interface MessageResponse {
@@ -45,12 +75,27 @@ interface MessageResponse {
   }>;
   log?: string;
   model?: string; // Qual modelo de IA gerou a resposta
+  dok_level?: number;
+  dok_confidence?: number;
+  theme?: string;
+  trace_id?: string;
 }
+
+const buildWelcomeMessage = (displaySubjectName: string): Message => ({
+  id: 1,
+  type: "ai",
+  content: `Olá! Sou o LumIA, assistente de **${displaySubjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
+  timestamp: new Date(),
+});
 
 const Chat = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const subjectName = decodeURIComponent(id || "Matéria Desconhecida");
+  const [searchParams] = useSearchParams();
+  const existingChatId = searchParams.get("chatId");
+  const subjectName = useMemo(() => decodeURIComponent(id || "Matéria Desconhecida"), [id]);
+  const displaySubjectName = useMemo(() => formatSubjectName(subjectName), [subjectName]);
+  const subjectApiKey = useMemo(() => toSubjectApiKey(subjectName), [subjectName]);
   const [userName, setUserName] = useState<string>("Usuário");
 
   useEffect(() => {
@@ -73,9 +118,8 @@ const Chat = () => {
         }
 
         // Buscar materiais upados (shared + usuário) - não disponíveis no SIGAA
-        const subjectForApi = subjectName.replace(/\s+/g, "_");
         const filesResponse = await fetch(
-          `/subjects/${encodeURIComponent(subjectForApi)}/files`,
+          `/subjects/${encodeURIComponent(subjectApiKey)}/files`,
           { headers: getAuthHeaders() }
         );
 
@@ -87,9 +131,9 @@ const Chat = () => {
         }
 
         const data = await filesResponse.json();
-        const files = data.files || [];
+        const files: UploadedFile[] = data.files || [];
 
-        const materiaisConvertidos: Material[] = files.map((file: any, index: number) => ({
+        const materiaisConvertidos: Material[] = files.map((file, index) => ({
           id: index + 1,
           nome: file.nome || file.name || "Arquivo",
           tipo: (file.tipo || file.file_type || "PDF").toUpperCase(),
@@ -105,22 +149,18 @@ const Chat = () => {
     };
 
     loadMateriais();
-  }, [subjectName]);
+  }, [subjectApiKey]);
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 1,
-      type: "ai",
-      content: `Olá! 👋 Sou o LumIA, assistente de **${subjectName}**. Posso te ajudar a entender os conceitos da disciplina, resolver exercícios e tirar dúvidas sobre os materiais enviados.\n\nComo posso te ajudar hoje?`,
-      timestamp: new Date(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(() =>
+    [buildWelcomeMessage(displaySubjectName)]
+  );
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [materiais, setMateriais] = useState<Material[]>([]);
   const [isLoadingMateriais, setIsLoadingMateriais] = useState(true);
   const [chatId, setChatId] = useState<string | null>(null);
   const [isInitializingChat, setIsInitializingChat] = useState(false);
+  const [subjectChats, setSubjectChats] = useState<ChatSummary[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -131,7 +171,30 @@ const Chat = () => {
     scrollToBottom();
   }, [messages]);
 
-  const initializeChat = async () => {
+  const loadSubjectChats = useCallback(async () => {
+    try {
+      const response = await fetch(
+        `/chats?subject=${encodeURIComponent(subjectName)}`,
+        { headers: getAuthHeaders(false) }
+      );
+      if (!response.ok) {
+        setSubjectChats([]);
+        return;
+      }
+
+      const chats = await response.json();
+      setSubjectChats(Array.isArray(chats) ? chats : []);
+    } catch (error) {
+      console.error("Erro ao carregar historico da materia:", error);
+      setSubjectChats([]);
+    }
+  }, [subjectName]);
+
+  useEffect(() => {
+    loadSubjectChats();
+  }, [loadSubjectChats]);
+
+  const initializeChat = useCallback(async () => {
     try {
       setIsInitializingChat(true);
       const userId = sessionStorage.getItem("user_id");
@@ -140,34 +203,46 @@ const Chat = () => {
         return;
       }
 
-      const response = await fetch('/chat', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          subject: subjectName
-        })
-      });
+      if (existingChatId) {
+        const response = await fetch(`/chat/${encodeURIComponent(existingChatId)}`, {
+          headers: getAuthHeaders(),
+        });
 
-      if (!response.ok) {
-        throw new Error(`Erro ao criar chat: ${response.status}`);
+        if (!response.ok) {
+          throw new Error(`Erro ao carregar histórico: ${response.status}`);
+        }
+
+        const chatData: ChatDetailResponse = await response.json();
+        setChatId(chatData.chat_id);
+        const loadedMessages = chatData.messages.map((message, index) => ({
+          id: index + 1,
+          type: message.role === "assistant" ? "ai" : "user",
+          content: message.content,
+          timestamp: new Date(),
+        }));
+        setMessages(
+          loadedMessages.length > 0
+            ? loadedMessages
+            : [buildWelcomeMessage(displaySubjectName)]
+        );
+        return;
       }
 
-      const chatData: ChatResponse = await response.json();
-      setChatId(chatData.chat_id);
-      console.log("Chat inicializado:", chatData.chat_id);
+      setChatId(null);
+      setMessages([buildWelcomeMessage(displaySubjectName)]);
     } catch (error) {
       console.error("Erro ao inicializar chat:", error);
     } finally {
       setIsInitializingChat(false);
     }
-  };
+  }, [displaySubjectName, existingChatId]);
 
   useEffect(() => {
     initializeChat();
-  }, [subjectName]);
+  }, [initializeChat]);
 
   const handleSendMessage = async () => {
-    if (!inputValue.trim() || !chatId) return;
+    if (!inputValue.trim() || isTyping || isInitializingChat) return;
 
     const userMessage: Message = {
       id: messages.length + 1,
@@ -187,7 +262,27 @@ const Chat = () => {
         throw new Error("User ID não encontrado");
       }
 
-      const response = await fetch(`/chat/${chatId}/message`, {
+      let activeChatId = chatId;
+      if (!activeChatId) {
+        setIsInitializingChat(true);
+        const createResponse = await fetch('/chat', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            subject: subjectName
+          })
+        });
+
+        if (!createResponse.ok) {
+          throw new Error(`Erro ao criar chat: ${createResponse.status}`);
+        }
+
+        const chatData: ChatResponse = await createResponse.json();
+        activeChatId = chatData.chat_id;
+        setChatId(chatData.chat_id);
+      }
+
+      const response = await fetch(`/chat/${activeChatId}/message`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -210,10 +305,15 @@ const Chat = () => {
         content: messageData.answer,
         timestamp: new Date(),
         sources: sources.length > 0 ? [...new Set(sources)] : undefined, // Remove duplicatas
-        model: messageData.model // Armazenar qual modelo foi usado
+        model: messageData.model, // Armazenar qual modelo foi usado
+        dokLevel: messageData.dok_level,
+        dokConfidence: messageData.dok_confidence,
+        theme: messageData.theme,
+        traceId: messageData.trace_id,
       };
 
       setMessages((prev) => [...prev, aiMessage]);
+      await loadSubjectChats();
 
     } catch (error) {
       console.error("Erro ao enviar mensagem:", error);
@@ -228,6 +328,7 @@ const Chat = () => {
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsTyping(false);
+      setIsInitializingChat(false);
     }
   };
 
@@ -249,6 +350,7 @@ const Chat = () => {
               size="icon"
               className="text-primary-foreground hover:bg-primary-foreground/10"
               onClick={() => navigate("/dashboard")}
+              aria-label="Voltar para o dashboard"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -257,7 +359,7 @@ const Chat = () => {
             </div>
             <div>
               <h1 className="font-display text-base font-bold text-primary-foreground">
-                {subjectName}
+                {displaySubjectName}
               </h1>
               <p className="text-primary-foreground/70 text-xs">
                 LumIA
@@ -285,7 +387,36 @@ const Chat = () => {
 
       <div className="flex-1 flex">
         {/* Sidebar de Materiais */}
-        <aside className="hidden lg:flex w-72 border-r border-border bg-card flex-col">
+        <aside className="hidden lg:flex w-72 border-r border-border bg-card flex-col overflow-hidden">
+          {subjectChats.length > 0 && (
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 border-b border-border">
+              <h3 className="font-display font-semibold text-foreground">
+                Histórico desta matéria
+              </h3>
+              <div className="mt-3 space-y-2">
+                {subjectChats.map((chat) => (
+                  <Link
+                    key={chat.chat_id}
+                    to={`/chat/${encodeURIComponent(chat.subject)}?chatId=${encodeURIComponent(chat.chat_id)}`}
+                    className={`block rounded-md border p-3 transition-colors ${
+                      chat.chat_id === existingChatId
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:bg-muted/50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground line-clamp-2">
+                        {chat.preview || "Conversa anterior"}
+                      </p>
+                      <Badge variant="outline" className="shrink-0">
+                        {chat.message_count}
+                      </Badge>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="p-4 border-b border-border">
             <h3 className="font-display font-semibold text-foreground">
               Materiais
@@ -323,7 +454,7 @@ const Chat = () => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">
-                          {material.nome}
+                          {formatFileName(material.nome)}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {material.tipo}
@@ -339,6 +470,35 @@ const Chat = () => {
 
         {/* Área do Chat */}
         <div className="flex-1 flex flex-col">
+          {subjectChats.length > 0 && (
+            <div className="lg:hidden border-b border-border bg-card p-3">
+              <p className="text-sm font-semibold text-foreground mb-2">
+                Histórico desta matéria
+              </p>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {subjectChats.map((chat) => (
+                  <Link
+                    key={chat.chat_id}
+                    to={`/chat/${encodeURIComponent(chat.subject)}?chatId=${encodeURIComponent(chat.chat_id)}`}
+                    className={`min-w-56 rounded-md border p-3 transition-colors ${
+                      chat.chat_id === existingChatId
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:bg-muted/50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground line-clamp-2">
+                        {chat.preview || "Conversa anterior"}
+                      </p>
+                      <Badge variant="outline" className="shrink-0">
+                        {chat.message_count}
+                      </Badge>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
           {/* Mensagens */}
           <ScrollArea className="flex-1 p-4">
             <div className="container max-w-3xl mx-auto space-y-4">
@@ -363,15 +523,19 @@ const Chat = () => {
                     )}
                   </div>
                   <div
-                    className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+                    className={`max-w-[min(42rem,85%)] break-words rounded-2xl px-4 py-3 ${
                       message.type === "user"
                         ? "bg-primary text-primary-foreground rounded-tr-md"
                         : "bg-card border border-border rounded-tl-md shadow-sm"
                     }`}
                   >
-                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                      {message.content}
-                    </p>
+                    {message.type === "ai" ? (
+                      <MessageContent content={message.content} />
+                    ) : (
+                      <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                        {message.content}
+                      </p>
+                    )}
                     {message.type === "ai" && message.sources && message.sources.length > 0 && (
                       <div className="mt-3 pt-3 border-t border-border/50">
                         <p className="text-xs text-muted-foreground mb-2">
@@ -385,10 +549,32 @@ const Chat = () => {
                               variant="outline"
                               className="text-xs bg-muted/50"
                             >
-                              {source}
+                              {formatFileName(source)}
                             </Badge>
                           ))}
                         </div>
+                      </div>
+                    )}
+                    {message.type === "ai" && (message.dokLevel || message.theme || message.traceId) && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {message.dokLevel && (
+                          <Badge variant="secondary" className="text-xs">
+                            DOK {message.dokLevel}
+                            {typeof message.dokConfidence === "number"
+                              ? ` (${Math.round(message.dokConfidence * 100)}%)`
+                              : ""}
+                          </Badge>
+                        )}
+                        {message.theme && (
+                          <Badge variant="outline" className="text-xs">
+                            {message.theme}
+                          </Badge>
+                        )}
+                        {message.traceId && (
+                          <Badge variant="outline" className="text-xs font-mono">
+                            {message.traceId.slice(0, 8)}
+                          </Badge>
+                        )}
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-2 mt-2">
@@ -451,7 +637,7 @@ const Chat = () => {
                     placeholder="Digite sua pergunta..."
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
-                    onKeyPress={handleKeyPress}
+                    onKeyDown={handleKeyPress}
                     className="h-11 pr-12 bg-background border-input focus:border-primary"
                   />
                 </div>
@@ -459,13 +645,14 @@ const Chat = () => {
                   size="icon"
                   className="flex-shrink-0 h-11 w-11 bg-primary hover:bg-primary/90"
                   onClick={handleSendMessage}
-                  disabled={!inputValue.trim() || isTyping || !chatId || isInitializingChat}
+                  disabled={!inputValue.trim() || isTyping || isInitializingChat}
+                  aria-label="Enviar mensagem"
                 >
                   <Send className="h-5 w-5" />
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground text-center mt-3">
-                O LumIA usa Groq e FAISS para responder baseado nos materiais de {subjectName}
+                O LumIA responde com base nos materiais disponíveis para {displaySubjectName}. Confira as fontes quando aparecerem.
               </p>
             </div>
           </div>

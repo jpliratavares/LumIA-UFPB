@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -154,8 +154,10 @@ const Analytics = () => {
         setData(result);
 
         if (result.subjects?.length > 0) {
-          const hasSelected = result.subjects.some((s) => s.subject === selectedSubject);
-          if (!hasSelected) setSelectedSubject(result.subjects[0].subject);
+          setSelectedSubject((currentSubject) => {
+            const hasSelected = result.subjects.some((s) => s.subject === currentSubject);
+            return hasSelected ? currentSubject : result.subjects[0].subject;
+          });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro ao carregar analytics");
@@ -167,55 +169,70 @@ const Analytics = () => {
     fetchAnalytics();
   }, [period]);
 
-  const current = data.subjects.find((s) => s.subject === selectedSubject) ?? data.subjects[0];
+  const current = useMemo(
+    () => data.subjects.find((s) => s.subject === selectedSubject) ?? data.subjects[0],
+    [data.subjects, selectedSubject]
+  );
 
-  const barData =
-    current?.top_questions?.map((q) => ({
-      question: q.topic || (q.question.length > 40 ? q.question.slice(0, 40) + "…" : q.question),
-      fullQuestion: q.question,
-      topic: q.topic,
-      count: q.count,
-    })) ?? [];
+  const barData = useMemo(
+    () =>
+      current?.top_questions?.map((q) => ({
+        question: q.topic || (q.question.length > 40 ? q.question.slice(0, 40) + "…" : q.question),
+        fullQuestion: q.question,
+        topic: q.topic,
+        count: q.count,
+      })) ?? [],
+    [current]
+  );
 
-  const pieData =
-    current?.top_questions &&
-    Object.entries(
-      current.top_questions.reduce<Record<string, number>>((acc, q) => {
-        const topic = (q.topic || "").trim();
-        const fallback = q.question.length > 45 ? q.question.slice(0, 45) + "…" : q.question;
-        const key = topic || fallback;
-        acc[key] = (acc[key] ?? 0) + q.count;
-        return acc;
-      }, {})
-    )
-      .map(([category, value]) => ({
-        category,
-        value,
-      }))
-      .sort((a, b) => b.value - a.value);
+  const pieData = useMemo(
+    () =>
+      current?.top_questions &&
+      Object.entries(
+        current.top_questions.reduce<Record<string, number>>((acc, q) => {
+          const topic = (q.topic || "").trim();
+          const fallback = q.question.length > 45 ? q.question.slice(0, 45) + "…" : q.question;
+          const key = topic || fallback;
+          acc[key] = (acc[key] ?? 0) + q.count;
+          return acc;
+        }, {})
+      )
+        .map(([category, value]) => ({
+          category,
+          value,
+        }))
+        .sort((a, b) => b.value - a.value),
+    [current]
+  );
 
-  const lineData =
-    current?.by_period?.map((p) => ({
-      date: format(new Date(p.date), "dd/MM", { locale: ptBR }),
-      fullDate: p.date,
-      count: p.count,
-      mostFrequentQuestion: p.most_frequent_question ?? "",
-      mostFrequentCount: p.most_frequent_count ?? 0,
-    })) ?? [];
+  const lineData = useMemo(
+    () =>
+      current?.by_period?.map((p) => ({
+        date: format(new Date(p.date), "dd/MM", { locale: ptBR }),
+        fullDate: p.date,
+        count: p.count,
+        mostFrequentQuestion: p.most_frequent_question ?? "",
+        mostFrequentCount: p.most_frequent_count ?? 0,
+      })) ?? [],
+    [current]
+  );
 
-  const weeklyData =
-    current?.by_week?.map((p) => ({
-      week: p.label,
-      weekStart: p.week_start,
-      weekEnd: p.week_end,
-      count: p.count,
-      mostFrequentQuestion: p.most_frequent_question ?? "",
-      mostFrequentCount: p.most_frequent_count ?? 0,
-    })) ?? [];
+  const weeklyData = useMemo(
+    () =>
+      current?.by_week?.map((p) => ({
+        week: p.label,
+        weekStart: p.week_start,
+        weekEnd: p.week_end,
+        count: p.count,
+        mostFrequentQuestion: p.most_frequent_question ?? "",
+        mostFrequentCount: p.most_frequent_count ?? 0,
+      })) ?? [],
+    [current]
+  );
 
   return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="min-h-screen bg-background p-4 sm:p-6">
+      <div className="w-full max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <Button
             variant="ghost"
@@ -277,7 +294,7 @@ const Analytics = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium">Matéria:</span>
                   <Select value={selectedSubject} onValueChange={setSelectedSubject}>
-                    <SelectTrigger className="w-[280px]">
+                    <SelectTrigger className="w-full sm:w-[280px]">
                       <SelectValue placeholder="Selecione uma matéria" />
                     </SelectTrigger>
                     <SelectContent>

@@ -11,6 +11,7 @@ Separar claramente frontend, backend e ferramentas operacionais, mantendo o flux
 - `apps/api/app/core`: indexacao, chunking e vectorstore
 - `apps/web/src/pages`: telas
 - `tools/chroma`: operacao de dados de perguntas (backup, auditoria, limpeza e clusterizacao)
+- [Pipeline DOK e aprendizagem](dok_learning_pipeline.md): persistencia SQLite, progressao cognitiva e metricas do chat
 
 ## Fluxo principal
 

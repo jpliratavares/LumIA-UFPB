@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,6 +81,17 @@ const Backoffice = () => {
     };
     fetchBackoffice();
   }, []);
+
+  const sharedSubjectEntries = useMemo(
+    () => Object.entries(data?.documents.shared.by_subject ?? {}),
+    [data]
+  );
+  const userSubjectEntries = useMemo(
+    () => Object.entries(data?.documents.users.by_subject ?? {}),
+    [data]
+  );
+  const hasDocumentSubjectEntries =
+    sharedSubjectEntries.length > 0 || userSubjectEntries.length > 0;
 
   return (
     <div className="min-h-screen bg-background p-6">
@@ -197,18 +208,17 @@ const Backoffice = () => {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3 max-h-64 overflow-y-auto">
-                  {Object.entries(data.documents.shared.by_subject).length === 0 &&
-                   Object.entries(data.documents.users.by_subject).length === 0 ? (
+                  {!hasDocumentSubjectEntries ? (
                     <p className="text-muted-foreground text-sm">Nenhum documento indexado.</p>
                   ) : (
                     <>
-                      {Object.entries(data.documents.shared.by_subject).map(([subj, n]) => (
+                      {sharedSubjectEntries.map(([subj, n]) => (
                         <div key={`shared-${subj}`} className="flex justify-between items-center py-1 border-b border-border/50">
                           <span className="font-medium">{subj}</span>
                           <Badge variant="secondary">{n} shared</Badge>
                         </div>
                       ))}
-                      {Object.entries(data.documents.users.by_subject).map(([subj, n]) => (
+                      {userSubjectEntries.map(([subj, n]) => (
                         <div key={`user-${subj}`} className="flex justify-between items-center py-1 border-b border-border/50">
                           <span className="font-medium">{subj}</span>
                           <Badge variant="outline">{n} usuários</Badge>
