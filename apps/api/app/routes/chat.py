@@ -17,9 +17,6 @@ from app.schemas import (
 )
 from app.security import require_user_id, validate_path_component
 from app.config import LUMIA_VERSION
-from app.services.analytics_service import categorize_question
-from app.services.dok_service import classify_dok
-from app.services.interaction_semantics_service import classify_interaction_semantics
 from app.services.learning_store import (
     get_student,
     rebuild_learning_profile,
@@ -27,7 +24,8 @@ from app.services.learning_store import (
     save_student_interaction,
     upsert_student,
 )
-from app.services.llm_service import _estimate_tokens, answer_with_groq, classify_prompt
+from app.services.llm_service import _estimate_tokens, answer_with_groq
+from app.services.question_analysis_service import analyze_question
 from app.services.questions_service import save_question
 from app.services.materials_service import list_subject_files as get_subject_files
 from app.services.rag_service import (
@@ -272,26 +270,13 @@ async def send_message(
     set_chat(user_id, chat_id, subject, chat["messages"])
 
     # Análise prévia: quick (saudação) vs rag (pergunta de conteúdo)
-    dok_started_at = time.perf_counter()
-    dok = await classify_dok(body.message, subject=subject)
-    processing_times["dok_classification"] = time.perf_counter() - dok_started_at
-    try:
-        theme = categorize_question(body.message)
-    except Exception as exc:
-        logger.warning("Falha ao categorizar pergunta: %s", exc)
-        theme = body.message[:80]
-
-    prompt_started_at = time.perf_counter()
-    prompt_tipo, query_expandida = await classify_prompt(body.message, subject=subject)
-    processing_times["prompt_classification"] = time.perf_counter() - prompt_started_at
-    semantics_started_at = time.perf_counter()
-    interaction_semantics = classify_interaction_semantics(
-        body.message,
-        subject=subject,
-        recent_messages=chat["messages"],
-        answer_strategy=prompt_tipo,
-    )
-    processing_times["interaction_semantics"] = time.perf_counter() - semantics_started_at
+    analysis = await analyze_question(body.message, subject, chat["messages"])
+    dok = analysis.dok
+    theme = analysis.theme
+    prompt_tipo = analysis.prompt_type
+    query_expandida = analysis.expanded_query
+    interaction_semantics = analysis.semantics
+    processing_times.update(analysis.processing_times)
 
     if prompt_tipo == "quick":
         # Resposta rápida sem indexar/buscar

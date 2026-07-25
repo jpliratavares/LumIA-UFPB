@@ -41,8 +41,8 @@ def _prepare_chat(monkeypatch, tmp_path, create_student=True):
             classifier_model="deterministic-chat-test-classifier",
         )
 
-    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
-    monkeypatch.setattr("app.routes.chat.classify_dok", fake_classify_dok)
+    monkeypatch.setattr("app.services.question_analysis_service.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.services.question_analysis_service.classify_dok", fake_classify_dok)
     return db_path
 
 
@@ -174,7 +174,7 @@ def test_operational_rag_message_does_not_feed_question_analytics(monkeypatch, t
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Verifique seus materiais no menu.", None, "test-model"
 
-    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.services.question_analysis_service.classify_prompt", fake_classify_prompt)
     monkeypatch.setattr("app.routes.chat.ensure_store", fake_ensure_store)
     monkeypatch.setattr("app.routes.chat.search", fake_search)
     monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
@@ -303,7 +303,7 @@ def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_
     def fail_ensure_store(user_id, subject):
         raise RuntimeError("index unavailable")
 
-    monkeypatch.setattr("app.routes.chat.classify_prompt", fake_classify_prompt)
+    monkeypatch.setattr("app.services.question_analysis_service.classify_prompt", fake_classify_prompt)
     monkeypatch.setattr("app.routes.chat.ensure_store", fail_ensure_store)
 
     client = TestClient(app)
