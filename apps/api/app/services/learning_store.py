@@ -53,7 +53,7 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS student_interactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             interaction_id TEXT NOT NULL UNIQUE,
-            student_id TEXT,
+            student_id TEXT NOT NULL,
             profile_id TEXT NOT NULL REFERENCES students(profile_id),
             chat_id TEXT NOT NULL,
             question TEXT NOT NULL,
@@ -100,7 +100,7 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS pipeline_metrics (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             trace_id TEXT NOT NULL UNIQUE,
-            student_id TEXT,
+            student_id TEXT NOT NULL,
             profile_id TEXT REFERENCES students(profile_id),
             chat_id TEXT,
             subject TEXT,

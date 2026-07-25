@@ -847,3 +847,33 @@ def test_learning_store_rejects_profile_user_mismatch_when_student_id_is_present
             lumia_version="test-version",
             trace_id="trace-1",
         )
+
+
+def test_learning_store_rejects_null_student_id_identity_bypass_direct_sql(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+
+    with learning_store._connect() as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO student_interactions
+                    (interaction_id, student_id, profile_id, chat_id, question, answer,
+                     dok_level, dok_confidence, dok_source, dok_methodology_version,
+                     dok_rationale, interaction_type, interaction_type_confidence,
+                     learning_eligible, timestamp)
+                VALUES ('null-student-interaction', NULL, ?, 'chat', 'q', 'a',
+                        2, 0.5, 'heuristic', 'v', 'r', 'academic', 1.0, 1, 1.0)
+                """,
+                (student["profile_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO pipeline_metrics
+                    (trace_id, student_id, profile_id, pipeline_times_json,
+                     tokens_json, processing_times_json, status, created_at)
+                VALUES ('null-student-metric', NULL, ?, '{}', '{}', '{}', 'success', 1.0)
+                """,
+                (student["profile_id"],),
+            )
