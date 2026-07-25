@@ -214,3 +214,99 @@ def test_learning_profile_and_pipeline_metrics_round_trip_json(tmp_path):
     assert json.loads(row[0]) == {"total": 1.2}
     assert json.loads(row[1]) == {"prompt": 10}
     assert json.loads(metrics["processing_times_json"]) == {"retrieval": 0.2}
+
+
+def test_foreign_keys_reject_orphan_interaction_and_profile(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_student_interaction(
+            student_id="missing",
+            profile_id="missing-profile",
+            chat_id="chat-1",
+            question="Question",
+            answer="Answer",
+            dok_level=2,
+            dok_confidence=0.4,
+            theme=None,
+            subject="CALCULO_I",
+            model="test-model",
+            lumia_version="test-version",
+            trace_id="trace-orphan",
+        )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_student_learning_profile(
+            student_id="missing",
+            profile_id="missing-profile",
+            cognitive_profile={"cache": True},
+            dok_distribution={"total": 0},
+            analysis_version="cognitive_progression_v1",
+            model="test-model",
+            lumia_version="test-version",
+        )
+
+
+def test_pipeline_metrics_interaction_id_fk_is_enforced_but_nullable(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+    interaction = learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="Question",
+        answer="Answer",
+        dok_level=2,
+        dok_confidence=0.4,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-1",
+    )
+
+    nullable = learning_store.save_pipeline_metrics(
+        trace_id="trace-pre-interaction",
+        student_id="alice",
+        chat_id="chat-1",
+        subject="CALCULO_I",
+        pipeline_times={"total": 0.1},
+        tokens={"total_tokens": 1},
+        processing_times={},
+        status="error",
+        model=None,
+        lumia_version="test-version",
+        interaction_id=None,
+    )
+    linked = learning_store.save_pipeline_metrics(
+        trace_id="trace-linked",
+        student_id="alice",
+        chat_id="chat-1",
+        subject="CALCULO_I",
+        pipeline_times={"total": 0.1},
+        tokens={"total_tokens": 1},
+        processing_times={},
+        status="success",
+        model="test-model",
+        lumia_version="test-version",
+        interaction_id=interaction["interaction_id"],
+    )
+
+    assert nullable["interaction_id"] is None
+    assert linked["interaction_id"] == interaction["interaction_id"]
+    with pytest.raises(sqlite3.IntegrityError):
+        learning_store.save_pipeline_metrics(
+            trace_id="trace-orphan-metric",
+            student_id="alice",
+            chat_id="chat-1",
+            subject="CALCULO_I",
+            pipeline_times={"total": 0.1},
+            tokens={"total_tokens": 1},
+            processing_times={},
+            status="success",
+            model="test-model",
+            lumia_version="test-version",
+            interaction_id="missing-interaction",
+        )

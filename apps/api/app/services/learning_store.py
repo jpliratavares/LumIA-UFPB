@@ -14,6 +14,7 @@ def _connect() -> sqlite3.Connection:
     _db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(_db_path)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
@@ -33,10 +34,9 @@ def init_learning_store(db_path: Path | str | None = None) -> None:
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS students (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                profile_id TEXT PRIMARY KEY,
                 student_id TEXT NOT NULL UNIQUE,
                 sigaa_user_id TEXT NOT NULL,
-                profile_id TEXT NOT NULL UNIQUE,
                 name TEXT NOT NULL,
                 role TEXT NOT NULL,
                 subjects_json TEXT NOT NULL,
@@ -47,7 +47,7 @@ def init_learning_store(db_path: Path | str | None = None) -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 interaction_id TEXT NOT NULL UNIQUE,
                 student_id TEXT NOT NULL,
-                profile_id TEXT NOT NULL,
+                profile_id TEXT NOT NULL REFERENCES students(profile_id),
                 chat_id TEXT NOT NULL,
                 question TEXT NOT NULL,
                 answer TEXT NOT NULL,
@@ -63,7 +63,7 @@ def init_learning_store(db_path: Path | str | None = None) -> None:
             CREATE TABLE IF NOT EXISTS student_learning_profiles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 student_id TEXT NOT NULL UNIQUE,
-                profile_id TEXT NOT NULL,
+                profile_id TEXT NOT NULL UNIQUE REFERENCES students(profile_id),
                 cognitive_profile_json TEXT NOT NULL,
                 dok_distribution_json TEXT NOT NULL,
                 analysis_version TEXT NOT NULL,
@@ -84,10 +84,17 @@ def init_learning_store(db_path: Path | str | None = None) -> None:
                 status TEXT NOT NULL,
                 model TEXT,
                 lumia_version TEXT,
+                interaction_id TEXT REFERENCES student_interactions(interaction_id),
                 created_at REAL NOT NULL
             );
             """
         )
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(pipeline_metrics)").fetchall()
+        }
+        if "interaction_id" not in columns:
+            connection.execute("ALTER TABLE pipeline_metrics ADD COLUMN interaction_id TEXT")
 
 
 def upsert_student(
@@ -243,14 +250,15 @@ def save_pipeline_metrics(
     status: str,
     model: str | None,
     lumia_version: str | None,
+    interaction_id: str | None = None,
 ) -> dict:
     with _connect() as connection:
         connection.execute(
             """
             INSERT INTO pipeline_metrics
                 (trace_id, student_id, chat_id, subject, pipeline_times_json, tokens_json,
-                 processing_times_json, status, model, lumia_version, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 processing_times_json, status, model, lumia_version, interaction_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(trace_id) DO UPDATE SET
                 student_id = excluded.student_id,
                 chat_id = excluded.chat_id,
@@ -260,10 +268,11 @@ def save_pipeline_metrics(
                 processing_times_json = excluded.processing_times_json,
                 status = excluded.status,
                 model = excluded.model,
-                lumia_version = excluded.lumia_version
+                lumia_version = excluded.lumia_version,
+                interaction_id = excluded.interaction_id
             """,
             (trace_id, student_id, chat_id, subject, _json(pipeline_times), _json(tokens),
-             _json(processing_times), status, model, lumia_version, time.time()),
+             _json(processing_times), status, model, lumia_version, interaction_id, time.time()),
         )
         return _row_to_dict(
             connection.execute("SELECT * FROM pipeline_metrics WHERE trace_id = ?", (trace_id,)).fetchone()
