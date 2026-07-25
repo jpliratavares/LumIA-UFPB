@@ -58,6 +58,36 @@ def test_fallback_marks_explicit_extended_investigation_as_dok_4(monkeypatch):
     assert result.source == "heuristic"
 
 
+def test_fallback_prefers_extended_investigation_over_direct_recall(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Identifique os dados e desenvolva um projeto de pesquisa ao longo do semestre")
+
+    assert result.level == 4
+    assert result.confidence == 0.6
+    assert result.source == "heuristic"
+
+
+def test_fallback_does_not_promote_analysis_keyword_to_dok_3(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Analise os limites.")
+
+    assert result.level == 2
+    assert result.confidence == 0.35
+    assert result.source == "heuristic"
+
+
+def test_fallback_does_not_promote_evaluation_keyword_to_dok_3(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Avalie os limites.")
+
+    assert result.level == 2
+    assert result.confidence == 0.35
+    assert result.source == "heuristic"
+
+
 def test_dok_prompt_classifies_cognitive_load_instead_of_keywords():
     system_prompt = build_dok_messages("Analise a situacao.")[0]["content"].lower()
 
