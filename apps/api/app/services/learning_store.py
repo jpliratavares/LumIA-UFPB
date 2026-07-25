@@ -145,6 +145,21 @@ def _table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
     }
 
 
+def _column_is_not_null(
+    connection: sqlite3.Connection,
+    table: str,
+    column_name: str,
+) -> bool:
+    return any(
+        row["name"] == column_name and row["notnull"] == 1
+        for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
+    )
+
+
+def _sql_column_or_literal(columns: set[str], column_name: str, fallback: str) -> str:
+    return column_name if column_name in columns else fallback
+
+
 def _has_foreign_key(
     connection: sqlite3.Connection,
     table: str,
@@ -259,6 +274,8 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
             columns.issubset(_table_columns(connection, table))
             for table, columns in required_columns.items()
         )
+        and _column_is_not_null(connection, "student_interactions", "student_id")
+        and _column_is_not_null(connection, "pipeline_metrics", "student_id")
         and _has_unique_index(connection, "students", ("profile_id", "student_id"))
         and _has_foreign_key(
             connection, "student_interactions", "profile_id", "students", "profile_id"
@@ -392,6 +409,48 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
 
         if "student_interactions" in legacy_tables:
             legacy_interactions = legacy_tables["student_interactions"]
+            legacy_interaction_columns = _table_columns(connection, legacy_interactions)
+            dok_source = _sql_column_or_literal(legacy_interaction_columns, "dok_source", "'legacy'")
+            dok_methodology_version = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "dok_methodology_version",
+                "'legacy_unknown'",
+            )
+            dok_prompt_version = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "dok_prompt_version",
+                "NULL",
+            )
+            dok_classifier_model = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "dok_classifier_model",
+                "NULL",
+            )
+            dok_rationale = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "dok_rationale",
+                "'legacy DOK provenance unavailable'",
+            )
+            interaction_type = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "interaction_type",
+                "'legacy'",
+            )
+            interaction_type_confidence = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "interaction_type_confidence",
+                "0.0",
+            )
+            interaction_type_reason = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "interaction_type_reason",
+                "'legacy interaction semantics unavailable'",
+            )
+            learning_eligible = _sql_column_or_literal(
+                legacy_interaction_columns,
+                "learning_eligible",
+                "0",
+            )
             connection.execute(
                 f"""
                 INSERT OR IGNORE INTO student_interactions
@@ -402,9 +461,11 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                      learning_eligible, theme, subject, timestamp, model, lumia_version,
                      trace_id)
                 SELECT interaction_id, interaction.student_id, interaction.profile_id,
-                       chat_id, question, answer, dok_level, dok_confidence, 'legacy',
-                       'legacy_unknown', NULL, NULL, 'legacy DOK provenance unavailable',
-                       'legacy', 0.0, 'legacy interaction semantics unavailable', 0,
+                       chat_id, question, answer, dok_level, dok_confidence,
+                       {dok_source}, {dok_methodology_version}, {dok_prompt_version},
+                       {dok_classifier_model}, {dok_rationale}, {interaction_type},
+                       {interaction_type_confidence}, {interaction_type_reason},
+                       {learning_eligible},
                        theme, subject, timestamp, model, lumia_version, trace_id
                 FROM {legacy_interactions} AS interaction
                 JOIN students
@@ -418,6 +479,22 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
 
         if "student_learning_profiles" in legacy_tables:
             legacy_profiles = legacy_tables["student_learning_profiles"]
+            legacy_profile_columns = _table_columns(connection, legacy_profiles)
+            source_interaction_count = _sql_column_or_literal(
+                legacy_profile_columns,
+                "source_interaction_count",
+                "0",
+            )
+            source_interaction_hash = _sql_column_or_literal(
+                legacy_profile_columns,
+                "source_interaction_hash",
+                "NULL",
+            )
+            computed_at = _sql_column_or_literal(
+                legacy_profile_columns,
+                "computed_at",
+                "profile.updated_at",
+            )
             connection.execute(
                 f"""
                 INSERT OR IGNORE INTO student_learning_profiles
@@ -427,7 +504,7 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                 SELECT profile.student_id, profile.profile_id, profile.cognitive_profile_json,
                        profile.dok_distribution_json, profile.analysis_version, profile.model,
                        profile.lumia_version, profile.created_at, profile.updated_at,
-                       0, NULL, profile.updated_at
+                       {source_interaction_count}, {source_interaction_hash}, {computed_at}
                 FROM {legacy_profiles} AS profile
                 JOIN students
                   ON students.profile_id = profile.profile_id
@@ -439,6 +516,26 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
         if "pipeline_metrics" in legacy_tables:
             legacy_metrics = legacy_tables["pipeline_metrics"]
             legacy_columns = _table_columns(connection, legacy_metrics)
+            profile_id = (
+                "metric.profile_id"
+                if "profile_id" in legacy_columns
+                else "student.profile_id"
+            )
+            stage_statuses = _sql_column_or_literal(
+                legacy_columns,
+                "stage_statuses_json",
+                "'{}'",
+            )
+            classifier_metadata = _sql_column_or_literal(
+                legacy_columns,
+                "classifier_metadata_json",
+                "'{}'",
+            )
+            analysis_metadata = _sql_column_or_literal(
+                legacy_columns,
+                "analysis_metadata_json",
+                "'{}'",
+            )
             interaction_id = (
                 "CASE WHEN EXISTS ("
                 "SELECT 1 FROM student_interactions "
@@ -454,14 +551,17 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                      tokens_json, processing_times_json, stage_statuses_json,
                      classifier_metadata_json, analysis_metadata_json, status, model,
                      lumia_version, interaction_id, created_at)
-                SELECT metric.trace_id, metric.student_id, student.profile_id, metric.chat_id,
+                SELECT metric.trace_id, metric.student_id, {profile_id}, metric.chat_id,
                        metric.subject, metric.pipeline_times_json, metric.tokens_json,
-                       metric.processing_times_json, '{{}}', '{{}}', '{{}}',
+                       metric.processing_times_json, {stage_statuses}, {classifier_metadata},
+                       {analysis_metadata},
                        CASE WHEN metric.status IN ('success', 'error', 'groq_error', 'persistence_error')
                             THEN metric.status ELSE 'error' END,
                        metric.model, metric.lumia_version, {interaction_id}, metric.created_at
                 FROM {legacy_metrics} AS metric
-                LEFT JOIN students AS student ON student.student_id = metric.student_id
+                JOIN students AS student
+                  ON student.student_id = metric.student_id
+                 AND ({profile_id} IS NULL OR student.profile_id = {profile_id})
                 WHERE metric.trace_id IS NOT NULL
                 ORDER BY metric.rowid
                 """
