@@ -1,5 +1,7 @@
 """Prompts for Depth of Knowledge classification."""
 
+DOK_PROMPT_VERSION = "dok_prompt_v1"
+
 
 def build_dok_messages(question: str, subject: str | None = None) -> list[dict[str, str]]:
     subject_label = (subject or "disciplina atual").replace("_", " ").strip()
@@ -8,6 +10,7 @@ def build_dok_messages(question: str, subject: str | None = None) -> list[dict[s
             "role": "system",
             "content": (
                 "Classifique a pergunta do estudante pela Depth of Knowledge (DOK). "
+                f"Versao do prompt: {DOK_PROMPT_VERSION}. "
                 "Retorne APENAS JSON valido: "
                 '{"level": 1, "confidence": 0.0, "rationale": "texto"}. '
                 "Avalie o numero de etapas cognitivas requeridas, se a resposta exige recordacao direta, "

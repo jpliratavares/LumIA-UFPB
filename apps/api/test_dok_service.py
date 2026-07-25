@@ -104,9 +104,9 @@ def test_fallback_does_not_promote_justification_keyword_to_dok_3(monkeypatch):
     assert result.source == "heuristic"
 
 
-def test_dok_level_4_for_design_investigation(monkeypatch):
+def test_fallback_never_returns_dok_4_for_design_investigation(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
-    assert classify("Crie uma investigacao comparando tres metodos numericos").level == 4
+    assert classify("Crie uma investigacao comparando tres metodos numericos").level == 2
 
 
 def test_fallback_marks_direct_recall_as_dok_1_with_moderate_confidence(monkeypatch):
@@ -139,26 +139,38 @@ def test_fallback_keeps_definition_of_extended_work_noun_at_dok_1(monkeypatch):
     assert result.source == "heuristic"
 
 
-def test_fallback_marks_explicit_extended_investigation_as_dok_4(monkeypatch):
+def test_fallback_keeps_explicit_extended_investigation_at_dok_2(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
 
     result = classify(
         "Desenvolva um projeto de investigacao ao longo do semestre comparando tres metodos numericos."
     )
 
-    assert result.level == 4
-    assert 0.5 <= result.confidence <= 0.7
+    assert result.level == 2
+    assert result.confidence == 0.35
     assert result.source == "heuristic"
 
 
-def test_fallback_prefers_extended_investigation_over_direct_recall(monkeypatch):
+def test_fallback_keeps_extended_investigation_with_direct_recall_at_dok_2(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
 
     result = classify("Identifique os dados e desenvolva um projeto de pesquisa ao longo do semestre")
 
-    assert result.level == 4
-    assert result.confidence == 0.6
+    assert result.level == 2
+    assert result.confidence == 0.35
     assert result.source == "heuristic"
+
+
+def test_fallback_never_returns_dok_4(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Desenvolva um projeto de investigacao ao longo do semestre comparando tres metodos.")
+
+    assert result.level == 2
+    assert result.confidence == 0.35
+    assert result.source == "heuristic"
+    assert result.prompt_version is None
+    assert result.classifier_model is None
 
 
 def test_fallback_does_not_promote_analysis_keyword_to_dok_3(monkeypatch):
@@ -210,3 +222,21 @@ def test_dok_uses_groq_json_when_available(monkeypatch):
     assert result.level == 3
     assert result.confidence == 0.91
     assert result.source == "groq"
+
+
+def test_dok_result_contains_methodology_prompt_and_model_for_groq(monkeypatch):
+    async def fake_call(client, messages, temperature=0.1, max_tokens=120):
+        return '{"level": 3, "confidence": 0.91, "rationale": "analise"}'
+
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", "key")
+    monkeypatch.setattr("app.services.dok_service.GROQ_MODEL", "llama-test")
+    monkeypatch.setattr("app.services.dok_service._get_groq_client", lambda: object())
+    monkeypatch.setattr("app.services.dok_service._call_groq", fake_call)
+
+    result = asyncio.run(classify_dok("Analise o grafico"))
+
+    assert result.source == "groq"
+    assert result.methodology_version == "webb_dok_cognitive_load_v1"
+    assert result.prompt_version == "dok_prompt_v1"
+    assert result.classifier_model == "llama-test"
+    assert result.rationale == "analise"

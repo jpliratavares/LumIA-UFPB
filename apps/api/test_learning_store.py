@@ -154,6 +154,35 @@ def test_student_interaction_round_trips_and_orders_by_timestamp(tmp_path):
     assert interactions[1]["dok_confidence"] == 1.0
 
 
+def test_student_interaction_round_trips_dok_provenance(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student("alice", "alice.sigaa", "Alice", "student", [])
+
+    row = learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="Question",
+        answer="Answer",
+        dok_level=2,
+        dok_confidence=0.35,
+        dok_source="heuristic",
+        dok_methodology_version="webb_dok_cognitive_load_v1",
+        dok_prompt_version=None,
+        dok_classifier_model=None,
+        dok_rationale="fallback uncertainty",
+        theme=None,
+        subject="CALCULO_I",
+        model="answer-model",
+        lumia_version="test-version",
+        trace_id="trace-1",
+    )
+
+    assert row["dok_source"] == "heuristic"
+    assert row["dok_methodology_version"] == "webb_dok_cognitive_load_v1"
+    assert row["dok_rationale"] == "fallback uncertainty"
+
+
 def test_student_interactions_limit_uses_most_recent_rows_in_chronological_order(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = learning_store.upsert_student(

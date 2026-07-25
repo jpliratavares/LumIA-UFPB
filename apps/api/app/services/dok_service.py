@@ -3,9 +3,12 @@ from dataclasses import dataclass
 import json
 import unicodedata
 
-from app.config import GROQ_API_KEY
-from app.prompts.dok import build_dok_messages
+from app.config import GROQ_API_KEY, GROQ_MODEL
+from app.prompts.dok import DOK_PROMPT_VERSION, build_dok_messages
 from app.services.llm_service import _call_groq, _get_groq_client
+
+
+DOK_METHODOLOGY_VERSION = "webb_dok_cognitive_load_v1"
 
 
 @dataclass(frozen=True)
@@ -14,6 +17,9 @@ class DOKClassification:
     confidence: float
     rationale: str
     source: str
+    methodology_version: str
+    prompt_version: str | None
+    classifier_model: str | None
 
 
 def _normalize_text(value: str) -> str:
@@ -41,17 +47,6 @@ def _heuristic_classify(question: str) -> DOKClassification:
         "prova", "derive", "derivacao", "procedimento", "passo", "estrategia",
         "planeje", "planejamento", "sintese", "investigue", "investigacao",
     )
-    long_horizon_markers = ("projeto", "investigacao", "ao longo", "planeje", "desenvolva")
-    task_action_markers = ("crie", "desenvolva", "investigue", "planeje")
-    extended_work_markers = ("semestre", "varias etapas", "comparando tres", "pesquisa", "plano")
-
-    if (
-        any(marker in text for marker in long_horizon_markers)
-        and any(marker in text for marker in task_action_markers)
-        and any(marker in text for marker in extended_work_markers)
-    ):
-        return DOKClassification(4, 0.6, "Pergunta de investigacao estendida claramente identificada pelo fallback.", "heuristic")
-
     recall_marker = next(
         (marker for marker in direct_recall_markers if text.startswith(f"{marker} ")),
         None,
@@ -67,9 +62,25 @@ def _heuristic_classify(question: str) -> DOKClassification:
         and recall_subject not in ("a resposta", "a solucao", "isso", "isto")
     )
     if is_clear_recall_only:
-        return DOKClassification(1, 0.6, "Pergunta de recordacao direta claramente identificada pelo fallback.", "heuristic")
+        return DOKClassification(
+            1,
+            0.6,
+            "Pergunta de recordacao direta claramente identificada pelo fallback.",
+            "heuristic",
+            DOK_METHODOLOGY_VERSION,
+            None,
+            None,
+        )
 
-    return DOKClassification(2, 0.35, "Fallback incerto; sem evidencia suficiente para um nivel mais extremo.", "heuristic")
+    return DOKClassification(
+        2,
+        0.35,
+        "Fallback incerto; sem evidencia suficiente para um nivel mais extremo.",
+        "heuristic",
+        DOK_METHODOLOGY_VERSION,
+        None,
+        None,
+    )
 
 
 async def classify_dok(
@@ -100,6 +111,14 @@ async def classify_dok(
             raise ValueError("Invalid DOK confidence")
         if not 0.0 <= float(confidence) <= 1.0 or not isinstance(rationale, str):
             raise ValueError("Invalid DOK payload")
-        return DOKClassification(level, float(confidence), rationale, "groq")
+        return DOKClassification(
+            level,
+            float(confidence),
+            rationale,
+            "groq",
+            DOK_METHODOLOGY_VERSION,
+            DOK_PROMPT_VERSION,
+            GROQ_MODEL,
+        )
     except Exception:
         return _heuristic_classify(question)

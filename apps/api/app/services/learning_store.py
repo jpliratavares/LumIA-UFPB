@@ -692,12 +692,13 @@ def save_student_interaction(
     model: str | None,
     lumia_version: str | None,
     trace_id: str | None,
+    *,
     timestamp: float | None = None,
-    dok_source: str = "legacy",
-    dok_methodology_version: str = "legacy_unknown",
+    dok_source: str | None = None,
+    dok_methodology_version: str | None = None,
     dok_prompt_version: str | None = None,
     dok_classifier_model: str | None = None,
-    dok_rationale: str = "legacy DOK provenance unavailable",
+    dok_rationale: str | None = None,
     interaction_type: str = "academic",
     interaction_type_confidence: float = 1.0,
     interaction_type_reason: str | None = None,
@@ -706,6 +707,9 @@ def save_student_interaction(
     if type(dok_level) is not int or dok_level not in {1, 2, 3, 4}:
         raise ValueError("dok_level must be between 1 and 4")
     confidence = max(0.0, min(1.0, float(dok_confidence)))
+    resolved_dok_source = dok_source or "legacy"
+    resolved_dok_methodology_version = dok_methodology_version or "legacy_unknown"
+    resolved_dok_rationale = dok_rationale or "legacy DOK provenance unavailable"
     interaction_id = str(uuid.uuid4())
     with _connect() as connection:
         connection.execute(
@@ -720,8 +724,8 @@ def save_student_interaction(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (interaction_id, student_id, profile_id, chat_id, question, answer, dok_level,
-             confidence, dok_source, dok_methodology_version, dok_prompt_version,
-             dok_classifier_model, dok_rationale, interaction_type,
+             confidence, resolved_dok_source, resolved_dok_methodology_version,
+             dok_prompt_version, dok_classifier_model, resolved_dok_rationale, interaction_type,
              interaction_type_confidence, interaction_type_reason, learning_eligible, theme,
              subject, timestamp if timestamp is not None else time.time(), model,
              lumia_version, trace_id),
