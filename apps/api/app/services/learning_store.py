@@ -239,6 +239,34 @@ def get_student_learning_profile(student_id: str) -> dict | None:
         )
 
 
+def rebuild_learning_profile(
+    student_id: str,
+    model: str | None,
+    lumia_version: str | None,
+) -> dict | None:
+    from app.services.cognitive_progression_service import (
+        analyze_cognitive_progression,
+        build_dok_distribution,
+    )
+
+    student = get_student(student_id)
+    if student is None:
+        return None
+
+    interactions = list_student_interactions(student_id)
+    cognitive_profile = analyze_cognitive_progression(interactions)
+    dok_distribution = build_dok_distribution(interactions)
+    return save_student_learning_profile(
+        student_id=student_id,
+        profile_id=student["profile_id"],
+        cognitive_profile=cognitive_profile,
+        dok_distribution=dok_distribution,
+        analysis_version=cognitive_profile["analysis_version"],
+        model=model,
+        lumia_version=lumia_version,
+    )
+
+
 def save_pipeline_metrics(
     trace_id: str,
     student_id: str,

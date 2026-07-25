@@ -216,6 +216,37 @@ def test_learning_profile_and_pipeline_metrics_round_trip_json(tmp_path):
     assert json.loads(metrics["processing_times_json"]) == {"retrieval": 0.2}
 
 
+def test_learning_profile_is_rebuildable_cache_from_interactions(tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = learning_store.upsert_student(
+        "alice", "alice.sigaa", "Alice", "student", ["CALCULO_I"]
+    )
+    learning_store.save_student_interaction(
+        student_id="alice",
+        profile_id=student["profile_id"],
+        chat_id="chat-1",
+        question="O que e derivada?",
+        answer="Answer",
+        dok_level=1,
+        dok_confidence=0.6,
+        theme=None,
+        subject="CALCULO_I",
+        model="test-model",
+        lumia_version="test-version",
+        trace_id="trace-1",
+    )
+
+    rebuilt = learning_store.rebuild_learning_profile(
+        "alice",
+        model="test-model",
+        lumia_version="test-version",
+    )
+
+    assert rebuilt["profile_id"] == student["profile_id"]
+    assert rebuilt["analysis_version"] == "cognitive_progression_v1"
+    assert json.loads(rebuilt["dok_distribution_json"])["total"] == 1
+
+
 def test_foreign_keys_reject_orphan_interaction_and_profile(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
 
