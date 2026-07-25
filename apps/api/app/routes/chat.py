@@ -105,6 +105,7 @@ def _save_metrics(
     tokens: dict[str, int],
     status: str,
     model: str | None,
+    interaction_id: str | None,
 ) -> None:
     try:
         save_pipeline_metrics(
@@ -118,6 +119,7 @@ def _save_metrics(
             status=status,
             model=model,
             lumia_version=LUMIA_VERSION,
+            interaction_id=interaction_id,
         )
     except Exception as exc:
         logger.warning("Falha ao salvar metricas do pipeline: %s", exc)
@@ -317,6 +319,7 @@ async def send_message(
                 _estimate_pipeline_tokens(body.message, chat["messages"], [], ""),
                 "error",
                 None,
+                None,
             )
             logger.exception("Chat: falha no RAG para %s: %s", subject, exc)
             raise HTTPException(
@@ -350,6 +353,7 @@ async def send_message(
             tokens,
             "groq_error",
             model_used,
+            None,
         )
         logger.warning("Chat: erro Groq para %s; retornando sem fallback", subject)
         return MessageResponse(
@@ -374,10 +378,11 @@ async def send_message(
     set_chat(user_id, chat_id, subject, chat["messages"])
 
     persistence_status = "success"
+    interaction_id = None
     try:
         if student is None:
             student = _get_or_create_student(user_id, allowed_subjects)
-        save_student_interaction(
+        saved_interaction = save_student_interaction(
             student_id=user_id,
             profile_id=student["profile_id"],
             chat_id=chat_id,
@@ -391,6 +396,7 @@ async def send_message(
             lumia_version=LUMIA_VERSION,
             trace_id=trace_id,
         )
+        interaction_id = saved_interaction["interaction_id"]
         interactions = list_student_interactions(user_id)
         cognitive_profile = analyze_cognitive_progression(interactions)
         save_student_learning_profile(
@@ -416,6 +422,7 @@ async def send_message(
             tokens,
             persistence_status,
             model_used,
+            interaction_id,
         )
 
     logger.info("Chat: resposta enviada para %s (modelo: %s)", subject, model_used)

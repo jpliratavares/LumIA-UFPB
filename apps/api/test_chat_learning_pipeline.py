@@ -72,17 +72,18 @@ def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, 
     assert profile is not None
     with sqlite3.connect(db_path) as connection:
         row = connection.execute(
-            "select trace_id, status, pipeline_times_json, tokens_json, processing_times_json "
+            "select trace_id, status, interaction_id, pipeline_times_json, tokens_json, processing_times_json "
             "from pipeline_metrics"
         ).fetchone()
     assert row[0] == data["trace_id"]
     assert row[1] == "success"
-    assert json.loads(row[2])["total"] >= 0
-    tokens = json.loads(row[3])
+    assert row[2] == interactions[0]["interaction_id"]
+    assert json.loads(row[3])["total"] >= 0
+    tokens = json.loads(row[4])
     assert tokens["question_tokens"] > 0
     assert tokens["answer_tokens"] > 0
     assert tokens["total_tokens"] > 0
-    processing_times = json.loads(row[4])
+    processing_times = json.loads(row[5])
     assert processing_times["dok_classification"] >= 0
     assert processing_times["prompt_classification"] >= 0
     assert processing_times["answer_generation"] >= 0
@@ -168,8 +169,9 @@ def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_
     assert response.status_code == 500
     with sqlite3.connect(db_path) as connection:
         row = connection.execute(
-            "select status, tokens_json, processing_times_json from pipeline_metrics"
+            "select status, interaction_id, tokens_json, processing_times_json from pipeline_metrics"
         ).fetchone()
     assert row[0] == "error"
-    assert json.loads(row[1])["total_tokens"] > 0
-    assert "retrieval" in json.loads(row[2])
+    assert row[1] is None
+    assert json.loads(row[2])["total_tokens"] > 0
+    assert "retrieval" in json.loads(row[3])
