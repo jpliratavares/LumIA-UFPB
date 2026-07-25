@@ -49,3 +49,41 @@ exit 0; only CRLF conversion warnings were emitted
   direct-recall and extended-investigation tests remain green.
 - A live chat regression proves the persisted profile includes 106 interactions,
   exceeding the former default 100-row window.
+
+## Second Fix: Conservative Recall-Only Fallback
+
+### Files Changed
+
+- `apps/api/app/services/dok_service.py`
+- `apps/api/test_dok_service.py`
+- `.superpowers/sdd/dok-infra-final-fix-report.md`
+
+### Fix
+
+- Replaced the permissive DOK 1 `startswith()` fallback with a recall-only
+  check that requires a non-empty, single-subject request and rejects compound
+  clauses, generic subjects, and proof, demonstration, derivation,
+  justification, procedure, evidence, comparison, planning, or investigation
+  indicators.
+- Added regressions for listing with demonstration, definition with proof, and
+  identification with a step-by-step derivation. Each now returns heuristic
+  DOK 2 with confidence at or below 0.5.
+
+### Tests
+
+```text
+python -m pytest apps/api/test_dok_service.py -q
+19 passed in 0.13s
+
+python -m pytest apps/api/test_dok_service.py apps/api/test_learning_store.py apps/api/test_cognitive_progression_service.py apps/api/test_chat_learning_pipeline.py apps/api/test_student_login_persistence.py apps/api/test_chat_persistence.py apps/api/test_analytics_categorization.py apps/api/test_llm_groq_retry.py -q
+64 passed, 5 warnings in 18.56s
+```
+
+### Self-Review
+
+- Clear direct-recall prompts and explicit extended-investigation prompts remain
+  covered by their existing tests.
+- The fallback stays bounded: any uncertain or mixed request reaches the DOK 2,
+  confidence 0.35 heuristic default rather than attempting a higher inference.
+- The focused suite passed; its five warnings are pre-existing deprecations from
+  SWIG types and FastAPI `on_event` usage.

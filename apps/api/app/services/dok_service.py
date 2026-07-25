@@ -28,11 +28,13 @@ def _normalize_text(value: str) -> str:
 def _heuristic_classify(question: str) -> DOKClassification:
     text = _normalize_text(question)
     direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
-    complex_task_markers = (
+    non_recall_markers = (
         "explique", "explica", "diferenca", "compare", "comparar", "justifique",
         "justificativa", "evidencia", "evidencias", "conclusao", "converge",
         "metodo", "metodos", "porque", "como", "aplique", "calcule", "resolva",
-        "analise", "avalie", "relacione",
+        "analise", "avalie", "relacione", "demonstre", "demonstracao", "prove",
+        "prova", "derive", "derivacao", "procedimento", "passo", "estrategia",
+        "planeje", "planejamento", "sintese", "investigue", "investigacao",
     )
     long_horizon_markers = ("projeto", "investigacao", "ao longo", "planeje", "desenvolva")
     task_action_markers = ("crie", "desenvolva", "investigue", "planeje")
@@ -45,12 +47,20 @@ def _heuristic_classify(question: str) -> DOKClassification:
     ):
         return DOKClassification(4, 0.6, "Pergunta de investigacao estendida claramente identificada pelo fallback.", "heuristic")
 
-    words = set(text.split())
-    is_direct_recall = any(
-        text == marker or text.startswith(f"{marker} ")
-        for marker in direct_recall_markers
-    ) and not words.intersection(complex_task_markers)
-    if is_direct_recall:
+    recall_marker = next(
+        (marker for marker in direct_recall_markers if text.startswith(f"{marker} ")),
+        None,
+    )
+    recall_subject = text.removeprefix(recall_marker).strip() if recall_marker else ""
+    recall_words = set(recall_subject.split())
+    is_clear_recall_only = (
+        recall_marker is not None
+        and bool(recall_subject)
+        and not recall_words.intersection(non_recall_markers)
+        and not recall_words.intersection(("e", "ou", "tambem"))
+        and recall_subject not in ("a resposta", "a solucao", "isso", "isto")
+    )
+    if is_clear_recall_only:
         return DOKClassification(1, 0.6, "Pergunta de recordacao direta claramente identificada pelo fallback.", "heuristic")
 
     return DOKClassification(2, 0.35, "Fallback incerto; sem evidencia suficiente para um nivel mais extremo.", "heuristic")

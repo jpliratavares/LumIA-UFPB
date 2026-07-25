@@ -51,6 +51,36 @@ def test_fallback_keeps_identification_with_justification_at_dok_2(monkeypatch):
     assert result.source == "heuristic"
 
 
+def test_fallback_keeps_listing_with_demonstration_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Liste as solucoes e demonstre que sao unicas.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
+def test_fallback_keeps_definition_with_proof_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Defina continuidade e prove o teorema do valor intermediario.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
+def test_fallback_keeps_identification_with_derivation_at_dok_2(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Identifique a resposta e derive a formula passo a passo.")
+
+    assert result.level == 2
+    assert result.confidence <= 0.5
+    assert result.source == "heuristic"
+
+
 def test_fallback_does_not_promote_justification_keyword_to_dok_3(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
 
