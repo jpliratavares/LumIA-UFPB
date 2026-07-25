@@ -275,6 +275,7 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
             for table, columns in required_columns.items()
         )
         and _column_is_not_null(connection, "student_interactions", "student_id")
+        and _column_is_not_null(connection, "student_learning_profiles", "student_id")
         and _column_is_not_null(connection, "pipeline_metrics", "student_id")
         and _has_unique_index(connection, "students", ("profile_id", "student_id"))
         and _has_foreign_key(
@@ -504,14 +505,17 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
                     (student_id, profile_id, cognitive_profile_json, dok_distribution_json,
                      analysis_version, model, lumia_version, created_at, updated_at,
                      source_interaction_count, source_interaction_hash, computed_at)
-                SELECT profile.student_id, profile.profile_id, profile.cognitive_profile_json,
+                SELECT students.student_id, profile.profile_id, profile.cognitive_profile_json,
                        profile.dok_distribution_json, profile.analysis_version, profile.model,
                        profile.lumia_version, profile.created_at, profile.updated_at,
                        {source_interaction_count}, {source_interaction_hash}, {computed_at}
                 FROM {legacy_profiles} AS profile
                 JOIN students
                   ON students.profile_id = profile.profile_id
-                 AND students.student_id = profile.student_id
+                 AND (
+                    profile.student_id IS NULL
+                    OR students.student_id = profile.student_id
+                 )
                 ORDER BY profile.rowid
                 """
             )

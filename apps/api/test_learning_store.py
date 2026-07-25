@@ -877,6 +877,35 @@ def test_init_learning_store_upgrades_nullable_v3_identity_links_without_losing_
         connection.execute("DROP TABLE pipeline_metrics_strict")
         learning_store._repair_current_schema_indexes(connection)
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute("ALTER TABLE student_learning_profiles RENAME TO student_learning_profiles_strict")
+        connection.execute(
+            """
+            CREATE TABLE student_learning_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id TEXT UNIQUE,
+                profile_id TEXT NOT NULL UNIQUE REFERENCES students(profile_id),
+                cognitive_profile_json TEXT NOT NULL,
+                dok_distribution_json TEXT NOT NULL,
+                analysis_version TEXT NOT NULL,
+                model TEXT,
+                lumia_version TEXT,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                source_interaction_count INTEGER NOT NULL DEFAULT 0 CHECK (source_interaction_count >= 0),
+                source_interaction_hash TEXT,
+                computed_at REAL,
+                FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id)
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO student_learning_profiles SELECT * FROM student_learning_profiles_strict"
+        )
+        connection.execute("UPDATE student_learning_profiles SET student_id = NULL")
+        connection.execute("DROP TABLE student_learning_profiles_strict")
+        learning_store._repair_current_schema_indexes(connection)
+        connection.execute("PRAGMA foreign_keys = ON")
 
     learning_store.init_learning_store(db_path)
 
@@ -889,8 +918,13 @@ def test_init_learning_store_upgrades_nullable_v3_identity_links_without_losing_
             row for row in connection.execute("PRAGMA table_info(pipeline_metrics)")
             if row["name"] == "student_id"
         )
+        profile_student_id = next(
+            row for row in connection.execute("PRAGMA table_info(student_learning_profiles)")
+            if row["name"] == "student_id"
+        )
         assert interaction_student_id["notnull"] == 1
         assert metrics_student_id["notnull"] == 1
+        assert profile_student_id["notnull"] == 1
         preserved_interaction = connection.execute(
             """
             SELECT dok_source, dok_methodology_version, dok_prompt_version,
@@ -914,12 +948,14 @@ def test_init_learning_store_upgrades_nullable_v3_identity_links_without_losing_
         }
         preserved_profile = connection.execute(
             """
-            SELECT source_interaction_count, source_interaction_hash, computed_at
+            SELECT student_id, source_interaction_count, source_interaction_hash, computed_at
             FROM student_learning_profiles
-            WHERE student_id = 'alice'
+            WHERE profile_id = ?
             """
+            ,
+            (student["profile_id"],),
         ).fetchone()
-        assert tuple(preserved_profile) == (1, "interaction-hash", 1234.5)
+        assert tuple(preserved_profile) == ("alice", 1, "interaction-hash", 1234.5)
         metric_metadata = connection.execute(
             """
             SELECT stage_statuses_json, classifier_metadata_json, analysis_metadata_json
