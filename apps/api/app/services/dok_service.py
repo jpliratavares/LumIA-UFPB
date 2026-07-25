@@ -29,10 +29,12 @@ def _heuristic_classify(question: str) -> DOKClassification:
     text = _normalize_text(question)
     direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
     long_horizon_markers = ("projeto", "investigacao", "ao longo", "planeje", "desenvolva")
+    task_action_markers = ("crie", "desenvolva", "investigue", "planeje")
     extended_work_markers = ("semestre", "varias etapas", "comparando tres", "pesquisa", "plano")
 
     if (
         any(marker in text for marker in long_horizon_markers)
+        and any(marker in text for marker in task_action_markers)
         and any(marker in text for marker in extended_work_markers)
     ):
         return DOKClassification(4, 0.6, "Pergunta de investigacao estendida claramente identificada pelo fallback.", "heuristic")

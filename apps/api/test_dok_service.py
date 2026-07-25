@@ -46,6 +46,26 @@ def test_fallback_marks_direct_recall_as_dok_1_with_moderate_confidence(monkeypa
     assert result.source == "heuristic"
 
 
+def test_fallback_keeps_recall_question_about_extended_work_noun_at_dok_1(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("O que e um projeto de pesquisa?")
+
+    assert result.level == 1
+    assert result.confidence == 0.6
+    assert result.source == "heuristic"
+
+
+def test_fallback_keeps_definition_of_extended_work_noun_at_dok_1(monkeypatch):
+    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
+
+    result = classify("Defina um projeto de pesquisa.")
+
+    assert result.level == 1
+    assert result.confidence == 0.6
+    assert result.source == "heuristic"
+
+
 def test_fallback_marks_explicit_extended_investigation_as_dok_4(monkeypatch):
     monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
 
