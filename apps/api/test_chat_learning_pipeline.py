@@ -23,9 +23,9 @@ def _prepare_chat(monkeypatch, tmp_path, create_student=True):
     monkeypatch.setattr(rag_service, "_chats", {})
     rag_service.set_chat("alice", "chat-1", "CALCULO_I", [])
 
-    monkeypatch.setattr("app.routes.chat.check_token_limit", lambda user_id: (True, "ok"))
-    monkeypatch.setattr("app.routes.chat.increment_user_usage", lambda user_id: None)
-    monkeypatch.setattr("app.routes.chat.list_subjects", lambda user_id: ["CALCULO_I"])
+    monkeypatch.setattr("app.services.chat_pipeline.check_token_limit", lambda user_id: (True, "ok"))
+    monkeypatch.setattr("app.services.chat_pipeline.increment_user_usage", lambda user_id: None)
+    monkeypatch.setattr("app.services.chat_pipeline.list_subjects", lambda user_id: ["CALCULO_I"])
 
     async def fake_classify_prompt(message, subject=None):
         return "quick", message
@@ -46,13 +46,33 @@ def _prepare_chat(monkeypatch, tmp_path, create_student=True):
     return db_path
 
 
+def test_chat_pipeline_extraction_preserves_public_response_shape(monkeypatch, tmp_path):
+    _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
+
+    response = TestClient(app).post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "O que e derivada?"},
+    )
+
+    assert response.status_code == 200
+    assert set(response.json()).issuperset(
+        {"answer", "hits", "log", "model", "dok_level", "dok_confidence", "theme", "trace_id"}
+    )
+
+
 def test_chat_message_persists_dok_interaction_profile_and_metrics(monkeypatch, tmp_path):
     db_path = _prepare_chat(monkeypatch, tmp_path)
 
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Resposta teste", None, "test-model"
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
 
     client = TestClient(app)
     response = client.post(
@@ -111,7 +131,7 @@ def test_operational_chat_interaction_does_not_rebuild_learning_profile(monkeypa
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Ola", None, "test-model"
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
 
     response = TestClient(app).post(
         "/chat/chat-1/message",
@@ -141,7 +161,7 @@ def test_operational_interaction_is_excluded_from_later_academic_profile_rebuild
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Resposta teste", None, "test-model"
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
 
     client = TestClient(app)
     operational = client.post(
@@ -183,11 +203,11 @@ def test_operational_rag_message_does_not_feed_question_analytics(monkeypatch, t
         return "Verifique seus materiais no menu.", None, "test-model"
 
     monkeypatch.setattr("app.services.question_analysis_service.classify_prompt", fake_classify_prompt)
-    monkeypatch.setattr("app.routes.chat.ensure_store", fake_ensure_store)
-    monkeypatch.setattr("app.routes.chat.search", fake_search)
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.ensure_store", fake_ensure_store)
+    monkeypatch.setattr("app.services.chat_pipeline.search", fake_search)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
     monkeypatch.setattr(
-        "app.routes.chat.save_question",
+        "app.services.chat_pipeline.save_question",
         lambda *args, **kwargs: saved_questions.append((args, kwargs)),
     )
 
@@ -227,7 +247,7 @@ def test_live_chat_profile_uses_complete_interaction_history(monkeypatch, tmp_pa
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Resposta teste", None, "test-model"
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
 
     response = TestClient(app).post(
         "/chat/chat-1/message",
@@ -246,7 +266,7 @@ def test_chat_message_records_groq_error_metrics_and_returns_metadata(monkeypatc
     async def fake_answer(question, hits, history, quick_mode=False, subject=None):
         return "Servico indisponivel", "upstream failure", "GROQ_ERROR"
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
 
     client = TestClient(app)
     response = client.post(
@@ -283,8 +303,8 @@ def test_chat_message_marks_metrics_when_learning_persistence_fails(monkeypatch,
     def fail_record(**kwargs):
         raise RuntimeError("database write failed")
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
-    monkeypatch.setattr("app.routes.chat.record_learning_interaction", fail_record)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.record_learning_interaction", fail_record)
 
     client = TestClient(app)
     response = client.post(
@@ -311,7 +331,7 @@ def test_chat_message_marks_metrics_when_profile_rebuild_fails(monkeypatch, tmp_
     def fail_rebuild(*args, **kwargs):
         raise RuntimeError("profile rebuild failed")
 
-    monkeypatch.setattr("app.routes.chat.answer_with_groq", fake_answer)
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
     monkeypatch.setattr(
         learning_store,
         "rebuild_learning_profile_by_profile_id",
@@ -353,7 +373,7 @@ def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_
         raise RuntimeError("index unavailable")
 
     monkeypatch.setattr("app.services.question_analysis_service.classify_prompt", fake_classify_prompt)
-    monkeypatch.setattr("app.routes.chat.ensure_store", fail_ensure_store)
+    monkeypatch.setattr("app.services.chat_pipeline.ensure_store", fail_ensure_store)
 
     client = TestClient(app)
     response = client.post(
