@@ -76,8 +76,12 @@ analytics or reports.
 
 ## Subject Catalog and Discipline Resolver
 
+The subject resolver must be generic for every teacher. It must not contain
+hardcoded teacher ids, student ids, or discipline names in production code.
+
 The project has a real naming mismatch between teacher and student subject
-records. For example:
+records. Dorgival Netto is a concrete validation case, not a special-case
+implementation rule:
 
 ```text
 Teacher: dorgival.netto
@@ -114,7 +118,9 @@ Matching policy:
 - never authorize analytics by arbitrary substring matching.
 
 For V1, `subject_key` is the stable join key for analytics aggregation and RBAC
-checks. Raw subject names remain preserved for display/debugging.
+checks. Raw subject names remain preserved for display/debugging. The same
+normalization must work for all teachers whose subjects include SIGAA code and
+class-section prefixes/suffixes, not only for the Dorgival example.
 
 ## RBAC
 
@@ -391,7 +397,10 @@ All business logic remains in the backend.
 
 Backend tests:
 
-- subject canonicalization, including Dorgival's Modelagem de Dados case;
+- generic subject canonicalization for teacher and student subject names;
+- Dorgival's Modelagem de Dados case as a regression fixture proving the
+  generic resolver maps `8103169_-_MODELAGEM_DE_DADOS_-_T02` to
+  `MODELAGEM_DE_DADOS`;
 - RBAC denial for students;
 - teacher restricted to authorized `subject_key`;
 - admin full access;
@@ -436,8 +445,11 @@ Update architecture docs with:
 
 - Students cannot access Analytics.
 - Teachers only see authorized disciplines and related student evidence.
-- Dorgival Netto can access Modelagem de Dados analytics even though the teacher
-  raw subject is `8103169_-_MODELAGEM_DE_DADOS_-_T02` and student evidence uses
+- Any teacher can access analytics for authorized disciplines whose raw teacher
+  subject resolves to the same `subject_key` as persisted student evidence.
+- Dorgival Netto can access Modelagem de Dados analytics as a representative
+  regression case where the teacher raw subject is
+  `8103169_-_MODELAGEM_DE_DADOS_-_T02` and student evidence uses
   `MODELAGEM_DE_DADOS`.
 - Analytics are derived exclusively from persisted `StudentInteractions` and
   `StudentLearningProfile`.
