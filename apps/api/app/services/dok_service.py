@@ -30,7 +30,7 @@ def _heuristic_classify(question: str) -> DOKClassification:
     stripped_question = question.strip()
     has_clause_boundary = any(
         separator in stripped_question[:-1]
-        for separator in (".", ";", ":", "\n")
+        for separator in (".", ";", ":", "?", "!", "\n")
     )
     direct_recall_markers = ("o que e", "o que sao", "defina", "liste", "identifique")
     non_recall_markers = (
