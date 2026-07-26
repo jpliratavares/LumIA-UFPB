@@ -103,3 +103,18 @@ def test_teacher_report_endpoint_returns_profile_report(monkeypatch, tmp_path):
     body = response.json()
     assert body["student"]["profile_id"] == student["profile_id"]
     assert body["summary"]["summary_text"] == "Resumo pedagogico"
+
+
+def test_authorized_teacher_gets_bad_request_for_invalid_subject_path_component(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    monkeypatch.setattr(
+        "app.services.professor_service.is_professor_of",
+        lambda user_id, subject=None: user_id == "dorgival.netto",
+    )
+
+    response = TestClient(app).get(
+        "/analytics/subjects/INVALID%21",
+        headers={"X-User-Id": "dorgival.netto"},
+    )
+
+    assert response.status_code == 400
