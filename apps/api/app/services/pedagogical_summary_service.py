@@ -1,6 +1,7 @@
 """LLM-backed pedagogical summary generation for Analytics V1."""
 import asyncio
 import logging
+import threading
 
 from app.config import GROQ_API_KEY, GROQ_MODEL
 from app.prompts.pedagogical_summary import (
@@ -15,13 +16,25 @@ logger = logging.getLogger(__name__)
 
 def _run_async(coro):
     try:
-        loop = asyncio.get_event_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-    if loop.is_running():
         return asyncio.run(coro)
-    return loop.run_until_complete(coro)
+
+    result = {}
+    error = {}
+
+    def run_in_thread():
+        try:
+            result["value"] = asyncio.run(coro)
+        except BaseException as exc:
+            error["exception"] = exc
+
+    thread = threading.Thread(target=run_in_thread)
+    thread.start()
+    thread.join()
+    if "exception" in error:
+        raise error["exception"]
+    return result["value"]
 
 
 async def _generate_async(report_data: dict) -> dict:

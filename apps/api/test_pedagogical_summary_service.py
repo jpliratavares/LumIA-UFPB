@@ -1,4 +1,5 @@
 import json
+import asyncio
 
 from app.services import pedagogical_summary_service
 
@@ -29,6 +30,67 @@ def test_prompt_uses_sanitized_structured_analytics_json_only():
     assert "Esta resposta bruta nao deve entrar no prompt" not in payload
 
 
+def test_prompt_does_not_leak_raw_content_nested_under_allowed_keys():
+    report = _report_data()
+    report.update({
+        "dok_trend": [{
+            "interaction_id": "interaction-1",
+            "timestamp": 1.0,
+            "dok_level": 2,
+            "dok_confidence": 0.8,
+            "theme": "Entidades",
+            "question": "Pergunta bruta dentro de dok_trend",
+            "answer": "Resposta bruta dentro de dok_trend",
+        }],
+        "cognitive_profile": {
+            "total_interactions": 2,
+            "question": "Pergunta bruta dentro de cognitive_profile",
+            "answer": "Resposta bruta dentro de cognitive_profile",
+        },
+    })
+    report["student"].update({
+        "question": "Pergunta bruta dentro de student",
+        "answer": "Resposta bruta dentro de student",
+    })
+    report["subject"].update({
+        "question": "Pergunta bruta dentro de subject",
+        "answer": "Resposta bruta dentro de subject",
+    })
+    report["evidence"].update({
+        "question": "Pergunta bruta dentro de evidence",
+        "answer": "Resposta bruta dentro de evidence",
+    })
+    report["dok_distribution"].update({
+        "question": "Pergunta bruta dentro de dok_distribution",
+        "answer": "Resposta bruta dentro de dok_distribution",
+    })
+    report["themes"][0].update({
+        "question": "Pergunta bruta dentro de themes",
+        "answer": "Resposta bruta dentro de themes",
+    })
+    report["activity"][0].update({
+        "question": "Pergunta bruta dentro de activity",
+        "answer": "Resposta bruta dentro de activity",
+    })
+    report["alerts"] = [{
+        "type": "mixed_dok_pattern",
+        "severity": "medium",
+        "message": "Padrao misto",
+        "question": "Pergunta bruta dentro de alerts",
+        "answer": "Resposta bruta dentro de alerts",
+    }]
+
+    messages = pedagogical_summary_service.build_pedagogical_summary_messages(report)
+    payload = "\n".join(message["content"] for message in messages)
+
+    for key in ("question", "answer"):
+        assert f'"{key}"' not in payload
+    assert "Pergunta bruta dentro" not in payload
+    assert "Resposta bruta dentro" not in payload
+    assert "mixed_dok_pattern" in payload
+    assert "Entidades" in payload
+
+
 def test_generate_summary_returns_llm_provenance(monkeypatch):
     captured = {}
 
@@ -55,4 +117,15 @@ def test_generate_summary_without_llm_does_not_fabricate_report(monkeypatch):
     result = pedagogical_summary_service.generate_pedagogical_summary(_report_data())
 
     assert result["summary_text"] is None
+    assert result["status"] == "llm_unavailable"
+
+
+def test_generate_summary_works_inside_an_active_event_loop(monkeypatch):
+    monkeypatch.setattr(pedagogical_summary_service, "GROQ_API_KEY", "")
+
+    async def call_sync_api():
+        return pedagogical_summary_service.generate_pedagogical_summary(_report_data())
+
+    result = asyncio.run(call_sync_api())
+
     assert result["status"] == "llm_unavailable"
