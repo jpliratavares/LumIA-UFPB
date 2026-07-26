@@ -57,8 +57,9 @@ class LearningAnalyticsService:
         subject: dict,
         period_days: int,
         respect_sigaa_scope: bool = True,
+        period_bounds: tuple[float, float] | None = None,
     ) -> list[dict]:
-        period_start, period_end = self._period_bounds(period_days)
+        period_start, period_end = period_bounds or self._period_bounds(period_days)
         subject_resolution = resolve_subject(subject.get("raw_subject") or subject["subject_key"])
         sigaa_code = subject.get("sigaa_code") or subject_resolution.sigaa_code
         class_section = subject.get("class_section") or subject_resolution.class_section
@@ -182,6 +183,7 @@ class LearningAnalyticsService:
         subject_key: str,
         profile_id: str,
         period_days: int = 30,
+        period_bounds: tuple[float, float] | None = None,
     ) -> dict:
         subject = self._require_subject(user_id, subject_key)
         student = learning_store.get_student_by_profile_id(profile_id)
@@ -193,6 +195,7 @@ class LearningAnalyticsService:
                 subject,
                 period_days,
                 respect_sigaa_scope=not self._is_admin(user_id),
+                period_bounds=period_bounds,
             )
             if row["profile_id"] == profile_id
         ]
@@ -231,10 +234,16 @@ class LearningAnalyticsService:
         period_days: int = 30,
         force_rebuild: bool = False,
     ) -> dict:
-        report_data = self.build_student_report_data(user_id, subject_key, profile_id, period_days)
+        requested_period_bounds = self._period_bounds(period_days)
+        report_data = self.build_student_report_data(
+            user_id,
+            subject_key,
+            profile_id,
+            period_days,
+            period_bounds=requested_period_bounds,
+        )
         evidence = report_data["evidence"]
-        period_start = evidence["period_start"]
-        period_end = evidence["period_end"]
+        period_start, period_end = requested_period_bounds
         source_hash = evidence["source_interaction_hash"]
 
         if not force_rebuild:

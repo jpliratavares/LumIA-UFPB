@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 from app.services import learning_store
 from app.services.learning_analytics_service import LearningAnalyticsService
@@ -233,3 +234,54 @@ def test_force_rebuild_bypasses_valid_report_cache(monkeypatch, tmp_path):
     assert rebuilt["cache_status"] == "rebuilt"
     assert rebuilt["summary"]["summary_text"] == "Resumo 2"
     assert len(calls) == 2
+
+
+def test_build_student_report_caches_identical_evidence_by_requested_period(monkeypatch, tmp_path):
+    db_path = tmp_path / "learning.sqlite3"
+    learning_store.init_learning_store(db_path)
+    student = _seed_student(
+        "lucasllira87",
+        "Lucas",
+        "MODELAGEM_DE_DADOS",
+        [{"question": "O que e entidade?", "dok": 1, "confidence": 0.8, "theme": "Entidades"}],
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{"raw_subject": "MODELAGEM_DE_DADOS", "subject_key": "MODELAGEM_DE_DADOS", "display_name": "Modelagem De Dados", "sigaa_code": None, "class_section": None}],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+    calls = []
+    monkeypatch.setattr(
+        "app.services.pedagogical_summary_service.generate_pedagogical_summary",
+        lambda report_data: calls.append(report_data) or {
+            "summary_text": f"Resumo de {report_data['period_days']} dias",
+            "summary_model": "test-model",
+            "summary_prompt_version": "pedagogical_summary_prompt_v1",
+            "summary_prompt_hash": "prompt-hash",
+            "status": "success",
+            "error_message": None,
+        },
+    )
+
+    service = LearningAnalyticsService()
+    seven_days = service.build_student_report(
+        "dorgival.netto", "MODELAGEM_DE_DADOS", student["profile_id"], period_days=7
+    )
+    thirty_days = service.build_student_report(
+        "dorgival.netto", "MODELAGEM_DE_DADOS", student["profile_id"], period_days=30
+    )
+    repeated_seven_days = service.build_student_report(
+        "dorgival.netto", "MODELAGEM_DE_DADOS", student["profile_id"], period_days=7
+    )
+
+    with sqlite3.connect(db_path) as connection:
+        cache_entries = connection.execute("SELECT COUNT(*) FROM pedagogical_report_cache").fetchone()[0]
+
+    assert seven_days["cache_status"] == "miss"
+    assert thirty_days["cache_status"] == "miss"
+    assert seven_days["summary"]["summary_text"] == "Resumo de 7 dias"
+    assert thirty_days["summary"]["summary_text"] == "Resumo de 30 dias"
+    assert repeated_seven_days["cache_status"] == "hit"
+    assert repeated_seven_days["summary"]["summary_text"] == "Resumo de 7 dias"
+    assert len(calls) == 2
+    assert cache_entries == 2
