@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import List
 
 from app.config import ADMIN_USER, DATA_DIR, PROFESSOR_DEV_IDS
+from app.services.subject_resolver import dedupe_subjects, same_subject
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,21 @@ def _list_subjects_from_user_dir(user_id: str) -> List[str]:
         seen.add(key)
         deduped.append(normalized)
     return deduped
+
+
+def _list_subjects_from_enrolled_json(user_id: str) -> List[str]:
+    enrolled_path = DATA_DIR / user_id / "_enrolled.json"
+    if not enrolled_path.exists():
+        return []
+    try:
+        data = json.loads(enrolled_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Falha ao carregar _enrolled.json de professor %s: %s", user_id, exc)
+        return []
+    subjects = data.get("subjects", [])
+    if not isinstance(subjects, list):
+        return []
+    return [str(subject) for subject in subjects if str(subject).strip()]
 
 
 def _load_professor_subjects() -> dict[str, List[str]]:
@@ -80,11 +96,7 @@ def is_professor_of(user_id: str, subject: str | None = None) -> bool:
         return False
     if subject is None:
         return True
-    subj_norm = (subject or "").replace(" ", "_").strip()
-    return any(
-        s.replace(" ", "_").lower() == subj_norm.lower()
-        for s in subjects
-    )
+    return any(same_subject(raw_subject, subject) for raw_subject in subjects)
 
 
 def get_professor_subjects(user_id: str) -> List[str]:
@@ -99,4 +111,22 @@ def get_professor_subjects(user_id: str) -> List[str]:
     if mapped:
         return mapped
 
+    enrolled = _list_subjects_from_enrolled_json(uid)
+    if enrolled:
+        return enrolled
+
     return _list_subjects_from_user_dir(uid)
+
+
+def get_professor_subject_refs(user_id: str) -> list[dict]:
+    """Retorna materias do professor com chave canonica para analytics."""
+    return [
+        {
+            "raw_subject": subject.raw_subject,
+            "subject_key": subject.subject_key,
+            "display_name": subject.display_name,
+            "sigaa_code": subject.sigaa_code,
+            "class_section": subject.class_section,
+        }
+        for subject in dedupe_subjects(get_professor_subjects(user_id))
+    ]
