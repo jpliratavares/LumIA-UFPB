@@ -243,15 +243,16 @@ class LearningAnalyticsService:
             period_bounds=requested_period_bounds,
         )
         evidence = report_data["evidence"]
-        period_start, period_end = requested_period_bounds
+        cache_period_start = float(report_data["period_days"])
+        cache_period_end = None
         source_hash = evidence["source_interaction_hash"]
 
         if not force_rebuild:
             cached = learning_store.get_pedagogical_report_cache(
                 profile_id=profile_id,
                 subject_key=report_data["subject"]["subject_key"],
-                period_start=period_start,
-                period_end=period_end,
+                period_start=cache_period_start,
+                period_end=cache_period_end,
                 analytics_version=ANALYTICS_VERSION,
                 source_interaction_hash=source_hash,
             )
@@ -277,8 +278,8 @@ class LearningAnalyticsService:
             student_id=report_data["student"]["student_id"],
             subject_key=report_data["subject"]["subject_key"],
             display_name=report_data["subject"]["display_name"],
-            period_start=period_start,
-            period_end=period_end,
+            period_start=cache_period_start,
+            period_end=cache_period_end,
             analytics_version=ANALYTICS_VERSION,
             source_interaction_count=evidence["source_interaction_count"],
             source_interaction_hash=source_hash,

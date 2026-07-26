@@ -160,7 +160,7 @@ def test_student_report_rejects_subject_outside_teacher_scope(monkeypatch, tmp_p
     raise AssertionError("expected PermissionError for unauthorized subject")
 
 
-def test_build_student_report_uses_cache_when_evidence_hash_matches(monkeypatch, tmp_path):
+def test_build_student_report_uses_cache_when_evidence_hash_matches_across_clock_changes(monkeypatch, tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = _seed_student(
         "lucasllira87",
@@ -172,7 +172,8 @@ def test_build_student_report_uses_cache_when_evidence_hash_matches(monkeypatch,
         "app.services.professor_service.get_professor_subject_refs",
         lambda user_id: [{"raw_subject": "MODELAGEM_DE_DADOS", "subject_key": "MODELAGEM_DE_DADOS", "display_name": "Modelagem De Dados", "sigaa_code": None, "class_section": None}],
     )
-    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+    times = iter([1001.0, 1001.0, 1001.0, 1002.0, 1002.0, 1002.0])
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: next(times))
     calls = []
     monkeypatch.setattr(
         "app.services.pedagogical_summary_service.generate_pedagogical_summary",
