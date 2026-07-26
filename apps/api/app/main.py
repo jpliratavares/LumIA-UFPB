@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.config import ALLOWED_ORIGINS
-from app.routes import chat, health, admin, admin_tokens, sigaa
+from app.routes import chat, health, admin, admin_tokens, sigaa, analytics
 from app.security import create_token, validate_path_component
 from app.schemas import SigaaLoginRequest, LoginResponse
 from app.services import learning_store
@@ -44,6 +44,7 @@ app.include_router(chat.router)
 app.include_router(admin.router)
 app.include_router(admin_tokens.router)
 app.include_router(sigaa.router)
+app.include_router(analytics.router)
 
 
 @app.on_event("startup")
