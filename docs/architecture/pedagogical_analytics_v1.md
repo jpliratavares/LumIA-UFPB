@@ -22,7 +22,7 @@ Analytics uses only rows where `student_interactions.interaction_type = 'academi
 
 `pedagogical_report_cache` stores derived reports keyed by `profile_id`, `subject_key`, period, analytics version, and source interaction hash. The cache is not a source of truth; it is rebuilt from persisted interactions.
 
-In report cache helper usage, `period_start` may store stable normalized `period_days` as the requested-period discriminator for pedagogical reports while evidence min/max remains in `report_json`.
+In report cache helper usage, `period_start` stores stable normalized `period_days` as the requested-period discriminator for pedagogical reports while evidence min/max remains in `report_json`.
 
 ## LLM Summary
 
