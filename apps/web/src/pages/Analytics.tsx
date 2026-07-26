@@ -29,6 +29,7 @@ const PERIOD_OPTIONS = [
 
 export default function Analytics() {
   const navigate = useNavigate();
+  const isStudentSession = sessionStorage.getItem("user_role") === "student";
   const [period, setPeriod] = useState("30");
   const [dashboard, setDashboard] = useState<AnalyticsDashboard | null>(null);
   const [selectedSubject, setSelectedSubject] = useState("");
@@ -73,6 +74,10 @@ export default function Analytics() {
   }, []);
 
   useEffect(() => {
+    if (isStudentSession) {
+      setIsLoading(false);
+      return;
+    }
     let active = true;
     setIsLoading(true);
     setError(null);
@@ -102,9 +107,10 @@ export default function Analytics() {
     return () => {
       active = false;
     };
-  }, [period, resetDependentState]);
+  }, [isStudentSession, period, resetDependentState]);
 
   useEffect(() => {
+    if (isStudentSession) return;
     const requestId = ++studentsRequestRef.current;
     if (!selectedSubject) {
       setStudents([]);
@@ -123,9 +129,10 @@ export default function Analytics() {
           setError(err instanceof Error ? err.message : "Erro ao carregar estudantes");
         }
       });
-  }, [period, selectedSubject]);
+  }, [isStudentSession, period, selectedSubject]);
 
   useEffect(() => {
+    if (isStudentSession) return;
     const requestId = ++reportRequestRef.current;
     if (!selectedSubject || !selectedProfile) {
       setReport(null);
@@ -142,7 +149,7 @@ export default function Analytics() {
           setError(err instanceof Error ? err.message : "Erro ao carregar relatorio");
         }
       });
-  }, [period, selectedSubject, selectedProfile]);
+  }, [isStudentSession, period, selectedSubject, selectedProfile]);
 
   const subject = useMemo(
     () => dashboard?.subjects.find((item) => item.subject_key === selectedSubject),
@@ -166,6 +173,19 @@ export default function Analytics() {
       if (requestId === reportRequestRef.current) setIsRebuilding(false);
     }
   };
+
+  if (isStudentSession) {
+    return (
+      <main className="mx-auto flex min-h-screen w-full max-w-2xl items-center px-4 py-8">
+        <Card className="w-full border-destructive">
+          <CardContent className="space-y-4 py-8 text-center">
+            <p className="text-sm text-destructive">Acesso restrito a docentes e administradores.</p>
+            <Button onClick={() => navigate("/dashboard")}>Voltar ao painel</Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -221,11 +241,19 @@ export default function Analytics() {
               <div className="space-y-4">
                 <PedagogicalSummary report={report} onRebuild={handleRebuild} isRebuilding={isRebuilding} />
                 {report && (
-                  <div className="grid gap-4 xl:grid-cols-2">
+                  <div className="space-y-4">
+                    <div className="grid gap-3 border-y py-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                      <div><p className="text-muted-foreground">DOK dominante</p><p className="font-medium">{report.dominant_dok_level ? `DOK ${report.dominant_dok_level}` : "Sem dados"}</p></div>
+                      <div><p className="text-muted-foreground">Tendencia cognitiva</p><p className="font-medium">{report.cognitive_progression.label}</p></div>
+                      <div><p className="text-muted-foreground">DOK por nivel</p><p className="font-medium">{[1, 2, 3, 4].map((level) => `${level}: ${report.dok_percentages[String(level)] ?? 0}%`).join(" | ")}</p></div>
+                      <div><p className="text-muted-foreground">Atividade semanal</p><p className="font-medium">{report.activity_metrics.frequency_per_week} interacoes</p></div>
+                    </div>
+                    <div className="grid gap-4 xl:grid-cols-2">
                     <DOKDistribution distribution={report.dok_distribution} />
                     <AlertsPanel alerts={report.alerts} />
                     <ThemeAnalytics themes={report.themes} />
-                    <ActivityTimeline activity={report.activity} />
+                    <ActivityTimeline activity={report.activity} metrics={report.activity_metrics} />
+                    </div>
                   </div>
                 )}
               </div>

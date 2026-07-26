@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import List
 
 from app.config import ADMIN_USER, DATA_DIR, PROFESSOR_DEV_IDS
+from app.services import learning_store
 from app.services.subject_resolver import dedupe_subjects, same_subject
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,24 @@ def _load_professor_subjects() -> dict[str, List[str]]:
     return _PROFESSOR_SUBJECTS_CACHE
 
 
+def _has_trusted_persisted_teacher_role(user_id: str) -> bool:
+    try:
+        user = learning_store.get_student_by_user_id(user_id)
+    except Exception:
+        return False
+    return bool(user and user.get("role") in {"teacher", "admin"})
+
+
+def _can_use_local_subject_fallback(user_id: str, mapped_subjects: List[str]) -> bool:
+    uid = user_id.lower()
+    return bool(
+        mapped_subjects
+        or uid == (ADMIN_USER or "").lower()
+        or uid in PROFESSOR_DEV_IDS
+        or _has_trusted_persisted_teacher_role(uid)
+    )
+
+
 def is_professor_of(user_id: str, subject: str | None = None) -> bool:
     """
     Verifica se o usuário é professor (com acesso a analytics).
@@ -110,6 +129,9 @@ def get_professor_subjects(user_id: str) -> List[str]:
     mapped = mapping.get(uid, [])
     if mapped:
         return mapped
+
+    if not _can_use_local_subject_fallback(uid, mapped):
+        return []
 
     enrolled = _list_subjects_from_enrolled_json(uid)
     if enrolled:

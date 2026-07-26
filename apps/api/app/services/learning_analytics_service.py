@@ -10,7 +10,8 @@ from app.config import ADMIN_USER
 from app.services import learning_store
 from app.services import pedagogical_summary_service
 from app.services import professor_service
-from app.services.subject_resolver import resolve_subject, same_subject
+from app.services.cognitive_progression_service import analyze_cognitive_progression
+from app.services.subject_resolver import dedupe_subjects, resolve_subject, same_subject
 
 
 ANALYTICS_VERSION = "pedagogical_analytics_v1"
@@ -41,14 +42,13 @@ class LearningAnalyticsService:
                     "sigaa_code": subject.sigaa_code,
                     "class_section": subject.class_section,
                 }
-                for subject in {resolve_subject(raw).subject_key: resolve_subject(raw) for raw in subjects}.values()
+                for subject in dedupe_subjects(subjects)
             ]
         return professor_service.get_professor_subject_refs(user_id)
 
     def _require_subject(self, user_id: str, subject_key: str) -> dict:
-        requested = resolve_subject(subject_key)
         for subject in self.get_authorized_subjects(user_id):
-            if same_subject(subject["subject_key"], requested.subject_key):
+            if same_subject(subject.get("raw_subject") or subject["subject_key"], subject_key):
                 return subject
         raise PermissionError("Sem acesso a esta materia")
 
@@ -66,7 +66,10 @@ class LearningAnalyticsService:
         rows = []
         for interaction in learning_store.list_academic_interactions(limit=None):
             interaction_resolution = resolve_subject(interaction.get("subject") or "")
-            if not same_subject(interaction_resolution.subject_key, subject_resolution.subject_key):
+            if not same_subject(
+                interaction.get("subject") or "",
+                subject.get("raw_subject") or subject["subject_key"],
+            ):
                 continue
             if (
                 respect_sigaa_scope
@@ -104,7 +107,7 @@ class LearningAnalyticsService:
             )
             total_interactions += len(interactions)
             profile_ids.update(interaction["profile_id"] for interaction in interactions)
-            subject_summaries.append(self._subject_summary(subject, interactions))
+            subject_summaries.append(self._subject_summary(subject, interactions, period_days))
         return {
             "analytics_version": ANALYTICS_VERSION,
             "period_days": period_days if period_days in VALID_PERIODS else 30,
@@ -117,8 +120,9 @@ class LearningAnalyticsService:
             "generated_at": time.time(),
         }
 
-    def _subject_summary(self, subject: dict, interactions: list[dict]) -> dict:
+    def _subject_summary(self, subject: dict, interactions: list[dict], period_days: int) -> dict:
         dok_counts = self._dok_distribution(interactions)
+        cognitive = self._cognitive_progression(interactions)
         profiles = {interaction["profile_id"] for interaction in interactions}
         themes = self._themes(interactions)[:5]
         return {
@@ -128,8 +132,12 @@ class LearningAnalyticsService:
             "academic_interactions": len(interactions),
             "students": len(profiles),
             "dok_distribution": dok_counts,
+            "dok_percentages": cognitive["percentages"],
+            "dominant_dok_level": cognitive["dominant_level"],
+            "cognitive_progression": cognitive,
             "dominant_themes": themes,
             "last_interaction_at": max((row["timestamp"] for row in interactions), default=None),
+            "activity_metrics": self._activity_metrics(interactions, period_days),
         }
 
     def build_subject_analytics(self, user_id: str, subject_key: str, period_days: int = 30) -> dict:
@@ -146,8 +154,12 @@ class LearningAnalyticsService:
             "academic_interactions": len(interactions),
             "students": len({row["profile_id"] for row in interactions}),
             "dok_distribution": self._dok_distribution(interactions),
+            "dok_percentages": self._cognitive_progression(interactions)["percentages"],
+            "dominant_dok_level": self._cognitive_progression(interactions)["dominant_level"],
+            "cognitive_progression": self._cognitive_progression(interactions),
             "themes": self._themes(interactions),
             "activity": self._activity(interactions),
+            "activity_metrics": self._activity_metrics(interactions, period_days),
             "generated_at": time.time(),
         }
 
@@ -202,6 +214,7 @@ class LearningAnalyticsService:
         if not interactions:
             raise LookupError("Sem evidencias academicas para este estudante nesta materia")
         source_hash = learning_store.build_interaction_evidence_hash(interactions)
+        cognitive = self._cognitive_progression(interactions)
         return {
             "report_trace_id": str(uuid.uuid4()),
             "analytics_version": ANALYTICS_VERSION,
@@ -219,9 +232,13 @@ class LearningAnalyticsService:
                 "period_end": max(row["timestamp"] for row in interactions),
             },
             "dok_distribution": self._dok_distribution(interactions),
+            "dok_percentages": cognitive["percentages"],
+            "dominant_dok_level": cognitive["dominant_level"],
+            "cognitive_progression": cognitive,
             "dok_trend": self._dok_trend(interactions),
             "themes": self._themes(interactions),
             "activity": self._activity(interactions),
+            "activity_metrics": self._activity_metrics(interactions, period_days),
             "cognitive_profile": self._cognitive_profile(interactions),
             "alerts": self._alerts(interactions),
         }
@@ -324,6 +341,9 @@ class LearningAnalyticsService:
                     "count": len(rows),
                     "average_dok": round(sum(row["dok_level"] for row in rows) / len(rows), 2),
                     "average_confidence": round(sum(row["dok_confidence"] for row in rows) / len(rows), 3),
+                    "last_access_at": max(row["timestamp"] for row in rows),
+                    "dok_distribution": self._dok_distribution(rows),
+                    "dok_percentages": self._cognitive_progression(rows)["percentages"],
                 }
                 for theme, rows in grouped.items()
             ],
@@ -340,6 +360,36 @@ class LearningAnalyticsService:
             for day, rows in sorted(by_day.items())
         ]
 
+    def _activity_metrics(self, interactions: list[dict], period_days: int) -> dict:
+        timestamps = sorted(float(row["timestamp"]) for row in interactions)
+        intervals = [
+            timestamps[index] - timestamps[index - 1]
+            for index in range(1, len(timestamps))
+        ]
+        return {
+            "interaction_count": len(timestamps),
+            "frequency_per_week": round(len(timestamps) * 7 / period_days, 2) if period_days else 0.0,
+            "average_interval_hours": round(sum(intervals) / len(intervals) / 3600, 2) if intervals else None,
+            "last_activity_at": timestamps[-1] if timestamps else None,
+        }
+
+    def _cognitive_progression(self, interactions: list[dict]) -> dict:
+        ordered = sorted(interactions, key=lambda item: (item["timestamp"], item["id"]))
+        analysis = analyze_cognitive_progression(ordered)
+        label = {
+            "upward": "progression",
+            "stable": "stability",
+            "downward": "regression",
+        }.get(analysis["trend"], "insufficient_data")
+        return {
+            "label": label,
+            "trend": analysis["trend"],
+            "dominant_level": analysis["dominant_level"],
+            "percentages": analysis["distribution"]["percentages"],
+            "sample_size": analysis["sample_size"],
+            "observations": analysis["observations"],
+        }
+
     def _cognitive_profile(self, interactions: list[dict]) -> dict:
         total = len(interactions)
         average_dok = round(sum(row["dok_level"] for row in interactions) / total, 2) if total else 0
@@ -350,6 +400,8 @@ class LearningAnalyticsService:
             "average_dok": average_dok,
             "high_dok_ratio": round(high_dok / total, 3) if total else 0,
             "low_dok_ratio": round(low_dok / total, 3) if total else 0,
+            "dominant_dok_level": self._cognitive_progression(interactions)["dominant_level"],
+            "dok_percentages": self._cognitive_progression(interactions)["percentages"],
         }
 
     def _alerts(self, interactions: list[dict]) -> list[dict]:

@@ -1,7 +1,10 @@
 import json
 import asyncio
+import hashlib
+import json
 
 from app.services import pedagogical_summary_service
+from app.prompts import pedagogical_summary
 
 
 def _report_data():
@@ -109,6 +112,24 @@ def test_generate_summary_returns_llm_provenance(monkeypatch):
     assert result["summary_prompt_version"] == "pedagogical_summary_prompt_v1"
     assert result["summary_prompt_hash"]
     assert captured["messages"]
+
+
+def test_prompt_hash_covers_system_framing_and_sanitized_schema():
+    expected_contract = {
+        "payload_schema": pedagogical_summary.PEDAGOGICAL_SUMMARY_PAYLOAD_SCHEMA,
+        "system_prompt": pedagogical_summary.PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT,
+        "user_message_prefix": pedagogical_summary.PEDAGOGICAL_SUMMARY_USER_MESSAGE_PREFIX,
+    }
+    expected_hash = hashlib.sha256(
+        json.dumps(expected_contract, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    assert pedagogical_summary.PEDAGOGICAL_SUMMARY_PROMPT_HASH == expected_hash
+    assert pedagogical_summary.build_pedagogical_summary_prompt_hash(
+        pedagogical_summary.PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT,
+        "other framing",
+        pedagogical_summary.PEDAGOGICAL_SUMMARY_PAYLOAD_SCHEMA,
+    ) != expected_hash
 
 
 def test_generate_summary_without_llm_does_not_fabricate_report(monkeypatch):

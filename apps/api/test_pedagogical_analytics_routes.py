@@ -1,7 +1,12 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.security import create_token
 from app.services import learning_store
+
+
+def _bearer(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_token(user_id)}"}
 
 
 def _seed(tmp_path):
@@ -40,7 +45,7 @@ def test_student_cannot_access_analytics(monkeypatch, tmp_path):
         lambda user_id, subject=None: False,
     )
 
-    response = TestClient(app).get("/analytics/dashboard", headers={"X-User-Id": "lucasllira87"})
+    response = TestClient(app).get("/analytics/dashboard", headers=_bearer("lucasllira87"))
 
     assert response.status_code == 403
 
@@ -63,7 +68,7 @@ def test_teacher_dashboard_is_restricted_to_canonical_subject(monkeypatch, tmp_p
     )
     monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
 
-    response = TestClient(app).get("/analytics/dashboard", headers={"X-User-Id": "dorgival.netto"})
+    response = TestClient(app).get("/analytics/dashboard", headers=_bearer("dorgival.netto"))
 
     assert response.status_code == 200
     body = response.json()
@@ -96,7 +101,7 @@ def test_teacher_report_endpoint_returns_profile_report(monkeypatch, tmp_path):
 
     response = TestClient(app).get(
         f"/analytics/subjects/MODELAGEM_DE_DADOS/students/{student['profile_id']}/report",
-        headers={"X-User-Id": "dorgival.netto"},
+        headers=_bearer("dorgival.netto"),
     )
 
     assert response.status_code == 200
@@ -114,7 +119,42 @@ def test_authorized_teacher_gets_bad_request_for_invalid_subject_path_component(
 
     response = TestClient(app).get(
         "/analytics/subjects/INVALID%21",
-        headers={"X-User-Id": "dorgival.netto"},
+        headers=_bearer("dorgival.netto"),
     )
 
     assert response.status_code == 400
+
+
+def test_analytics_rejects_bare_x_user_id_even_for_known_professor(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    monkeypatch.setattr(
+        "app.services.professor_service.is_professor_of",
+        lambda user_id, subject=None: user_id == "dorgival.netto",
+    )
+
+    response = TestClient(app).get(
+        "/analytics/dashboard",
+        headers={"X-User-Id": "dorgival.netto"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_persisted_teacher_role_and_enrollment_allow_jwt_analytics_access(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    learning_store.upsert_student("docente", "docente", "Docente", "teacher", [])
+    teacher_dir = tmp_path / "docente"
+    teacher_dir.mkdir()
+    (teacher_dir / "_enrolled.json").write_text(
+        '{"subjects": ["8103169_-_MODELAGEM_DE_DADOS_-_T02"]}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("app.services.professor_service.DATA_DIR", tmp_path)
+    monkeypatch.setattr("app.services.professor_service._PROFESSOR_SUBJECTS_CACHE", {})
+    monkeypatch.setattr("app.services.professor_service._PROFESSOR_JSON_PATH", tmp_path / "professor_subjects.json")
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+
+    response = TestClient(app).get("/analytics/dashboard", headers=_bearer("docente"))
+
+    assert response.status_code == 200
+    assert response.json()["totals"]["academic_interactions"] == 1

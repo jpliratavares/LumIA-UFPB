@@ -25,7 +25,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const [materias, setMaterias] = useState<string[]>([]);
   const [userName, setUserName] = useState<string>("Usuário");
-  const [userRole, setUserRole] = useState<"student" | "teacher">("student");
+  const [userRole, setUserRole] = useState<"student" | "teacher" | "admin">("student");
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0);
@@ -102,7 +102,7 @@ const Dashboard = () => {
           setUserName(storedUserName);
         }
         const storedUserRole = sessionStorage.getItem("user_role");
-        if (storedUserRole === "teacher" || storedUserRole === "student") {
+        if (storedUserRole === "teacher" || storedUserRole === "student" || storedUserRole === "admin") {
           setUserRole(storedUserRole);
         }
 
@@ -198,7 +198,7 @@ const Dashboard = () => {
             >
               <Bell className="h-5 w-5" />
             </Button>
-            <Button
+            {userRole !== "student" && <Button
               variant="ghost"
               size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
@@ -207,7 +207,7 @@ const Dashboard = () => {
               aria-label="Abrir analytics"
             >
               <BarChart3 className="h-5 w-5" />
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               size="icon"
@@ -244,7 +244,7 @@ const Dashboard = () => {
               </div>
               <span className="text-sm font-medium">{userName}</span>
               <Badge variant="secondary" className="text-xs">
-                {userRole === "teacher" ? "Docente" : "Discente"}
+                {userRole === "student" ? "Discente" : "Docente"}
               </Badge>
             </div>
             <Button

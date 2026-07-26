@@ -30,12 +30,17 @@ def test_resolve_subject_preserves_raw_and_extracts_sigaa_metadata():
 
 def test_same_subject_requires_same_canonical_key_without_substring_matching():
     assert same_subject("8103169_-_MODELAGEM_DE_DADOS_-_T02", "MODELAGEM_DE_DADOS")
+    assert not same_subject(
+        "8103169_-_MODELAGEM_DE_DADOS_-_T01",
+        "8103169_-_MODELAGEM_DE_DADOS_-_T02",
+    )
     assert not same_subject("MODELAGEM_DE_DADOS", "DADOS")
     assert not same_subject("BANCO_DE_DADOS", "MODELAGEM_DE_DADOS")
 
 
-def test_dedupe_subjects_keeps_first_raw_reference_for_each_key():
+def test_dedupe_subjects_preserves_distinct_sigaa_class_references():
     subjects = dedupe_subjects([
+        "8103169_-_MODELAGEM_DE_DADOS_-_T01",
         "8103169_-_MODELAGEM_DE_DADOS_-_T02",
         "MODELAGEM_DE_DADOS",
         "CALCULO I",
@@ -43,6 +48,8 @@ def test_dedupe_subjects_keeps_first_raw_reference_for_each_key():
 
     assert [subject.subject_key for subject in subjects] == [
         "MODELAGEM_DE_DADOS",
+        "MODELAGEM_DE_DADOS",
+        "MODELAGEM_DE_DADOS",
         "CALCULO_I",
     ]
-    assert subjects[0].raw_subject == "8103169_-_MODELAGEM_DE_DADOS_-_T02"
+    assert [subject.class_section for subject in subjects[:2]] == ["T01", "T02"]

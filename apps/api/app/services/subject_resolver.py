@@ -62,18 +62,34 @@ def resolve_subject(raw_subject: str) -> SubjectResolution:
 
 
 def same_subject(left: str, right: str) -> bool:
-    left_key = canonical_subject_key(left)
-    right_key = canonical_subject_key(right)
-    return bool(left_key and right_key and left_key == right_key)
+    left_resolution = resolve_subject(left)
+    right_resolution = resolve_subject(right)
+    if not (
+        left_resolution.subject_key
+        and left_resolution.subject_key == right_resolution.subject_key
+    ):
+        return False
+    if (
+        left_resolution.sigaa_code
+        and left_resolution.class_section
+        and right_resolution.sigaa_code
+        and right_resolution.class_section
+    ):
+        return (
+            left_resolution.sigaa_code == right_resolution.sigaa_code
+            and left_resolution.class_section == right_resolution.class_section
+        )
+    return True
 
 
 def dedupe_subjects(raw_subjects: list[str]) -> list[SubjectResolution]:
     resolved: list[SubjectResolution] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str | None, str | None]] = set()
     for raw_subject in raw_subjects:
         subject = resolve_subject(raw_subject)
-        if not subject.subject_key or subject.subject_key in seen:
+        reference = (subject.subject_key, subject.sigaa_code, subject.class_section)
+        if not subject.subject_key or reference in seen:
             continue
-        seen.add(subject.subject_key)
+        seen.add(reference)
         resolved.append(subject)
     return resolved

@@ -129,8 +129,19 @@ def test_student_report_data_is_derived_from_persisted_academic_history(monkeypa
     assert report["subject"]["subject_key"] == "MODELAGEM_DE_DADOS"
     assert report["evidence"]["source_interaction_count"] == 2
     assert report["dok_distribution"] == {"1": 1, "2": 0, "3": 1, "4": 0}
+    assert report["dok_percentages"] == {"1": 50.0, "2": 0.0, "3": 50.0, "4": 0.0}
+    assert report["dominant_dok_level"] == 3
+    assert report["cognitive_progression"]["label"] == "insufficient_data"
     assert report["dok_trend"][-1]["dok_level"] == 3
     assert report["themes"][0]["theme"] in {"Entidades", "Relacionamentos"}
+    assert report["themes"][0]["last_access_at"] is not None
+    assert report["themes"][0]["dok_percentages"]
+    assert report["activity_metrics"] == {
+        "interaction_count": 2,
+        "frequency_per_week": 0.47,
+        "average_interval_hours": 0.0,
+        "last_activity_at": 1001.0,
+    }
     assert report["cognitive_profile"]["total_interactions"] == 2
     assert report["alerts"]
 

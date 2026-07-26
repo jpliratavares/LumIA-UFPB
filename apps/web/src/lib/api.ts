@@ -50,8 +50,28 @@ export interface AnalyticsSubject {
   academic_interactions?: number;
   students?: number;
   dok_distribution?: Record<string, number>;
+  dok_percentages?: Record<string, number>;
+  dominant_dok_level?: number | null;
+  cognitive_progression?: CognitiveProgression;
   dominant_themes?: Array<{ theme: string; count: number; average_dok: number; average_confidence: number }>;
   last_interaction_at?: number | null;
+  activity_metrics?: ActivityMetrics;
+}
+
+export interface CognitiveProgression {
+  label: "progression" | "stability" | "regression" | "insufficient_data";
+  trend: "upward" | "stable" | "downward" | "insufficient_data";
+  dominant_level: number | null;
+  percentages: Record<string, number>;
+  sample_size: number;
+  observations: string[];
+}
+
+export interface ActivityMetrics {
+  interaction_count: number;
+  frequency_per_week: number;
+  average_interval_hours: number | null;
+  last_activity_at: number | null;
 }
 
 export interface AnalyticsDashboard {
@@ -79,10 +99,29 @@ export interface PedagogicalReport {
   period_days: number;
   evidence: { source_interaction_count: number; source_interaction_hash: string; period_start: number; period_end: number };
   dok_distribution: Record<string, number>;
+  dok_percentages: Record<string, number>;
+  dominant_dok_level: number | null;
+  cognitive_progression: CognitiveProgression;
   dok_trend: Array<{ interaction_id: string; timestamp: number; dok_level: number; dok_confidence: number; theme?: string | null }>;
-  themes: Array<{ theme: string; count: number; average_dok: number; average_confidence: number }>;
+  themes: Array<{
+    theme: string;
+    count: number;
+    average_dok: number;
+    average_confidence: number;
+    last_access_at: number;
+    dok_distribution: Record<string, number>;
+    dok_percentages: Record<string, number>;
+  }>;
   activity: Array<{ date: string; academic_interactions: number }>;
-  cognitive_profile: { total_interactions: number; average_dok: number; high_dok_ratio: number; low_dok_ratio: number };
+  activity_metrics: ActivityMetrics;
+  cognitive_profile: {
+    total_interactions: number;
+    average_dok: number;
+    high_dok_ratio: number;
+    low_dok_ratio: number;
+    dominant_dok_level: number | null;
+    dok_percentages: Record<string, number>;
+  };
   alerts: Array<{ type: string; severity: string; message: string }>;
   summary?: { summary_text?: string | null; status: string; summary_model?: string | null; summary_prompt_version?: string | null; summary_prompt_hash?: string | null; error_message?: string | null };
   cache_status?: "hit" | "miss" | "rebuilt";
