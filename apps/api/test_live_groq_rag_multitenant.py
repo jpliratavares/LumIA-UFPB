@@ -199,7 +199,7 @@ def test_live_groq_rag_login_scope_and_parallel_questions(monkeypatch, tmp_path,
                 "/sigaa/login",
                 json={
                     "user_id": user,
-                    "username": f"{user}.sigaa",
+                    "username": user,
                     "password": "fake-password",
                     "url": "https://sigaa.ufpb.br",
                     "institution": "UFPB",

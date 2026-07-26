@@ -131,7 +131,7 @@ def test_30_simulated_tenants_login_chat_and_ask_questions_concurrently(
             "/sigaa/login",
             json={
                 "user_id": user,
-                "username": f"{user}.sigaa",
+                "username": user,
                 "password": "fake-password",
                 "url": "https://sigaa.ufpb.br",
                 "institution": "UFPB",
