@@ -8,6 +8,7 @@ import uuid
 
 from app.config import ADMIN_USER
 from app.services import learning_store
+from app.services import pedagogical_summary_service
 from app.services import professor_service
 from app.services.subject_resolver import resolve_subject, same_subject
 
@@ -221,6 +222,70 @@ class LearningAnalyticsService:
             "cognitive_profile": self._cognitive_profile(interactions),
             "alerts": self._alerts(interactions),
         }
+
+    def build_student_report(
+        self,
+        user_id: str,
+        subject_key: str,
+        profile_id: str,
+        period_days: int = 30,
+        force_rebuild: bool = False,
+    ) -> dict:
+        report_data = self.build_student_report_data(user_id, subject_key, profile_id, period_days)
+        evidence = report_data["evidence"]
+        period_start = evidence["period_start"]
+        period_end = evidence["period_end"]
+        source_hash = evidence["source_interaction_hash"]
+
+        if not force_rebuild:
+            cached = learning_store.get_pedagogical_report_cache(
+                profile_id=profile_id,
+                subject_key=report_data["subject"]["subject_key"],
+                period_start=period_start,
+                period_end=period_end,
+                analytics_version=ANALYTICS_VERSION,
+                source_interaction_hash=source_hash,
+            )
+            if cached is not None:
+                cached_report = json.loads(cached["report_json"])
+                cached_report["summary"] = {
+                    "summary_text": cached["summary_text"],
+                    "summary_model": cached["summary_model"],
+                    "summary_prompt_version": cached["summary_prompt_version"],
+                    "summary_prompt_hash": cached["summary_prompt_hash"],
+                    "status": cached["status"],
+                    "error_message": cached["error_message"],
+                }
+                cached_report["cache_status"] = "hit"
+                cached_report["generated_at"] = cached["generated_at"]
+                return cached_report
+
+        summary = pedagogical_summary_service.generate_pedagogical_summary(report_data)
+        cache_status = "rebuilt" if force_rebuild else "miss"
+        status = "success" if summary["status"] == "success" else "llm_error"
+        learning_store.save_pedagogical_report_cache(
+            profile_id=profile_id,
+            student_id=report_data["student"]["student_id"],
+            subject_key=report_data["subject"]["subject_key"],
+            display_name=report_data["subject"]["display_name"],
+            period_start=period_start,
+            period_end=period_end,
+            analytics_version=ANALYTICS_VERSION,
+            source_interaction_count=evidence["source_interaction_count"],
+            source_interaction_hash=source_hash,
+            report=report_data,
+            summary_text=summary["summary_text"],
+            summary_model=summary["summary_model"],
+            summary_prompt_version=summary["summary_prompt_version"],
+            summary_prompt_hash=summary["summary_prompt_hash"],
+            trace_id=report_data["report_trace_id"],
+            status=status,
+            error_message=summary["error_message"],
+        )
+        report_data["summary"] = summary
+        report_data["cache_status"] = cache_status
+        report_data["generated_at"] = time.time()
+        return report_data
 
     def _dok_distribution(self, interactions: list[dict]) -> dict:
         counts = Counter(str(row["dok_level"]) for row in interactions)

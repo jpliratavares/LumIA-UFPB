@@ -157,3 +157,79 @@ def test_student_report_rejects_subject_outside_teacher_scope(monkeypatch, tmp_p
         return
 
     raise AssertionError("expected PermissionError for unauthorized subject")
+
+
+def test_build_student_report_uses_cache_when_evidence_hash_matches(monkeypatch, tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = _seed_student(
+        "lucasllira87",
+        "Lucas",
+        "MODELAGEM_DE_DADOS",
+        [{"question": "O que e entidade?", "dok": 1, "confidence": 0.8, "theme": "Entidades"}],
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{"raw_subject": "MODELAGEM_DE_DADOS", "subject_key": "MODELAGEM_DE_DADOS", "display_name": "Modelagem De Dados", "sigaa_code": None, "class_section": None}],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+    calls = []
+    monkeypatch.setattr(
+        "app.services.pedagogical_summary_service.generate_pedagogical_summary",
+        lambda report_data: calls.append(report_data) or {
+            "summary_text": "Resumo gerado",
+            "summary_model": "test-model",
+            "summary_prompt_version": "pedagogical_summary_prompt_v1",
+            "summary_prompt_hash": "prompt-hash",
+            "status": "success",
+            "error_message": None,
+        },
+    )
+
+    service = LearningAnalyticsService()
+    first = service.build_student_report("dorgival.netto", "MODELAGEM_DE_DADOS", student["profile_id"])
+    second = service.build_student_report("dorgival.netto", "MODELAGEM_DE_DADOS", student["profile_id"])
+
+    assert first["cache_status"] == "miss"
+    assert second["cache_status"] == "hit"
+    assert second["summary"]["summary_text"] == "Resumo gerado"
+    assert len(calls) == 1
+
+
+def test_force_rebuild_bypasses_valid_report_cache(monkeypatch, tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    student = _seed_student(
+        "lucasllira87",
+        "Lucas",
+        "MODELAGEM_DE_DADOS",
+        [{"question": "O que e entidade?", "dok": 1, "confidence": 0.8, "theme": "Entidades"}],
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{"raw_subject": "MODELAGEM_DE_DADOS", "subject_key": "MODELAGEM_DE_DADOS", "display_name": "Modelagem De Dados", "sigaa_code": None, "class_section": None}],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+    calls = []
+    monkeypatch.setattr(
+        "app.services.pedagogical_summary_service.generate_pedagogical_summary",
+        lambda report_data: calls.append(report_data) or {
+            "summary_text": f"Resumo {len(calls)}",
+            "summary_model": "test-model",
+            "summary_prompt_version": "pedagogical_summary_prompt_v1",
+            "summary_prompt_hash": "prompt-hash",
+            "status": "success",
+            "error_message": None,
+        },
+    )
+
+    service = LearningAnalyticsService()
+    service.build_student_report("dorgival.netto", "MODELAGEM_DE_DADOS", student["profile_id"])
+    rebuilt = service.build_student_report(
+        "dorgival.netto",
+        "MODELAGEM_DE_DADOS",
+        student["profile_id"],
+        force_rebuild=True,
+    )
+
+    assert rebuilt["cache_status"] == "rebuilt"
+    assert rebuilt["summary"]["summary_text"] == "Resumo 2"
+    assert len(calls) == 2
