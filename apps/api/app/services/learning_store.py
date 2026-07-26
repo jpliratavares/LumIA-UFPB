@@ -1006,6 +1006,54 @@ def list_academic_interactions_by_profile_id(
         return [dict(row) for row in rows]
 
 
+def list_academic_interactions_for_profiles(
+    profile_ids: list[str],
+    limit: int | None = None,
+) -> list[dict]:
+    if not profile_ids:
+        return []
+    effective_limit = -1 if limit is None else max(0, limit)
+    placeholders = ",".join("?" for _ in profile_ids)
+    with _connect() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT *
+            FROM student_interactions
+            WHERE profile_id IN ({placeholders})
+              AND interaction_type = 'academic'
+              AND learning_eligible = 1
+            ORDER BY timestamp ASC, id ASC
+            LIMIT ?
+            """,
+            (*profile_ids, effective_limit),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def build_interaction_evidence_hash(interactions: list[dict]) -> str:
+    source_rows = [
+        {
+            "interaction_id": interaction.get("interaction_id"),
+            "profile_id": interaction.get("profile_id"),
+            "subject": interaction.get("subject"),
+            "dok_level": interaction.get("dok_level"),
+            "dok_confidence": interaction.get("dok_confidence"),
+            "dok_source": interaction.get("dok_source"),
+            "timestamp": interaction.get("timestamp"),
+            "theme": interaction.get("theme"),
+        }
+        for interaction in sorted(
+            interactions,
+            key=lambda item: (
+                item.get("timestamp") or 0,
+                item.get("interaction_id") or "",
+            ),
+        )
+    ]
+    payload = json.dumps(source_rows, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def list_student_interactions(student_id: str, limit: int | None = 100) -> list[dict]:
     profile_id = resolve_profile_id(student_id)
     if profile_id is None:
