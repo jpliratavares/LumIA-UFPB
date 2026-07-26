@@ -16,10 +16,16 @@ PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT = (
 )
 
 PEDAGOGICAL_SUMMARY_USER_MESSAGE_PREFIX = "Analytics estruturado:\n"
+PEDAGOGICAL_SUMMARY_ROLE_LAYOUT = ("system", "user")
+PEDAGOGICAL_SUMMARY_JSON_SERIALIZATION = {
+    "ensure_ascii": False,
+    "sort_keys": True,
+    "separators": (",", ":"),
+}
 PEDAGOGICAL_SUMMARY_PAYLOAD_SCHEMA = {
     "root_scalars": ("analytics_version", "period_days", "dominant_dok_level"),
     "student": ("name",),
-    "subject": ("subject_key", "display_name", "sigaa_code", "class_section"),
+    "subject": ("subject_key", "subject_ref", "display_name", "sigaa_code", "class_section"),
     "evidence": ("source_interaction_count", "source_interaction_hash", "period_start", "period_end"),
     "dok_distribution": ("1", "2", "3", "4"),
     "dok_percentages": ("1", "2", "3", "4"),
@@ -44,9 +50,14 @@ def build_pedagogical_summary_prompt_hash(
     system_prompt: str,
     user_message_prefix: str,
     payload_schema: dict,
+    *,
+    role_layout: tuple[str, ...] = PEDAGOGICAL_SUMMARY_ROLE_LAYOUT,
+    payload_json_serialization: dict = PEDAGOGICAL_SUMMARY_JSON_SERIALIZATION,
 ) -> str:
     contract = {
         "payload_schema": payload_schema,
+        "payload_json_serialization": payload_json_serialization,
+        "role_layout": role_layout,
         "system_prompt": system_prompt,
         "user_message_prefix": user_message_prefix,
     }
@@ -124,8 +135,9 @@ def _summary_payload(report_data: dict) -> dict:
 
 
 def build_pedagogical_summary_messages(report_data: dict) -> list[dict[str, str]]:
-    payload = json.dumps(_summary_payload(report_data), ensure_ascii=False, sort_keys=True)
+    payload = json.dumps(_summary_payload(report_data), **PEDAGOGICAL_SUMMARY_JSON_SERIALIZATION)
+    system_role, user_role = PEDAGOGICAL_SUMMARY_ROLE_LAYOUT
     return [
-        {"role": "system", "content": PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT},
-        {"role": "user", "content": f"{PEDAGOGICAL_SUMMARY_USER_MESSAGE_PREFIX}{payload}"},
+        {"role": system_role, "content": PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT},
+        {"role": user_role, "content": f"{PEDAGOGICAL_SUMMARY_USER_MESSAGE_PREFIX}{payload}"},
     ]

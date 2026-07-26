@@ -6,7 +6,7 @@ const chartConfig = {
   academic_interactions: { label: "Interacoes", color: "hsl(var(--chart-2))" },
 } satisfies ChartConfig;
 
-export function ActivityTimeline({ activity }: {
+export function ActivityTimeline({ activity, metrics }: {
   activity: PedagogicalReport["activity"];
   metrics: PedagogicalReport["activity_metrics"];
 }) {

@@ -53,11 +53,11 @@ export default function Analytics() {
     setIsRebuilding(false);
   }, []);
 
-  const handleSubjectChange = useCallback((subjectKey: string) => {
-    if (subjectKey === selectedSubjectRef.current) return;
+  const handleSubjectChange = useCallback((subjectRef: string) => {
+    if (subjectRef === selectedSubjectRef.current) return;
     resetDependentState();
-    selectedSubjectRef.current = subjectKey;
-    setSelectedSubject(subjectKey);
+    selectedSubjectRef.current = subjectRef;
+    setSelectedSubject(subjectRef);
   }, [resetDependentState]);
 
   const handlePeriodChange = useCallback((nextPeriod: string) => {
@@ -85,9 +85,9 @@ export default function Analytics() {
       .then((result) => {
         if (!active) return;
         setDashboard(result);
-        const nextSubject = result.subjects.some((subject) => subject.subject_key === selectedSubjectRef.current)
+        const nextSubject = result.subjects.some((subject) => subject.subject_ref === selectedSubjectRef.current)
           ? selectedSubjectRef.current
-          : result.subjects[0]?.subject_key ?? "";
+          : result.subjects[0]?.subject_ref ?? "";
         if (nextSubject !== selectedSubjectRef.current) {
           resetDependentState();
           selectedSubjectRef.current = nextSubject;
@@ -152,7 +152,7 @@ export default function Analytics() {
   }, [isStudentSession, period, selectedSubject, selectedProfile]);
 
   const subject = useMemo(
-    () => dashboard?.subjects.find((item) => item.subject_key === selectedSubject),
+    () => dashboard?.subjects.find((item) => item.subject_ref === selectedSubject),
     [dashboard, selectedSubject]
   );
 

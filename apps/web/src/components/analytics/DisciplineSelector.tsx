@@ -13,8 +13,8 @@ export function DisciplineSelector({ subjects, value, onChange }: {
       </SelectTrigger>
       <SelectContent>
         {subjects.map((subject) => (
-          <SelectItem key={subject.subject_key} value={subject.subject_key}>
-            {subject.display_name}
+          <SelectItem key={subject.subject_ref} value={subject.subject_ref}>
+            {subject.display_name}{subject.sigaa_code || subject.class_section ? ` - ${[subject.sigaa_code, subject.class_section].filter(Boolean).join(" ")}` : ""}
           </SelectItem>
         ))}
       </SelectContent>

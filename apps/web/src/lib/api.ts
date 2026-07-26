@@ -44,6 +44,7 @@ async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
 export interface AnalyticsSubject {
   raw_subject: string;
   subject_key: string;
+  subject_ref: string;
   display_name: string;
   sigaa_code?: string | null;
   class_section?: string | null;
@@ -132,21 +133,21 @@ export function fetchAnalyticsDashboard(period: string): Promise<AnalyticsDashbo
   return getJson<AnalyticsDashboard>(`/analytics/dashboard?period=${encodeURIComponent(period)}`);
 }
 
-export function fetchAnalyticsStudents(subjectKey: string, period: string): Promise<{ students: AnalyticsStudent[] }> {
+export function fetchAnalyticsStudents(subjectRef: string, period: string): Promise<{ students: AnalyticsStudent[] }> {
   return getJson<{ students: AnalyticsStudent[] }>(
-    `/analytics/subjects/${encodeURIComponent(subjectKey)}/students?period=${encodeURIComponent(period)}`
+    `/analytics/subjects/${encodeURIComponent(subjectRef)}/students?period=${encodeURIComponent(period)}`
   );
 }
 
-export function fetchPedagogicalReport(subjectKey: string, profileId: string, period: string): Promise<PedagogicalReport> {
+export function fetchPedagogicalReport(subjectRef: string, profileId: string, period: string): Promise<PedagogicalReport> {
   return getJson<PedagogicalReport>(
-    `/analytics/subjects/${encodeURIComponent(subjectKey)}/students/${encodeURIComponent(profileId)}/report?period=${encodeURIComponent(period)}`
+    `/analytics/subjects/${encodeURIComponent(subjectRef)}/students/${encodeURIComponent(profileId)}/report?period=${encodeURIComponent(period)}`
   );
 }
 
-export function rebuildPedagogicalReport(subjectKey: string, profileId: string, period: string): Promise<PedagogicalReport> {
+export function rebuildPedagogicalReport(subjectRef: string, profileId: string, period: string): Promise<PedagogicalReport> {
   return getJson<PedagogicalReport>(
-    `/analytics/subjects/${encodeURIComponent(subjectKey)}/students/${encodeURIComponent(profileId)}/report/rebuild?period=${encodeURIComponent(period)}`,
+    `/analytics/subjects/${encodeURIComponent(subjectRef)}/students/${encodeURIComponent(profileId)}/report/rebuild?period=${encodeURIComponent(period)}`,
     { method: "POST" }
   );
 }

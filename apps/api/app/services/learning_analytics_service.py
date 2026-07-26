@@ -38,6 +38,7 @@ class LearningAnalyticsService:
                 {
                     "raw_subject": subject.raw_subject,
                     "subject_key": subject.subject_key,
+                    "subject_ref": subject.subject_ref,
                     "display_name": subject.display_name,
                     "sigaa_code": subject.sigaa_code,
                     "class_section": subject.class_section,
@@ -46,10 +47,21 @@ class LearningAnalyticsService:
             ]
         return professor_service.get_professor_subject_refs(user_id)
 
-    def _require_subject(self, user_id: str, subject_key: str) -> dict:
-        for subject in self.get_authorized_subjects(user_id):
-            if same_subject(subject.get("raw_subject") or subject["subject_key"], subject_key):
+    def _require_subject(self, user_id: str, subject_ref: str) -> dict:
+        subjects = self.get_authorized_subjects(user_id)
+        for subject in subjects:
+            if subject.get("subject_ref", subject["subject_key"]) == subject_ref:
                 return subject
+
+        matching_subjects = [
+            subject
+            for subject in subjects
+            if same_subject(subject.get("raw_subject") or subject["subject_key"], subject_ref)
+        ]
+        if len(matching_subjects) == 1:
+            return matching_subjects[0]
+        if len(matching_subjects) > 1:
+            raise PermissionError("Selecione uma turma especifica para esta materia")
         raise PermissionError("Sem acesso a esta materia")
 
     def _subject_interactions(
@@ -128,6 +140,7 @@ class LearningAnalyticsService:
         return {
             "raw_subject": subject["raw_subject"],
             "subject_key": subject["subject_key"],
+            "subject_ref": subject.get("subject_ref", subject["subject_key"]),
             "display_name": subject["display_name"],
             "academic_interactions": len(interactions),
             "students": len(profiles),
@@ -140,8 +153,8 @@ class LearningAnalyticsService:
             "activity_metrics": self._activity_metrics(interactions, period_days),
         }
 
-    def build_subject_analytics(self, user_id: str, subject_key: str, period_days: int = 30) -> dict:
-        subject = self._require_subject(user_id, subject_key)
+    def build_subject_analytics(self, user_id: str, subject_ref: str, period_days: int = 30) -> dict:
+        subject = self._require_subject(user_id, subject_ref)
         interactions = self._subject_interactions(
             subject,
             period_days,
@@ -163,8 +176,8 @@ class LearningAnalyticsService:
             "generated_at": time.time(),
         }
 
-    def list_subject_students(self, user_id: str, subject_key: str, period_days: int = 30) -> list[dict]:
-        subject = self._require_subject(user_id, subject_key)
+    def list_subject_students(self, user_id: str, subject_ref: str, period_days: int = 30) -> list[dict]:
+        subject = self._require_subject(user_id, subject_ref)
         interactions = self._subject_interactions(
             subject,
             period_days,
@@ -192,12 +205,12 @@ class LearningAnalyticsService:
     def build_student_report_data(
         self,
         user_id: str,
-        subject_key: str,
+        subject_ref: str,
         profile_id: str,
         period_days: int = 30,
         period_bounds: tuple[float, float] | None = None,
     ) -> dict:
-        subject = self._require_subject(user_id, subject_key)
+        subject = self._require_subject(user_id, subject_ref)
         student = learning_store.get_student_by_profile_id(profile_id)
         if student is None:
             raise LookupError("Estudante nao encontrado")
@@ -246,7 +259,7 @@ class LearningAnalyticsService:
     def build_student_report(
         self,
         user_id: str,
-        subject_key: str,
+        subject_ref: str,
         profile_id: str,
         period_days: int = 30,
         force_rebuild: bool = False,
@@ -254,7 +267,7 @@ class LearningAnalyticsService:
         requested_period_bounds = self._period_bounds(period_days)
         report_data = self.build_student_report_data(
             user_id,
-            subject_key,
+            subject_ref,
             profile_id,
             period_days,
             period_bounds=requested_period_bounds,
@@ -267,7 +280,7 @@ class LearningAnalyticsService:
         if not force_rebuild:
             cached = learning_store.get_pedagogical_report_cache(
                 profile_id=profile_id,
-                subject_key=report_data["subject"]["subject_key"],
+                subject_key=report_data["subject"].get("subject_ref", report_data["subject"]["subject_key"]),
                 period_start=cache_period_start,
                 period_end=cache_period_end,
                 analytics_version=ANALYTICS_VERSION,
@@ -293,7 +306,7 @@ class LearningAnalyticsService:
         learning_store.save_pedagogical_report_cache(
             profile_id=profile_id,
             student_id=report_data["student"]["student_id"],
-            subject_key=report_data["subject"]["subject_key"],
+            subject_key=report_data["subject"].get("subject_ref", report_data["subject"]["subject_key"]),
             display_name=report_data["subject"]["display_name"],
             period_start=cache_period_start,
             period_end=cache_period_end,

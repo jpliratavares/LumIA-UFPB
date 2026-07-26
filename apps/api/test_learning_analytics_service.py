@@ -101,6 +101,62 @@ def test_dashboard_scopes_sigaa_teacher_subject_to_matching_section(monkeypatch,
     assert dashboard["subjects"][0]["dok_distribution"] == {"1": 0, "2": 1, "3": 1, "4": 0}
 
 
+def test_teacher_can_select_each_sigaa_section_by_subject_ref(monkeypatch, tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    _seed_student(
+        "t01-student",
+        "T01 Student",
+        "8103169_-_MODELAGEM_DE_DADOS_-_T01",
+        [{"question": "T01 question", "dok": 1, "confidence": 0.8, "theme": "T01"}],
+    )
+    _seed_student(
+        "t02-student",
+        "T02 Student",
+        "8103169_-_MODELAGEM_DE_DADOS_-_T02",
+        [{"question": "T02 question", "dok": 2, "confidence": 0.8, "theme": "T02"}],
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [
+            {
+                "raw_subject": "8103169_-_MODELAGEM_DE_DADOS_-_T01",
+                "subject_key": "MODELAGEM_DE_DADOS",
+                "subject_ref": "MODELAGEM_DE_DADOS--8103169--T01",
+                "display_name": "Modelagem De Dados",
+                "sigaa_code": "8103169",
+                "class_section": "T01",
+            },
+            {
+                "raw_subject": "8103169_-_MODELAGEM_DE_DADOS_-_T02",
+                "subject_key": "MODELAGEM_DE_DADOS",
+                "subject_ref": "MODELAGEM_DE_DADOS--8103169--T02",
+                "display_name": "Modelagem De Dados",
+                "sigaa_code": "8103169",
+                "class_section": "T02",
+            },
+        ],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+
+    service = LearningAnalyticsService()
+    dashboard = service.build_dashboard("teacher", period_days=30)
+    t01 = service.build_subject_analytics(
+        "teacher", "MODELAGEM_DE_DADOS--8103169--T01", period_days=30
+    )
+    t02 = service.build_subject_analytics(
+        "teacher", "MODELAGEM_DE_DADOS--8103169--T02", period_days=30
+    )
+
+    assert [subject["subject_ref"] for subject in dashboard["subjects"]] == [
+        "MODELAGEM_DE_DADOS--8103169--T01",
+        "MODELAGEM_DE_DADOS--8103169--T02",
+    ]
+    assert t01["subject"]["class_section"] == "T01"
+    assert t01["dok_distribution"] == {"1": 1, "2": 0, "3": 0, "4": 0}
+    assert t02["subject"]["class_section"] == "T02"
+    assert t02["dok_distribution"] == {"1": 0, "2": 1, "3": 0, "4": 0}
+
+
 def test_student_report_data_is_derived_from_persisted_academic_history(monkeypatch, tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = _seed_student(

@@ -42,25 +42,25 @@ def get_subjects(user_id: str = Depends(require_professor_or_admin)):
     return {"subjects": _service().get_authorized_subjects(user_id)}
 
 
-@router.get("/subjects/{subject_key}")
+@router.get("/subjects/{subject_ref}")
 def get_subject_analytics(
-    subject_key: str,
+    subject_ref: str,
     period: str | None = None,
     user_id: str = Depends(require_professor_or_admin),
 ):
     try:
         return _service().build_subject_analytics(
             user_id,
-            validate_path_component(subject_key),
+            validate_path_component(subject_ref),
             period_days=_period_days(period),
         )
     except Exception as exc:
         raise _translate_error(exc)
 
 
-@router.get("/subjects/{subject_key}/students")
+@router.get("/subjects/{subject_ref}/students")
 def get_subject_students(
-    subject_key: str,
+    subject_ref: str,
     period: str | None = None,
     user_id: str = Depends(require_professor_or_admin),
 ):
@@ -68,7 +68,7 @@ def get_subject_students(
         return {
             "students": _service().list_subject_students(
                 user_id,
-                validate_path_component(subject_key),
+                validate_path_component(subject_ref),
                 period_days=_period_days(period),
             )
         }
@@ -76,9 +76,9 @@ def get_subject_students(
         raise _translate_error(exc)
 
 
-@router.get("/subjects/{subject_key}/students/{profile_id}/report")
+@router.get("/subjects/{subject_ref}/students/{profile_id}/report")
 def get_student_report(
-    subject_key: str,
+    subject_ref: str,
     profile_id: str,
     period: str | None = None,
     user_id: str = Depends(require_professor_or_admin),
@@ -86,7 +86,7 @@ def get_student_report(
     try:
         return _service().build_student_report(
             user_id,
-            validate_path_component(subject_key),
+            validate_path_component(subject_ref),
             validate_path_component(profile_id),
             period_days=_period_days(period),
         )
@@ -94,9 +94,9 @@ def get_student_report(
         raise _translate_error(exc)
 
 
-@router.post("/subjects/{subject_key}/students/{profile_id}/report/rebuild")
+@router.post("/subjects/{subject_ref}/students/{profile_id}/report/rebuild")
 def rebuild_student_report(
-    subject_key: str,
+    subject_ref: str,
     profile_id: str,
     period: str | None = None,
     user_id: str = Depends(require_professor_or_admin),
@@ -104,7 +104,7 @@ def rebuild_student_report(
     try:
         return _service().build_student_report(
             user_id,
-            validate_path_component(subject_key),
+            validate_path_component(subject_ref),
             validate_path_component(profile_id),
             period_days=_period_days(period),
             force_rebuild=True,

@@ -1,5 +1,8 @@
 import subprocess
 
+from fastapi.testclient import TestClient
+
+from app import main as app_main
 from app.schemas import SigaaLoginRequest
 from app.services import learning_store
 from app.services import sigaa_login_service
@@ -37,3 +40,24 @@ def test_sigaa_login_creates_student_with_stable_profile_id(monkeypatch, tmp_pat
     assert student["student_id"] == "alice"
     assert student["sigaa_user_id"] == "alice.sigaa"
     assert student["name"] == "Alice"
+
+
+def test_sigaa_login_rejects_user_id_that_differs_from_authenticated_username(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        app_main,
+        "run_sigaa_login",
+        lambda body, mode: calls.append((body, mode)) or {},
+    )
+
+    response = TestClient(app_main.app).post(
+        "/sigaa/login",
+        json={
+            "user_id": "another-user",
+            "username": "authenticated-user",
+            "password": "secret",
+        },
+    )
+
+    assert response.status_code == 400
+    assert calls == []

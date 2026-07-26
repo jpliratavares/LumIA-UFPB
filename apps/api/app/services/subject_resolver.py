@@ -10,6 +10,7 @@ import unicodedata
 class SubjectResolution:
     raw_subject: str
     subject_key: str
+    subject_ref: str
     display_name: str
     sigaa_code: str | None
     class_section: str | None
@@ -45,6 +46,16 @@ def _display_name(subject_key: str) -> str:
     return " ".join(part.capitalize() for part in subject_key.split("_") if part)
 
 
+def _subject_ref(
+    subject_key: str,
+    sigaa_code: str | None,
+    class_section: str | None,
+) -> str:
+    if not sigaa_code and not class_section:
+        return subject_key
+    return f"{subject_key}--{sigaa_code or 'NO_CODE'}--{class_section or 'NO_SECTION'}"
+
+
 def resolve_subject(raw_subject: str) -> SubjectResolution:
     raw = (raw_subject or "").strip()
     normalized = _strip_accents(raw).replace(" - ", "_-_")
@@ -55,6 +66,11 @@ def resolve_subject(raw_subject: str) -> SubjectResolution:
     return SubjectResolution(
         raw_subject=raw,
         subject_key=subject_key,
+        subject_ref=_subject_ref(
+            subject_key,
+            code_match.group("code") if code_match else None,
+            class_match.group("section").upper() if class_match else None,
+        ),
         display_name=_display_name(subject_key),
         sigaa_code=code_match.group("code") if code_match else None,
         class_section=class_match.group("section").upper() if class_match else None,

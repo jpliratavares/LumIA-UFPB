@@ -117,6 +117,8 @@ def test_generate_summary_returns_llm_provenance(monkeypatch):
 def test_prompt_hash_covers_system_framing_and_sanitized_schema():
     expected_contract = {
         "payload_schema": pedagogical_summary.PEDAGOGICAL_SUMMARY_PAYLOAD_SCHEMA,
+        "payload_json_serialization": pedagogical_summary.PEDAGOGICAL_SUMMARY_JSON_SERIALIZATION,
+        "role_layout": pedagogical_summary.PEDAGOGICAL_SUMMARY_ROLE_LAYOUT,
         "system_prompt": pedagogical_summary.PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT,
         "user_message_prefix": pedagogical_summary.PEDAGOGICAL_SUMMARY_USER_MESSAGE_PREFIX,
     }
@@ -129,6 +131,12 @@ def test_prompt_hash_covers_system_framing_and_sanitized_schema():
         pedagogical_summary.PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT,
         "other framing",
         pedagogical_summary.PEDAGOGICAL_SUMMARY_PAYLOAD_SCHEMA,
+    ) != expected_hash
+    assert pedagogical_summary.build_pedagogical_summary_prompt_hash(
+        pedagogical_summary.PEDAGOGICAL_SUMMARY_SYSTEM_PROMPT,
+        pedagogical_summary.PEDAGOGICAL_SUMMARY_USER_MESSAGE_PREFIX,
+        pedagogical_summary.PEDAGOGICAL_SUMMARY_PAYLOAD_SCHEMA,
+        role_layout=("user", "system"),
     ) != expected_hash
 
 

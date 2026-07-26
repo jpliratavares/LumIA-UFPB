@@ -146,6 +146,7 @@ def get_professor_subject_refs(user_id: str) -> list[dict]:
         {
             "raw_subject": subject.raw_subject,
             "subject_key": subject.subject_key,
+            "subject_ref": subject.subject_ref,
             "display_name": subject.display_name,
             "sigaa_code": subject.sigaa_code,
             "class_section": subject.class_section,
