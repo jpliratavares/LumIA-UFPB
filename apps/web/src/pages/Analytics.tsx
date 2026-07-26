@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, BookOpen, Brain, MessageSquare, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,39 @@ export default function Analytics() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRebuilding, setIsRebuilding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedSubjectRef = useRef(selectedSubject);
+  const studentsRequestRef = useRef(0);
+  const reportRequestRef = useRef(0);
+
+  const resetDependentState = useCallback(() => {
+    studentsRequestRef.current += 1;
+    reportRequestRef.current += 1;
+    setStudents([]);
+    setSelectedProfile("");
+    setReport(null);
+    setError(null);
+    setIsRebuilding(false);
+  }, []);
+
+  const handleSubjectChange = useCallback((subjectKey: string) => {
+    if (subjectKey === selectedSubjectRef.current) return;
+    resetDependentState();
+    selectedSubjectRef.current = subjectKey;
+    setSelectedSubject(subjectKey);
+  }, [resetDependentState]);
+
+  const handlePeriodChange = useCallback((nextPeriod: string) => {
+    if (nextPeriod === period) return;
+    resetDependentState();
+    setPeriod(nextPeriod);
+  }, [period, resetDependentState]);
+
+  const handleProfileChange = useCallback((profileId: string) => {
+    reportRequestRef.current += 1;
+    setSelectedProfile(profileId);
+    setReport(null);
+    setError(null);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -47,11 +80,14 @@ export default function Analytics() {
       .then((result) => {
         if (!active) return;
         setDashboard(result);
-        setSelectedSubject((current) =>
-          result.subjects.some((subject) => subject.subject_key === current)
-            ? current
-            : result.subjects[0]?.subject_key ?? ""
-        );
+        const nextSubject = result.subjects.some((subject) => subject.subject_key === selectedSubjectRef.current)
+          ? selectedSubjectRef.current
+          : result.subjects[0]?.subject_key ?? "";
+        if (nextSubject !== selectedSubjectRef.current) {
+          resetDependentState();
+          selectedSubjectRef.current = nextSubject;
+          setSelectedSubject(nextSubject);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -66,9 +102,10 @@ export default function Analytics() {
     return () => {
       active = false;
     };
-  }, [period]);
+  }, [period, resetDependentState]);
 
   useEffect(() => {
+    const requestId = ++studentsRequestRef.current;
     if (!selectedSubject) {
       setStudents([]);
       setSelectedProfile("");
@@ -76,24 +113,35 @@ export default function Analytics() {
     }
     fetchAnalyticsStudents(selectedSubject, period)
       .then((result) => {
+        if (requestId !== studentsRequestRef.current) return;
         setStudents(result.students);
-        setSelectedProfile((current) =>
-          result.students.some((student) => student.profile_id === current)
-            ? current
-            : result.students[0]?.profile_id ?? ""
-        );
+        setSelectedProfile(result.students[0]?.profile_id ?? "");
+        setError(null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Erro ao carregar estudantes"));
+      .catch((err) => {
+        if (requestId === studentsRequestRef.current) {
+          setError(err instanceof Error ? err.message : "Erro ao carregar estudantes");
+        }
+      });
   }, [period, selectedSubject]);
 
   useEffect(() => {
+    const requestId = ++reportRequestRef.current;
     if (!selectedSubject || !selectedProfile) {
       setReport(null);
       return;
     }
     fetchPedagogicalReport(selectedSubject, selectedProfile, period)
-      .then(setReport)
-      .catch((err) => setError(err instanceof Error ? err.message : "Erro ao carregar relatorio"));
+      .then((result) => {
+        if (requestId !== reportRequestRef.current) return;
+        setReport(result);
+        setError(null);
+      })
+      .catch((err) => {
+        if (requestId === reportRequestRef.current) {
+          setError(err instanceof Error ? err.message : "Erro ao carregar relatorio");
+        }
+      });
   }, [period, selectedSubject, selectedProfile]);
 
   const subject = useMemo(
@@ -103,13 +151,19 @@ export default function Analytics() {
 
   const handleRebuild = async () => {
     if (!selectedSubject || !selectedProfile) return;
+    const requestId = ++reportRequestRef.current;
     setIsRebuilding(true);
     try {
-      setReport(await rebuildPedagogicalReport(selectedSubject, selectedProfile, period));
+      const result = await rebuildPedagogicalReport(selectedSubject, selectedProfile, period);
+      if (requestId !== reportRequestRef.current) return;
+      setReport(result);
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao reconstruir relatorio");
+      if (requestId === reportRequestRef.current) {
+        setError(err instanceof Error ? err.message : "Erro ao reconstruir relatorio");
+      }
     } finally {
-      setIsRebuilding(false);
+      if (requestId === reportRequestRef.current) setIsRebuilding(false);
     }
   };
 
@@ -127,7 +181,7 @@ export default function Analytics() {
                 key={option.value}
                 variant={period === option.value ? "default" : "outline"}
                 size="sm"
-                onClick={() => setPeriod(option.value)}
+                onClick={() => handlePeriodChange(option.value)}
               >
                 {option.label}
               </Button>
@@ -159,8 +213,8 @@ export default function Analytics() {
 
             <section className="grid gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
               <div className="space-y-4">
-                <DisciplineSelector subjects={dashboard.subjects} value={selectedSubject} onChange={setSelectedSubject} />
-                <StudentSelector students={students} value={selectedProfile} onChange={setSelectedProfile} />
+                <DisciplineSelector subjects={dashboard.subjects} value={selectedSubject} onChange={handleSubjectChange} />
+                <StudentSelector students={students} value={selectedProfile} onChange={handleProfileChange} />
                 {subject?.dok_distribution && <DOKDistribution distribution={subject.dok_distribution} />}
               </div>
 
