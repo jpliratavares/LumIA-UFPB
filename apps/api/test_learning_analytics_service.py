@@ -61,6 +61,45 @@ def test_dashboard_uses_teacher_canonical_subject_scope(monkeypatch, tmp_path):
     assert dashboard["totals"]["students"] == 1
 
 
+def test_dashboard_scopes_sigaa_teacher_subject_to_matching_section(monkeypatch, tmp_path):
+    learning_store.init_learning_store(tmp_path / "learning.sqlite3")
+    _seed_student(
+        "t01-student",
+        "T01 Student",
+        "8103169_-_MODELAGEM_DE_DADOS_-_T01",
+        [{"question": "T01 question", "dok": 1, "confidence": 0.8, "theme": "T01"}],
+    )
+    _seed_student(
+        "t02-student",
+        "T02 Student",
+        "8103169_-_MODELAGEM_DE_DADOS_-_T02",
+        [{"question": "T02 question", "dok": 2, "confidence": 0.8, "theme": "T02"}],
+    )
+    _seed_student(
+        "simple-student",
+        "Simple Student",
+        "MODELAGEM_DE_DADOS",
+        [{"question": "Simple question", "dok": 3, "confidence": 0.8, "theme": "Simple"}],
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{
+            "raw_subject": "8103169_-_MODELAGEM_DE_DADOS_-_T02",
+            "subject_key": "MODELAGEM_DE_DADOS",
+            "display_name": "Modelagem De Dados",
+            "sigaa_code": "8103169",
+            "class_section": "T02",
+        }],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1002.0)
+
+    dashboard = LearningAnalyticsService().build_dashboard("dorgival.netto", period_days=30)
+
+    assert dashboard["totals"]["academic_interactions"] == 2
+    assert dashboard["totals"]["students"] == 2
+    assert dashboard["subjects"][0]["dok_distribution"] == {"1": 0, "2": 1, "3": 1, "4": 0}
+
+
 def test_student_report_data_is_derived_from_persisted_academic_history(monkeypatch, tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
     student = _seed_student(

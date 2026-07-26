@@ -51,11 +51,32 @@ class LearningAnalyticsService:
                 return subject
         raise PermissionError("Sem acesso a esta materia")
 
-    def _subject_interactions(self, subject_key: str, period_days: int) -> list[dict]:
+    def _subject_interactions(
+        self,
+        subject: dict,
+        period_days: int,
+        respect_sigaa_scope: bool = True,
+    ) -> list[dict]:
         period_start, period_end = self._period_bounds(period_days)
+        subject_resolution = resolve_subject(subject.get("raw_subject") or subject["subject_key"])
+        sigaa_code = subject.get("sigaa_code") or subject_resolution.sigaa_code
+        class_section = subject.get("class_section") or subject_resolution.class_section
         rows = []
         for interaction in learning_store.list_academic_interactions(limit=None):
-            if not same_subject(interaction.get("subject") or "", subject_key):
+            interaction_resolution = resolve_subject(interaction.get("subject") or "")
+            if not same_subject(interaction_resolution.subject_key, subject_resolution.subject_key):
+                continue
+            if (
+                respect_sigaa_scope
+                and sigaa_code
+                and class_section
+                and interaction_resolution.sigaa_code
+                and interaction_resolution.class_section
+                and (
+                    interaction_resolution.sigaa_code != sigaa_code
+                    or interaction_resolution.class_section != class_section
+                )
+            ):
                 continue
             timestamp = float(interaction.get("timestamp") or 0)
             if period_start <= timestamp <= period_end:
@@ -74,7 +95,11 @@ class LearningAnalyticsService:
         total_interactions = 0
         profile_ids: set[str] = set()
         for subject in subjects:
-            interactions = self._subject_interactions(subject["subject_key"], period_days)
+            interactions = self._subject_interactions(
+                subject,
+                period_days,
+                respect_sigaa_scope=not self._is_admin(user_id),
+            )
             total_interactions += len(interactions)
             profile_ids.update(interaction["profile_id"] for interaction in interactions)
             subject_summaries.append(self._subject_summary(subject, interactions))
@@ -107,7 +132,11 @@ class LearningAnalyticsService:
 
     def build_subject_analytics(self, user_id: str, subject_key: str, period_days: int = 30) -> dict:
         subject = self._require_subject(user_id, subject_key)
-        interactions = self._subject_interactions(subject["subject_key"], period_days)
+        interactions = self._subject_interactions(
+            subject,
+            period_days,
+            respect_sigaa_scope=not self._is_admin(user_id),
+        )
         return {
             "analytics_version": ANALYTICS_VERSION,
             "subject": subject,
@@ -122,7 +151,11 @@ class LearningAnalyticsService:
 
     def list_subject_students(self, user_id: str, subject_key: str, period_days: int = 30) -> list[dict]:
         subject = self._require_subject(user_id, subject_key)
-        interactions = self._subject_interactions(subject["subject_key"], period_days)
+        interactions = self._subject_interactions(
+            subject,
+            period_days,
+            respect_sigaa_scope=not self._is_admin(user_id),
+        )
         students = self._student_rows_by_profile()
         by_profile: dict[str, list[dict]] = defaultdict(list)
         for interaction in interactions:
@@ -155,7 +188,11 @@ class LearningAnalyticsService:
             raise LookupError("Estudante nao encontrado")
         interactions = [
             row
-            for row in self._subject_interactions(subject["subject_key"], period_days)
+            for row in self._subject_interactions(
+                subject,
+                period_days,
+                respect_sigaa_scope=not self._is_admin(user_id),
+            )
             if row["profile_id"] == profile_id
         ]
         if not interactions:
