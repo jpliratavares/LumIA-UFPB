@@ -14,6 +14,7 @@ _LEARNING_TABLES = (
     "student_interactions",
     "student_learning_profiles",
     "pipeline_metrics",
+    "pedagogical_report_cache",
 )
 
 
@@ -123,6 +124,32 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
         )
         """,
         """
+        CREATE TABLE IF NOT EXISTS pedagogical_report_cache (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            report_id TEXT NOT NULL UNIQUE,
+            profile_id TEXT NOT NULL REFERENCES students(profile_id),
+            student_id TEXT NOT NULL,
+            subject_key TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            period_start REAL,
+            period_end REAL,
+            analytics_version TEXT NOT NULL,
+            source_interaction_count INTEGER NOT NULL CHECK (source_interaction_count >= 0),
+            source_interaction_hash TEXT NOT NULL,
+            report_json TEXT NOT NULL,
+            summary_text TEXT,
+            summary_model TEXT,
+            summary_prompt_version TEXT,
+            summary_prompt_hash TEXT,
+            trace_id TEXT,
+            status TEXT NOT NULL CHECK (status IN ('success', 'llm_error', 'error')),
+            error_message TEXT,
+            generated_at REAL NOT NULL,
+            FOREIGN KEY(profile_id, student_id) REFERENCES students(profile_id, student_id),
+            UNIQUE(profile_id, subject_key, period_start, period_end, analytics_version, source_interaction_hash)
+        )
+        """,
+        """
         CREATE INDEX IF NOT EXISTS idx_student_interactions_profile_timestamp
         ON student_interactions(profile_id, timestamp)
         """,
@@ -137,6 +164,14 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
         """
         CREATE INDEX IF NOT EXISTS idx_pipeline_metrics_interaction_id
         ON pipeline_metrics(interaction_id)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_pedagogical_report_profile_subject
+        ON pedagogical_report_cache(profile_id, subject_key, generated_at)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_pedagogical_report_subject_generated
+        ON pedagogical_report_cache(subject_key, generated_at)
         """,
     ):
         connection.execute(statement)
@@ -270,6 +305,27 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
             "classifier_metadata_json",
             "analysis_metadata_json",
         },
+        "pedagogical_report_cache": {
+            "report_id",
+            "profile_id",
+            "student_id",
+            "subject_key",
+            "display_name",
+            "period_start",
+            "period_end",
+            "analytics_version",
+            "source_interaction_count",
+            "source_interaction_hash",
+            "report_json",
+            "summary_text",
+            "summary_model",
+            "summary_prompt_version",
+            "summary_prompt_hash",
+            "trace_id",
+            "status",
+            "error_message",
+            "generated_at",
+        },
     }
     return (
         profile_id_column is not None
@@ -282,6 +338,8 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
         and _column_is_not_null(connection, "student_learning_profiles", "student_id")
         and _column_is_not_null(connection, "pipeline_metrics", "student_id")
         and _column_is_not_null(connection, "pipeline_metrics", "profile_id")
+        and _column_is_not_null(connection, "pedagogical_report_cache", "profile_id")
+        and _column_is_not_null(connection, "pedagogical_report_cache", "student_id")
         and _has_unique_index(connection, "students", ("profile_id", "student_id"))
         and _has_unique_index(
             connection,
@@ -317,6 +375,28 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
             ("profile_id", "student_id"),
             "students",
             ("profile_id", "student_id"),
+        )
+        and _has_foreign_key(
+            connection, "pedagogical_report_cache", "profile_id", "students", "profile_id"
+        )
+        and _has_composite_foreign_key(
+            connection,
+            "pedagogical_report_cache",
+            ("profile_id", "student_id"),
+            "students",
+            ("profile_id", "student_id"),
+        )
+        and _has_unique_index(
+            connection,
+            "pedagogical_report_cache",
+            (
+                "profile_id",
+                "subject_key",
+                "period_start",
+                "period_end",
+                "analytics_version",
+                "source_interaction_hash",
+            ),
         )
         and _has_foreign_key(
             connection, "pipeline_metrics", "interaction_id", "student_interactions", "interaction_id"
@@ -359,6 +439,18 @@ def _is_current_schema(connection: sqlite3.Connection) -> bool:
             "idx_pipeline_metrics_interaction_id",
         )
         and _has_index(connection, "pipeline_metrics", ("trace_id",))
+        and _has_index(
+            connection,
+            "pedagogical_report_cache",
+            ("profile_id", "subject_key", "generated_at"),
+            "idx_pedagogical_report_profile_subject",
+        )
+        and _has_index(
+            connection,
+            "pedagogical_report_cache",
+            ("subject_key", "generated_at"),
+            "idx_pedagogical_report_subject_generated",
+        )
     )
 
 
@@ -383,6 +475,16 @@ def _repair_current_schema_indexes(connection: sqlite3.Connection) -> None:
             "pipeline_metrics",
             "idx_pipeline_metrics_interaction_id",
             ("interaction_id",),
+        ),
+        (
+            "pedagogical_report_cache",
+            "idx_pedagogical_report_profile_subject",
+            ("profile_id", "subject_key", "generated_at"),
+        ),
+        (
+            "pedagogical_report_cache",
+            "idx_pedagogical_report_subject_generated",
+            ("subject_key", "generated_at"),
         ),
     )
     for table, name, columns in required_indexes:
@@ -998,4 +1100,134 @@ def save_pipeline_metrics(
         )
         return _row_to_dict(
             connection.execute("SELECT * FROM pipeline_metrics WHERE trace_id = ?", (trace_id,)).fetchone()
+        )
+
+
+def list_academic_interactions(limit: int | None = None) -> list[dict]:
+    effective_limit = -1 if limit is None else max(0, limit)
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT *
+            FROM student_interactions
+            WHERE interaction_type = 'academic'
+              AND learning_eligible = 1
+            ORDER BY timestamp ASC, id ASC
+            LIMIT ?
+            """,
+            (effective_limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def list_students_with_academic_evidence() -> list[dict]:
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT DISTINCT students.*
+            FROM students
+            JOIN student_interactions
+              ON student_interactions.profile_id = students.profile_id
+             AND student_interactions.student_id = students.student_id
+            WHERE student_interactions.interaction_type = 'academic'
+              AND student_interactions.learning_eligible = 1
+            ORDER BY students.name, students.student_id
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def save_pedagogical_report_cache(
+    profile_id: str,
+    student_id: str,
+    subject_key: str,
+    display_name: str,
+    period_start: float | None,
+    period_end: float | None,
+    analytics_version: str,
+    source_interaction_count: int,
+    source_interaction_hash: str,
+    report: dict,
+    summary_text: str | None,
+    summary_model: str | None,
+    summary_prompt_version: str | None,
+    summary_prompt_hash: str | None,
+    trace_id: str | None,
+    status: str,
+    error_message: str | None = None,
+) -> dict:
+    now = time.time()
+    report_id = str(uuid.uuid4())
+    with _connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO pedagogical_report_cache
+                (report_id, profile_id, student_id, subject_key, display_name,
+                 period_start, period_end, analytics_version, source_interaction_count,
+                 source_interaction_hash, report_json, summary_text, summary_model,
+                 summary_prompt_version, summary_prompt_hash, trace_id, status,
+                 error_message, generated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(profile_id, subject_key, period_start, period_end, analytics_version, source_interaction_hash)
+            DO UPDATE SET
+                report_json = excluded.report_json,
+                summary_text = excluded.summary_text,
+                summary_model = excluded.summary_model,
+                summary_prompt_version = excluded.summary_prompt_version,
+                summary_prompt_hash = excluded.summary_prompt_hash,
+                trace_id = excluded.trace_id,
+                status = excluded.status,
+                error_message = excluded.error_message,
+                generated_at = excluded.generated_at
+            """,
+            (
+                report_id, profile_id, student_id, subject_key, display_name,
+                period_start, period_end, analytics_version, source_interaction_count,
+                source_interaction_hash, _json(report), summary_text, summary_model,
+                summary_prompt_version, summary_prompt_hash, trace_id, status,
+                error_message, now,
+            ),
+        )
+        return _row_to_dict(
+            connection.execute(
+                """
+                SELECT *
+                FROM pedagogical_report_cache
+                WHERE profile_id = ?
+                  AND subject_key = ?
+                  AND period_start IS ?
+                  AND period_end IS ?
+                  AND analytics_version = ?
+                  AND source_interaction_hash = ?
+                """,
+                (profile_id, subject_key, period_start, period_end, analytics_version, source_interaction_hash),
+            ).fetchone()
+        )
+
+
+def get_pedagogical_report_cache(
+    profile_id: str,
+    subject_key: str,
+    period_start: float | None,
+    period_end: float | None,
+    analytics_version: str,
+    source_interaction_hash: str,
+) -> dict | None:
+    with _connect() as connection:
+        return _row_to_dict(
+            connection.execute(
+                """
+                SELECT *
+                FROM pedagogical_report_cache
+                WHERE profile_id = ?
+                  AND subject_key = ?
+                  AND period_start IS ?
+                  AND period_end IS ?
+                  AND analytics_version = ?
+                  AND source_interaction_hash = ?
+                ORDER BY generated_at DESC
+                LIMIT 1
+                """,
+                (profile_id, subject_key, period_start, period_end, analytics_version, source_interaction_hash),
+            ).fetchone()
         )
