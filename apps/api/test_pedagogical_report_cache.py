@@ -65,6 +65,42 @@ def test_report_cache_round_trips_by_evidence_hash(tmp_path):
     assert cached["summary_text"] == "Aluno apresenta progresso em aplicacao."
 
 
+def test_report_cache_upserts_full_period_entries_with_null_bounds(tmp_path):
+    student = _student(tmp_path)
+    save_args = {
+        "profile_id": student["profile_id"],
+        "student_id": student["student_id"],
+        "subject_key": "MODELAGEM_DE_DADOS",
+        "display_name": "Modelagem De Dados",
+        "period_start": None,
+        "period_end": None,
+        "analytics_version": "pedagogical_analytics_v1",
+        "source_interaction_count": 2,
+        "source_interaction_hash": "full-period-hash",
+        "report": {"dok_distribution": {"1": 2}},
+        "summary_text": "Resumo inicial.",
+        "summary_model": "test-model",
+        "summary_prompt_version": "pedagogical_summary_prompt_v1",
+        "summary_prompt_hash": "prompt-hash",
+        "trace_id": "trace-initial",
+        "status": "success",
+    }
+    first = learning_store.save_pedagogical_report_cache(**save_args)
+    second = learning_store.save_pedagogical_report_cache(
+        **(save_args | {"report": {"dok_distribution": {"2": 2}}, "summary_text": "Resumo atualizado."})
+    )
+
+    with sqlite3.connect(tmp_path / "learning.sqlite3") as connection:
+        row_count = connection.execute(
+            "SELECT COUNT(*) FROM pedagogical_report_cache"
+        ).fetchone()[0]
+
+    assert second["report_id"] == first["report_id"]
+    assert second["summary_text"] == "Resumo atualizado."
+    assert json.loads(second["report_json"])["dok_distribution"] == {"2": 2}
+    assert row_count == 1
+
+
 def test_report_cache_rejects_orphan_profile(tmp_path):
     learning_store.init_learning_store(tmp_path / "learning.sqlite3")
 

@@ -173,6 +173,27 @@ def _create_current_tables(connection: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_pedagogical_report_subject_generated
         ON pedagogical_report_cache(subject_key, generated_at)
         """,
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pedagogical_report_null_periods
+        ON pedagogical_report_cache(
+            profile_id, subject_key, analytics_version, source_interaction_hash
+        )
+        WHERE period_start IS NULL AND period_end IS NULL
+        """,
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pedagogical_report_null_period_start
+        ON pedagogical_report_cache(
+            profile_id, subject_key, period_end, analytics_version, source_interaction_hash
+        )
+        WHERE period_start IS NULL AND period_end IS NOT NULL
+        """,
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pedagogical_report_null_period_end
+        ON pedagogical_report_cache(
+            profile_id, subject_key, period_start, analytics_version, source_interaction_hash
+        )
+        WHERE period_start IS NOT NULL AND period_end IS NULL
+        """,
     ):
         connection.execute(statement)
 
@@ -266,6 +287,33 @@ def _has_index(
         if index_columns == columns:
             return True
     return False
+
+
+def _has_null_safe_pedagogical_report_indexes(connection: sqlite3.Connection) -> bool:
+    expected_indexes = (
+        (
+            "idx_pedagogical_report_null_periods",
+            ("profile_id", "subject_key", "analytics_version", "source_interaction_hash"),
+        ),
+        (
+            "idx_pedagogical_report_null_period_start",
+            ("profile_id", "subject_key", "period_end", "analytics_version", "source_interaction_hash"),
+        ),
+        (
+            "idx_pedagogical_report_null_period_end",
+            ("profile_id", "subject_key", "period_start", "analytics_version", "source_interaction_hash"),
+        ),
+    )
+    return all(
+        _has_index(connection, "pedagogical_report_cache", columns, name)
+        and any(
+            row["name"] == name and row["unique"]
+            for row in connection.execute(
+                "PRAGMA index_list(pedagogical_report_cache)"
+            ).fetchall()
+        )
+        for name, columns in expected_indexes
+    )
 
 
 def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
@@ -413,7 +461,8 @@ def _has_current_schema_structure(connection: sqlite3.Connection) -> bool:
 
 def _is_current_schema(connection: sqlite3.Connection) -> bool:
     return _has_current_schema_structure(connection) and (
-        _has_index(
+        _has_null_safe_pedagogical_report_indexes(connection)
+        and _has_index(
             connection,
             "student_interactions",
             ("profile_id", "timestamp"),
@@ -490,6 +539,45 @@ def _repair_current_schema_indexes(connection: sqlite3.Connection) -> None:
     for table, name, columns in required_indexes:
         if not _has_index(connection, table, columns, name):
             connection.execute(f"DROP INDEX IF EXISTS {name}")
+    connection.execute(
+        """
+        DELETE FROM pedagogical_report_cache
+        WHERE period_start IS NULL
+          AND period_end IS NULL
+          AND id NOT IN (
+              SELECT MAX(id)
+              FROM pedagogical_report_cache
+              WHERE period_start IS NULL AND period_end IS NULL
+              GROUP BY profile_id, subject_key, analytics_version, source_interaction_hash
+          )
+        """
+    )
+    connection.execute(
+        """
+        DELETE FROM pedagogical_report_cache
+        WHERE period_start IS NULL
+          AND period_end IS NOT NULL
+          AND id NOT IN (
+              SELECT MAX(id)
+              FROM pedagogical_report_cache
+              WHERE period_start IS NULL AND period_end IS NOT NULL
+              GROUP BY profile_id, subject_key, period_end, analytics_version, source_interaction_hash
+          )
+        """
+    )
+    connection.execute(
+        """
+        DELETE FROM pedagogical_report_cache
+        WHERE period_start IS NOT NULL
+          AND period_end IS NULL
+          AND id NOT IN (
+              SELECT MAX(id)
+              FROM pedagogical_report_cache
+              WHERE period_start IS NOT NULL AND period_end IS NULL
+              GROUP BY profile_id, subject_key, period_start, analytics_version, source_interaction_hash
+          )
+        """
+    )
     _create_current_tables(connection)
 
 
@@ -1158,9 +1246,28 @@ def save_pedagogical_report_cache(
 ) -> dict:
     now = time.time()
     report_id = str(uuid.uuid4())
+    if period_start is None and period_end is None:
+        conflict_target = """
+            ON CONFLICT(profile_id, subject_key, analytics_version, source_interaction_hash)
+            WHERE period_start IS NULL AND period_end IS NULL
+        """
+    elif period_start is None:
+        conflict_target = """
+            ON CONFLICT(profile_id, subject_key, period_end, analytics_version, source_interaction_hash)
+            WHERE period_start IS NULL AND period_end IS NOT NULL
+        """
+    elif period_end is None:
+        conflict_target = """
+            ON CONFLICT(profile_id, subject_key, period_start, analytics_version, source_interaction_hash)
+            WHERE period_start IS NOT NULL AND period_end IS NULL
+        """
+    else:
+        conflict_target = """
+            ON CONFLICT(profile_id, subject_key, period_start, period_end, analytics_version, source_interaction_hash)
+        """
     with _connect() as connection:
         connection.execute(
-            """
+            f"""
             INSERT INTO pedagogical_report_cache
                 (report_id, profile_id, student_id, subject_key, display_name,
                  period_start, period_end, analytics_version, source_interaction_count,
@@ -1168,7 +1275,7 @@ def save_pedagogical_report_cache(
                  summary_prompt_version, summary_prompt_hash, trace_id, status,
                  error_message, generated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(profile_id, subject_key, period_start, period_end, analytics_version, source_interaction_hash)
+            {conflict_target}
             DO UPDATE SET
                 report_json = excluded.report_json,
                 summary_text = excluded.summary_text,
