@@ -1,0 +1,79 @@
+"""Canonical subject resolution for teacher and student analytics scope."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import re
+import unicodedata
+
+
+@dataclass(frozen=True)
+class SubjectResolution:
+    raw_subject: str
+    subject_key: str
+    display_name: str
+    sigaa_code: str | None
+    class_section: str | None
+
+
+_SIGAA_PREFIX_RE = re.compile(r"^(?P<code>\d+)_-_")
+_SIGAA_CLASS_RE = re.compile(r"_-_(?P<section>T\d+)$", re.IGNORECASE)
+
+
+def _strip_accents(value: str) -> str:
+    value = value.replace("Ã¡", "á")
+    return "".join(
+        char
+        for char in unicodedata.normalize("NFKD", value)
+        if not unicodedata.combining(char)
+    )
+
+
+def canonical_subject_key(raw_subject: str) -> str:
+    value = _strip_accents((raw_subject or "").strip())
+    value = value.replace(" - ", "_-_")
+    value = _SIGAA_PREFIX_RE.sub("", value)
+    value = _SIGAA_CLASS_RE.sub("", value)
+    value = value.replace("-", "_")
+    value = re.sub(r"\s+", "_", value)
+    value = value.upper()
+    value = re.sub(r"[^A-Z0-9_]+", "_", value)
+    value = re.sub(r"_+", "_", value).strip("_")
+    return value
+
+
+def _display_name(subject_key: str) -> str:
+    return " ".join(part.capitalize() for part in subject_key.split("_") if part)
+
+
+def resolve_subject(raw_subject: str) -> SubjectResolution:
+    raw = (raw_subject or "").strip()
+    normalized = _strip_accents(raw).replace(" - ", "_-_")
+    normalized = re.sub(r"\s+", "_", normalized).upper()
+    code_match = _SIGAA_PREFIX_RE.search(normalized)
+    class_match = _SIGAA_CLASS_RE.search(normalized)
+    subject_key = canonical_subject_key(raw)
+    return SubjectResolution(
+        raw_subject=raw,
+        subject_key=subject_key,
+        display_name=_display_name(subject_key),
+        sigaa_code=code_match.group("code") if code_match else None,
+        class_section=class_match.group("section").upper() if class_match else None,
+    )
+
+
+def same_subject(left: str, right: str) -> bool:
+    left_key = canonical_subject_key(left)
+    right_key = canonical_subject_key(right)
+    return bool(left_key and right_key and left_key == right_key)
+
+
+def dedupe_subjects(raw_subjects: list[str]) -> list[SubjectResolution]:
+    resolved: list[SubjectResolution] = []
+    seen: set[str] = set()
+    for raw_subject in raw_subjects:
+        subject = resolve_subject(raw_subject)
+        if not subject.subject_key or subject.subject_key in seen:
+            continue
+        seen.add(subject.subject_key)
+        resolved.append(subject)
+    return resolved
