@@ -214,7 +214,7 @@ const Chat = () => {
 
         const chatData: ChatDetailResponse = await response.json();
         setChatId(chatData.chat_id);
-        const loadedMessages = chatData.messages.map((message, index) => ({
+        const loadedMessages: Message[] = chatData.messages.map((message, index) => ({
           id: index + 1,
           type: message.role === "assistant" ? "ai" : "user",
           content: message.content,

@@ -50,7 +50,6 @@ def require_professor_or_admin(
     authorization: Optional[str] = Header(None),
     x_admin_user: Optional[str] = Header(None),
     x_admin_pass: Optional[str] = Header(None),
-    x_user_id: Optional[str] = Header(None),
 ) -> str:
     """
     Permite acesso se: (a) admin OU (b) professor (PROFESSOR_DEV_IDS ou professor_subjects).
@@ -74,19 +73,12 @@ def require_professor_or_admin(
         except HTTPException:
             pass
 
-    # 2. Professor (token ou X-User-Id)
+    # 2. Professor authenticated by a verified bearer token. Unlike chat's
+    # compatibility dependency, analytics cannot trust a caller-provided ID.
     user_id = None
     if authorization and authorization.lower().startswith("bearer "):
-        try:
-            token = authorization.split(" ", 1)[1]
-            user_id = decode_token(token)
-        except HTTPException:
-            pass
-    elif x_user_id:
-        try:
-            user_id = validate_path_component(x_user_id)
-        except HTTPException:
-            pass
+        token = authorization.split(" ", 1)[1]
+        user_id = decode_token(token)
 
     if user_id and is_professor_of(user_id):
         return user_id

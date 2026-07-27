@@ -3,13 +3,13 @@ import asyncio
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.config import ALLOWED_ORIGINS
-from app.routes import chat, health, admin, admin_tokens, sigaa
+from app.routes import chat, health, admin, admin_tokens, sigaa, analytics
 from app.security import create_token, validate_path_component
 from app.schemas import SigaaLoginRequest, LoginResponse
 from app.services import learning_store
@@ -44,6 +44,7 @@ app.include_router(chat.router)
 app.include_router(admin.router)
 app.include_router(admin_tokens.router)
 app.include_router(sigaa.router)
+app.include_router(analytics.router)
 
 
 @app.on_event("startup")
@@ -69,8 +70,14 @@ async def startup():
 def sigaa_login(body: SigaaLoginRequest):
     """Login via SIGAA. Retorna JWT para uso nas requisiÃ§Ãµes."""
     user_id = validate_path_component(body.user_id)
-    body.user_id = user_id
     body.username = clean_sigaa_arg(body.username)
+    if user_id.casefold() != body.username.casefold():
+        raise HTTPException(
+            status_code=400,
+            detail="user_id deve corresponder ao usuario autenticado no SIGAA",
+        )
+    # The SIGAA username is the authenticated identity used for storage and JWT claims.
+    body.user_id = body.username
     body.url = clean_sigaa_arg(body.url) or "https://sigaa.ufpb.br"
     body.institution = clean_sigaa_arg(body.institution) or "UFPB"
     result = run_sigaa_login(body, mode="login")

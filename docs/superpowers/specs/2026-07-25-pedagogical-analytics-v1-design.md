@@ -458,3 +458,9 @@ Update architecture docs with:
   provenance.
 - Existing Chat APIs and pipeline behavior remain unchanged.
 - `/analytics` is replaced with the new pedagogical decision-support interface.
+
+## Implementation Notes
+
+The implementation plan is `docs/superpowers/plans/2026-07-26-pedagogical-analytics-v1.md`.
+
+The production subject resolver is generic. `dorgival.netto` and `MODELAGEM_DE_DADOS` are acceptance fixtures for the SIGAA naming mismatch, not special-case production logic.
