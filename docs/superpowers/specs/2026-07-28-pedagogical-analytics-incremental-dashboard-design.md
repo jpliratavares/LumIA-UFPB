@@ -39,6 +39,11 @@ Do not implement these now:
 Deliver in vertical slices. Each slice should have backend tests where data
 contracts change and a frontend build check when UI changes.
 
+All implementation must be developed with TDD: write or update the failing test
+for the expected behavior first, run it to confirm the failure, implement the
+smallest production change, and rerun the focused test before broad
+verification.
+
 ### Slice 1: Dashboard Geral and Analytics da Disciplina
 
 Improve the existing dashboard and discipline view without enabling individual
