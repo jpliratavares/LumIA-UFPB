@@ -186,6 +186,30 @@ def test_operational_interaction_is_excluded_from_later_academic_profile_rebuild
     assert json.loads(profile["dok_distribution_json"])["total"] == 1
 
 
+def test_conceptual_how_question_persists_as_academic_dok_evidence(monkeypatch, tmp_path):
+    _prepare_chat(monkeypatch, tmp_path)
+
+    async def fake_answer(question, hits, history, quick_mode=False, subject=None):
+        return "Resposta teste", None, "test-model"
+
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", fake_answer)
+
+    response = TestClient(app).post(
+        "/chat/chat-1/message",
+        headers={"X-User-Id": "alice"},
+        json={"message": "Como funciona a atribuicao de funcoes nao recursivas em Python?"},
+    )
+
+    assert response.status_code == 200
+    interactions = learning_store.list_student_interactions("alice")
+    assert len(interactions) == 1
+    assert interactions[0]["dok_level"] == 1
+    assert interactions[0]["interaction_type"] == "academic"
+    assert interactions[0]["learning_eligible"] == 1
+    profile = learning_store.get_student_learning_profile("alice")
+    assert json.loads(profile["dok_distribution_json"])["total"] == 1
+
+
 def test_operational_rag_message_does_not_feed_question_analytics(monkeypatch, tmp_path):
     _prepare_chat(monkeypatch, tmp_path)
     saved_questions = []

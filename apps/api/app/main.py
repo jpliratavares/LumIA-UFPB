@@ -85,19 +85,20 @@ def sigaa_login(body: SigaaLoginRequest):
     courses = result["courses"]
     role = result.get("role", "student")
 
-    # Iniciar sync em background
-    try:
-        from sigaa_sync_service import sync_service
-        sync_service.start_sync(
-            body.user_id,
-            body.username,
-            body.password,
-            body.url,
-            body.institution,
-            mode="sync",
-        )
-    except Exception as e:
-        logger.warning("Sync em background nÃ£o iniciado: %s", e)
+    # Iniciar sync em background apenas para logins SIGAA reais.
+    if not result.get("dev_login"):
+        try:
+            from sigaa_sync_service import sync_service
+            sync_service.start_sync(
+                body.user_id,
+                body.username,
+                body.password,
+                body.url,
+                body.institution,
+                mode="sync",
+            )
+        except Exception as e:
+            logger.warning("Sync em background nÃ£o iniciado: %s", e)
 
     token = create_token(body.user_id)
     return LoginResponse(

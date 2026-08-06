@@ -1,126 +1,165 @@
-﻿### Task 2: DOK Classifier and Prompt Modules
+### Task 2: Teacher Scope Uses Canonical Subjects
 
 **Files:**
-- Create: `apps/api/app/prompts/__init__.py`
-- Create: `apps/api/app/prompts/dok.py`
-- Create: `apps/api/app/prompts/educational_answer.py`
-- Create: `apps/api/app/prompts/analytics.py`
-- Create: `apps/api/app/prompts/cognitive_progression.py`
-- Create: `apps/api/app/services/dok_service.py`
-- Create: `apps/api/test_dok_service.py`
-- Modify: `apps/api/app/services/llm_service.py`
+- Modify: `apps/api/app/services/professor_service.py`
+- Test: `apps/api/test_professor_subject_scope.py`
 
 **Interfaces:**
-- Produces: `DOKClassification(level: int, confidence: float, rationale: str, source: str)`
-- Produces: `classify_dok(question: str, subject: str | None = None, client=None) -> DOKClassification`
-- Consumes: `llm_service._call_groq`, `llm_service._get_groq_client`, `GROQ_API_KEY`
+- Consumes from Task 1:
+  - `canonical_subject_key(raw_subject: str) -> str`
+  - `dedupe_subjects(raw_subjects: list[str]) -> list[SubjectResolution]`
+  - `same_subject(left: str, right: str) -> bool`
+- Produces:
+  - `get_professor_subject_refs(user_id: str) -> list[dict]`
+  - Existing `get_professor_subjects(user_id: str) -> list[str]` remains available.
+  - Existing `is_professor_of(user_id: str, subject: str | None = None) -> bool` remains available.
 
-- [ ] **Step 1: Write failing DOK fallback tests**
+- [ ] **Step 1: Write failing tests for generic teacher scope**
 
-Create `apps/api/test_dok_service.py`:
-
-```python
-import asyncio
-
-from app.services.dok_service import classify_dok
-
-
-def classify(text):
-    return asyncio.run(classify_dok(text, subject="CALCULO_I"))
-
-
-def test_dok_level_1_for_recall_definition(monkeypatch):
-    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
-    result = classify("O que e uma derivada?")
-    assert result.level == 1
-    assert 0.0 <= result.confidence <= 1.0
-    assert result.source == "heuristic"
-
-
-def test_dok_level_2_for_explain_compare(monkeypatch):
-    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
-    assert classify("Explique a diferenca entre limite e derivada").level == 2
-
-
-def test_dok_level_3_for_justify_analyze(monkeypatch):
-    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
-    assert classify("Justifique por que esta funcao nao e continua").level == 3
-
-
-def test_dok_level_4_for_design_investigation(monkeypatch):
-    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", None)
-    assert classify("Crie uma investigacao comparando tres metodos numericos").level == 4
-```
-
-- [ ] **Step 2: Run tests and verify RED**
-
-Run: `python -m pytest apps/api/test_dok_service.py -q`
-
-Expected: FAIL with missing module.
-
-- [ ] **Step 3: Implement prompt modules and heuristic DOK classifier**
-
-Add `apps/api/app/prompts/dok.py` with `build_dok_messages(question, subject)` returning system/user messages and JSON contract. Add prompt modules for educational answer, analytics, and cognitive progression by moving existing literal prompt text into named helpers/constants.
-
-Implement `dok_service.py` with local normalization and rule ordering DOK 4, then 3, then 2, then 1, defaulting to level 2 at confidence `0.45`.
-
-- [ ] **Step 4: Run DOK tests and verify GREEN**
-
-Run: `python -m pytest apps/api/test_dok_service.py -q`
-
-Expected: PASS.
-
-- [ ] **Step 5: Write failing Groq JSON parsing test**
-
-Append:
+Add `apps/api/test_professor_subject_scope.py`:
 
 ```python
-class FakeClient:
-    pass
+import json
+
+from app.services import professor_service
 
 
-def test_dok_uses_groq_json_when_available(monkeypatch):
-    async def fake_call(client, messages, temperature=0.1, max_tokens=120):
-        return '{"level": 3, "confidence": 0.91, "rationale": "analise"}'
+def test_professor_scope_resolves_enrolled_sigaa_names_to_student_subject_keys(monkeypatch, tmp_path):
+    teacher_dir = tmp_path / "dorgival.netto"
+    teacher_dir.mkdir(parents=True)
+    (teacher_dir / "_enrolled.json").write_text(
+        json.dumps({
+            "subjects": [
+                "8103169_-_MODELAGEM_DE_DADOS_-_T02",
+                "8103151_-_ENGENHARIA_DE_SOFTWARE_-_T01",
+            ]
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(professor_service, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(professor_service, "_PROFESSOR_SUBJECTS_CACHE", {})
+    monkeypatch.setattr(professor_service, "_PROFESSOR_JSON_PATH", tmp_path / "professor_subjects.json")
+    monkeypatch.setattr(professor_service, "PROFESSOR_DEV_IDS", set())
 
-    monkeypatch.setattr("app.services.dok_service.GROQ_API_KEY", "key")
-    monkeypatch.setattr("app.services.dok_service._get_groq_client", lambda: FakeClient())
-    monkeypatch.setattr("app.services.dok_service._call_groq", fake_call)
+    refs = professor_service.get_professor_subject_refs("dorgival.netto")
 
-    result = asyncio.run(classify_dok("Analise o grafico"))
+    assert [ref["subject_key"] for ref in refs] == [
+        "MODELAGEM_DE_DADOS",
+        "ENGENHARIA_DE_SOFTWARE",
+    ]
+    assert refs[0]["raw_subject"] == "8103169_-_MODELAGEM_DE_DADOS_-_T02"
+    assert professor_service.is_professor_of("dorgival.netto", "MODELAGEM_DE_DADOS")
+    assert not professor_service.is_professor_of("dorgival.netto", "BANCO_DE_DADOS")
 
-    assert result.level == 3
-    assert result.confidence == 0.91
-    assert result.source == "groq"
+
+def test_professor_scope_uses_json_mapping_with_canonical_comparison(monkeypatch, tmp_path):
+    (tmp_path / "professor_subjects.json").write_text(
+        json.dumps({"docente.teste": ["8103169_-_MODELAGEM_DE_DADOS_-_T02"]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(professor_service, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(professor_service, "_PROFESSOR_SUBJECTS_CACHE", {})
+    monkeypatch.setattr(professor_service, "_PROFESSOR_JSON_PATH", tmp_path / "professor_subjects.json")
+    monkeypatch.setattr(professor_service, "PROFESSOR_DEV_IDS", set())
+
+    assert professor_service.get_professor_subjects("docente.teste") == [
+        "8103169_-_MODELAGEM_DE_DADOS_-_T02"
+    ]
+    assert professor_service.is_professor_of("docente.teste", "MODELAGEM_DE_DADOS")
 ```
 
-- [ ] **Step 6: Run test and verify RED**
+- [ ] **Step 2: Run tests and verify failure**
 
-Run: `python -m pytest apps/api/test_dok_service.py::test_dok_uses_groq_json_when_available -q`
+Run: `python -m pytest apps/api/test_professor_subject_scope.py -q`
 
-Expected: FAIL because Groq path is not implemented.
+Expected: FAIL with `AttributeError: module 'app.services.professor_service' has no attribute 'get_professor_subject_refs'` or canonical comparison failure.
 
-- [ ] **Step 7: Implement Groq path and prompt extraction in `llm_service.py`**
+- [ ] **Step 3: Implement canonical teacher refs**
 
-Implement Groq JSON parsing in `classify_dok()`, with fallback to heuristic on any exception. Refactor `llm_service.py` to import prompt helpers from `app.prompts.educational_answer` and `app.prompts.analytics` while preserving function signatures and outputs.
+Modify `apps/api/app/services/professor_service.py`:
 
-- [ ] **Step 8: Run focused tests**
+```python
+from app.services.subject_resolver import dedupe_subjects, same_subject
+```
+
+Add `_list_subjects_from_enrolled_json` before `_list_subjects_from_user_dir`:
+
+```python
+def _list_subjects_from_enrolled_json(user_id: str) -> List[str]:
+    enrolled_path = DATA_DIR / user_id / "_enrolled.json"
+    if not enrolled_path.exists():
+        return []
+    try:
+        data = json.loads(enrolled_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Falha ao carregar _enrolled.json de professor %s: %s", user_id, exc)
+        return []
+    subjects = data.get("subjects", [])
+    if not isinstance(subjects, list):
+        return []
+    return [str(subject) for subject in subjects if str(subject).strip()]
+```
+
+Update `get_professor_subjects` so mapped JSON is first, `_enrolled.json` second, directory folders third:
+
+```python
+def get_professor_subjects(user_id: str) -> List[str]:
+    """Retorna a lista bruta de materias que o professor ministra."""
+    uid = (user_id or "").lower().strip()
+    if uid in PROFESSOR_DEV_IDS:
+        return []
+
+    mapping = _load_professor_subjects()
+    mapped = mapping.get(uid, [])
+    if mapped:
+        return mapped
+
+    enrolled = _list_subjects_from_enrolled_json(uid)
+    if enrolled:
+        return enrolled
+
+    return _list_subjects_from_user_dir(uid)
+```
+
+Add:
+
+```python
+def get_professor_subject_refs(user_id: str) -> list[dict]:
+    """Retorna materias do professor com chave canonica para analytics."""
+    return [
+        {
+            "raw_subject": subject.raw_subject,
+            "subject_key": subject.subject_key,
+            "display_name": subject.display_name,
+            "sigaa_code": subject.sigaa_code,
+            "class_section": subject.class_section,
+        }
+        for subject in dedupe_subjects(get_professor_subjects(user_id))
+    ]
+```
+
+Update the subject branch in `is_professor_of`:
+
+```python
+    if subject is None:
+        return True
+    return any(same_subject(raw_subject, subject) for raw_subject in subjects)
+```
+
+- [ ] **Step 4: Run focused tests**
 
 Run:
 
 ```bash
-python -m pytest apps/api/test_dok_service.py apps/api/test_llm_groq_retry.py apps/api/test_analytics_categorization.py -q
+python -m pytest apps/api/test_subject_resolver.py apps/api/test_professor_subject_scope.py apps/api/test_security_permissions.py -q
 ```
 
 Expected: PASS.
 
-- [ ] **Step 9: Commit**
-
-Run:
+- [ ] **Step 5: Commit**
 
 ```bash
-git add apps/api/app/prompts apps/api/app/services/dok_service.py apps/api/app/services/llm_service.py apps/api/test_dok_service.py
-git commit -m "feat: add dok classifier and prompt modules"
+git add apps/api/app/services/professor_service.py apps/api/test_professor_subject_scope.py
+git commit -m "feat: resolve teacher subject scope canonically"
 ```
-
 

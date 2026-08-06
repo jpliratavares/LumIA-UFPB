@@ -1,13 +1,19 @@
 import { RefreshCw, Sparkles } from "lucide-react";
-import type { PedagogicalReport } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const cacheLabels = { hit: "Em cache", miss: "Gerado agora", rebuilt: "Reconstruido" } as const;
 
+interface PedagogicalSummaryReport {
+  report_trace_id: string;
+  cache_status?: keyof typeof cacheLabels;
+  evidence: { source_interaction_count: number };
+  summary?: { summary_text?: string | null; error_message?: string | null };
+}
+
 export function PedagogicalSummary({ report, onRebuild, isRebuilding }: {
-  report: PedagogicalReport | null;
+  report: PedagogicalSummaryReport | null;
   onRebuild: () => void;
   isRebuilding: boolean;
 }) {

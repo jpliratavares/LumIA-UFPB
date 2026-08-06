@@ -114,6 +114,35 @@ def _estimate_pipeline_tokens(
     }
 
 
+def _rag_observability(hits: list[dict]) -> dict:
+    scored_hits = [
+        hit for hit in hits
+        if isinstance(hit, dict)
+    ]
+    scores = [
+        float(hit["score"])
+        for hit in scored_hits
+        if isinstance(hit.get("score"), (int, float))
+    ]
+    return {
+        "retrieved_document_count": len(scored_hits),
+        "sources": list(dict.fromkeys(
+            str(hit.get("source"))
+            for hit in scored_hits
+            if hit.get("source")
+        )),
+        "top_score": max(scores) if scores else None,
+        "hits": [
+            {
+                "source": hit.get("source"),
+                "score": hit.get("score"),
+                "text": str(hit.get("text", ""))[:500],
+            }
+            for hit in scored_hits
+        ],
+    }
+
+
 async def process_chat_message(command: ChatPipelineCommand) -> dict:
     started_at = time.perf_counter()
     trace_id = str(uuid.uuid4())
@@ -216,6 +245,7 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
         processing_times["answer_generation"] = time.perf_counter() - answer_started_at
 
     tokens = _estimate_pipeline_tokens(command.message, chat["messages"], hits, answer)
+    rag_metadata = _rag_observability(hits)
 
     if model_used == "GROQ_ERROR":
         _save_metrics(
@@ -235,6 +265,7 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
             {
                 "interaction_status": "skipped",
                 "profile_status": "skipped",
+                "rag": rag_metadata,
             },
         )
         logger.warning("Chat: erro Groq para %s; retornando sem fallback", subject)
@@ -315,6 +346,7 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
             {
                 "interaction_status": interaction_status,
                 "profile_status": profile_status,
+                "rag": rag_metadata,
             },
         )
 

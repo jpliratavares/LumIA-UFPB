@@ -1239,6 +1239,23 @@ def save_pipeline_metrics(
         )
 
 
+def list_pipeline_metrics_by_trace_ids(trace_ids: list[str]) -> dict[str, dict]:
+    effective_trace_ids = [trace_id for trace_id in trace_ids if trace_id]
+    if not effective_trace_ids:
+        return {}
+    placeholders = ",".join("?" for _ in effective_trace_ids)
+    with _connect() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT *
+            FROM pipeline_metrics
+            WHERE trace_id IN ({placeholders})
+            """,
+            effective_trace_ids,
+        ).fetchall()
+        return {row["trace_id"]: dict(row) for row in rows}
+
+
 def list_academic_interactions(limit: int | None = None) -> list[dict]:
     effective_limit = -1 if limit is None else max(0, limit)
     with _connect() as connection:

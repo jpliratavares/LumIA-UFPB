@@ -1,45 +1,65 @@
-# Task 4 Report: SIGAA Student Creation
+# Task 4 Report: Analytics Evidence Queries and Hashing
 
-## Summary
+## Status
 
-SIGAA login now initializes the learning store, upserts the authenticated student after
-the final enrolled-course list is resolved, and returns the stable student `profile_id`.
-Application startup initializes the learning store schema. `LoginResponse` exposes an
-optional `profile_id`.
+DONE
+
+## Scope
+
+Implemented only the Task 4 analytics evidence query and evidence hashing helpers in `apps/api/app/services/learning_store.py`, with focused coverage in `apps/api/test_learning_analytics_evidence.py`.
+
+## Changes
+
+- Added `list_academic_interactions_for_profiles(profile_ids, limit=None)`.
+  - Returns an empty list for no profile IDs.
+  - Queries persisted `student_interactions` rows only.
+  - Includes only `interaction_type = 'academic'` and `learning_eligible = 1` rows.
+  - Orders evidence by `timestamp ASC, id ASC`.
+  - Supports an optional non-negative limit.
+- Added `build_interaction_evidence_hash(interactions)`.
+  - Selects the evidence fields required by the brief.
+  - Sorts deterministically by timestamp and interaction ID.
+  - Serializes with stable compact JSON and hashes with SHA-256.
+- Added tests proving operational interactions are excluded and DOK changes alter the evidence hash.
 
 ## TDD Evidence
 
-1. Added `apps/api/test_student_login_persistence.py` before production changes.
-2. RED command: `python -m pytest apps/api/test_student_login_persistence.py -q`
-   - Result: failed as expected with `KeyError: 'profile_id'`.
-3. Implemented the minimal login, schema, and startup integration.
-4. GREEN command: `python -m pytest apps/api/test_student_login_persistence.py -q`
-   - Result: `1 passed`.
+The new tests were run before production changes and failed as expected because both helpers were missing:
 
-## Test Commands And Results
+```text
+2 failed in 0.55s
+AttributeError: module 'app.services.learning_store' has no attribute 'list_academic_interactions_for_profiles'
+AttributeError: module 'app.services.learning_store' has no attribute 'build_interaction_evidence_hash'
+```
 
-- `python -m pytest apps/api/test_student_login_persistence.py -q`: passed, 1 test.
-- `python -m pytest apps/api/test_sigaa_sync_service.py::test_sigaa_login_passes_password_only_in_environment -q`: passed, 1 test.
-- `python -m pytest apps/api/test_learning_store.py -q`: passed, 7 tests.
-- `python -m pytest apps/api/test_sigaa_sync_service.py -q`: 3 passed, 3 failed.
-  The failures are pre-existing expectations that course names and course folders retain
-  spaces. Existing `ensure_login_subject_dirs()` normalizes them with underscores and
-  then returns the normalized enrolled list. Task 4 intentionally preserves that behavior.
+After the minimal implementation, the focused tests passed:
 
-## Files Changed
+```text
+python -m pytest apps/api/test_learning_analytics_evidence.py apps/api/test_learning_store.py -q
+32 passed in 8.33s
+```
 
-- `apps/api/app/main.py`
-- `apps/api/app/schemas.py`
-- `apps/api/app/services/sigaa_login_service.py`
-- `apps/api/test_student_login_persistence.py`
-- `apps/api/test_sigaa_sync_service.py`
+## Verification
 
-## Self-Review
+The full API test suite passed:
 
-- Student creation happens after `_enrolled.json` is read, so stored subjects match the
-  final response subjects and existing course normalization behavior is unchanged.
-- The persisted profile ID comes from `upsert_student`, preserving the ID on repeat logins.
-- The service initializes the store defensively for direct service callers that bypass
-  FastAPI startup, while startup still initializes the schema as required.
-- No changes were made to `.env.example` or `token_limits.json`.
-- This report is not included in the Task 4 commit.
+```text
+python -m pytest apps/api -q
+148 passed, 1 skipped, 65 warnings in 61.69s
+```
+
+Warnings are existing dependency/application deprecations and did not cause failures.
+
+## Git Hygiene
+
+Only these Task 4 files were staged and committed:
+
+- `apps/api/app/services/learning_store.py`
+- `apps/api/test_learning_analytics_evidence.py`
+
+The existing changes to `token_limits.json` and `.superpowers/sdd` files were not staged.
+
+## Commit
+
+Commit message: `feat: expose persisted analytics evidence queries`
+

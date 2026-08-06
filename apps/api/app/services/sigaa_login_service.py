@@ -81,6 +81,57 @@ def normalize_sigaa_course_title(title: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+def _load_mapped_professor_subjects(user_id: str) -> list[str]:
+    path = DATA_DIR / "professor_subjects.json"
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        logger.warning("Falha ao carregar professor_subjects.json para login dev")
+        return []
+    subjects = data.get(user_id.lower(), [])
+    if not isinstance(subjects, list):
+        return []
+    return [str(subject).strip() for subject in subjects if str(subject).strip()]
+
+
+def _is_dev_teacher_login(username: str, password: str, mode: str) -> bool:
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    if app_env in {"prod", "production"} or mode != "login":
+        return False
+    dev_user = os.getenv("DEV_TEACHER_USER", "professor.teste").strip().lower()
+    dev_password = os.getenv("DEV_TEACHER_PASSWORD", "teste123")
+    return bool(dev_user and username.lower() == dev_user and password == dev_password)
+
+
+def _run_dev_teacher_login(user_id: str, username: str) -> Dict[str, Any]:
+    courses = _load_mapped_professor_subjects(username)
+    if not courses:
+        raise HTTPException(
+            status_code=500,
+            detail="Professor de teste sem materias cadastradas em professor_subjects.json.",
+        )
+
+    ensure_login_subject_dirs(user_id, courses)
+    invalidate_user(user_id)
+    learning_store.init_learning_store()
+    student = learning_store.upsert_student(
+        student_id=user_id,
+        sigaa_user_id=username,
+        name=os.getenv("DEV_TEACHER_NAME", "Professor Teste"),
+        role="teacher",
+        subjects=courses,
+    )
+    return {
+        "user_name": student["name"],
+        "courses": courses,
+        "role": "teacher",
+        "profile_id": student["profile_id"],
+        "dev_login": True,
+    }
+
+
 def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, Any]:
     """
     Executa sigaa_sync.js em modo login para validar credenciais e listar matérias.
@@ -97,6 +148,9 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
     sigaa_url = _clean_arg(body.url) or "https://sigaa.ufpb.br"
     username = _clean_arg(body.username)
     user_id = _clean_arg(body.user_id)
+    if _is_dev_teacher_login(username, body.password, mode):
+        return _run_dev_teacher_login(user_id, username)
+
     node_cmd = _resolve_node_binary()
     script_arg = str(script_path)
     data_dir_arg = str(DATA_DIR)

@@ -32,6 +32,11 @@ def _seed(tmp_path):
         lumia_version="test-version",
         trace_id="trace-1",
         timestamp=1000,
+        dok_source="groq",
+        dok_methodology_version="test_methodology",
+        dok_prompt_version="dok_prompt_v1",
+        dok_classifier_model="llama-test",
+        dok_rationale="Pergunta pede definicao direta, sem etapas de aplicacao.",
         interaction_type="academic",
         learning_eligible=True,
     )
@@ -76,7 +81,122 @@ def test_teacher_dashboard_is_restricted_to_canonical_subject(monkeypatch, tmp_p
     assert body["totals"]["academic_interactions"] == 1
 
 
-def test_teacher_report_endpoint_returns_profile_report(monkeypatch, tmp_path):
+def test_teacher_routes_expose_confidence_and_dok_metadata(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    monkeypatch.setattr(
+        "app.services.professor_service.is_professor_of",
+        lambda user_id, subject=None: user_id == "dorgival.netto",
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{
+            "raw_subject": "MODELAGEM_DE_DADOS",
+            "subject_key": "MODELAGEM_DE_DADOS",
+            "subject_ref": "MODELAGEM_DE_DADOS",
+            "display_name": "Modelagem De Dados",
+            "sigaa_code": None,
+            "class_section": None,
+        }],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+
+    client = TestClient(app)
+    dashboard_response = client.get("/analytics/dashboard", headers=_bearer("dorgival.netto"))
+    subject_response = client.get(
+        "/analytics/subjects/MODELAGEM_DE_DADOS",
+        headers=_bearer("dorgival.netto"),
+    )
+
+    assert dashboard_response.status_code == 200
+    assert subject_response.status_code == 200
+    dashboard = dashboard_response.json()
+    subject = subject_response.json()
+    assert dashboard["totals"]["average_confidence"] == 0.8
+    assert dashboard["totals"]["dominant_dok_label"] == "Recuperacao"
+    assert dashboard["totals"]["dominant_dok_description"] == "Lembranca e reconhecimento"
+    assert subject["average_confidence"] == 0.8
+    assert subject["dominant_dok_label"] == "Recuperacao"
+    assert subject["dominant_dok_description"] == "Lembranca e reconhecimento"
+
+
+def test_subject_route_exposes_question_evidence_with_rationale(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    monkeypatch.setattr(
+        "app.services.professor_service.is_professor_of",
+        lambda user_id, subject=None: user_id == "dorgival.netto",
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{
+            "raw_subject": "MODELAGEM_DE_DADOS",
+            "subject_key": "MODELAGEM_DE_DADOS",
+            "subject_ref": "MODELAGEM_DE_DADOS",
+            "display_name": "Modelagem De Dados",
+            "sigaa_code": None,
+            "class_section": None,
+        }],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+
+    response = TestClient(app).get(
+        "/analytics/subjects/MODELAGEM_DE_DADOS",
+        headers=_bearer("dorgival.netto"),
+    )
+
+    assert response.status_code == 200
+    evidence = response.json()["question_evidence"]
+    assert len(evidence) == 1
+    item = evidence[0]
+    assert item["timestamp"] == 1000.0
+    assert item["student_id"] == "lucasllira87"
+    assert item["student_name"] == "Lucas"
+    assert item["question"] == "O que e entidade?"
+    assert item["discipline"] == "MODELAGEM_DE_DADOS"
+    assert item["course_topic"] == "Entidades"
+    assert item["theme"] == "Entidades"
+    assert item["dok_level"] == 1
+    assert item["dok_confidence"] == 0.8
+    assert item["dok_source"] == "groq"
+    assert item["dok_methodology_version"] == "test_methodology"
+    assert item["dok_classifier_model"] == "llama-test"
+    assert item["dok_prompt_version"] == "dok_prompt_v1"
+    assert item["dok_rationale"] == "Pergunta pede definicao direta, sem etapas de aplicacao."
+    assert item["lumia_version"] == "test-version"
+    assert item["trace_id"] == "trace-1"
+
+
+def test_subject_export_route_returns_attachment(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    monkeypatch.setattr(
+        "app.services.professor_service.is_professor_of",
+        lambda user_id, subject=None: user_id == "dorgival.netto",
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{
+            "raw_subject": "MODELAGEM_DE_DADOS",
+            "subject_key": "MODELAGEM_DE_DADOS",
+            "subject_ref": "MODELAGEM_DE_DADOS",
+            "display_name": "Modelagem De Dados",
+            "sigaa_code": None,
+            "class_section": None,
+        }],
+    )
+    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
+
+    response = TestClient(app).get(
+        "/analytics/subjects/MODELAGEM_DE_DADOS/export",
+        headers=_bearer("dorgival.netto"),
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/json")
+    assert "attachment" in response.headers["content-disposition"]
+    assert response.json()["subject"]["subject_key"] == "MODELAGEM_DE_DADOS"
+    assert response.json()["question_evidence"][0]["dok_rationale"]
+
+
+def test_teacher_cannot_access_student_report_endpoint(monkeypatch, tmp_path):
     student = _seed(tmp_path)
     monkeypatch.setattr(
         "app.services.professor_service.is_professor_of",
@@ -86,28 +206,32 @@ def test_teacher_report_endpoint_returns_profile_report(monkeypatch, tmp_path):
         "app.services.professor_service.get_professor_subject_refs",
         lambda user_id: [{"raw_subject": "MODELAGEM_DE_DADOS", "subject_key": "MODELAGEM_DE_DADOS", "display_name": "Modelagem De Dados", "sigaa_code": None, "class_section": None}],
     )
-    monkeypatch.setattr("app.services.learning_analytics_service.time.time", lambda: 1001.0)
-    monkeypatch.setattr(
-        "app.services.pedagogical_summary_service.generate_pedagogical_summary",
-        lambda report_data: {
-            "summary_text": "Resumo pedagogico",
-            "summary_model": "test-model",
-            "summary_prompt_version": "pedagogical_summary_prompt_v1",
-            "summary_prompt_hash": "prompt-hash",
-            "status": "success",
-            "error_message": None,
-        },
-    )
 
     response = TestClient(app).get(
         f"/analytics/subjects/MODELAGEM_DE_DADOS/students/{student['profile_id']}/report",
         headers=_bearer("dorgival.netto"),
     )
 
-    assert response.status_code == 200
-    body = response.json()
-    assert body["student"]["profile_id"] == student["profile_id"]
-    assert body["summary"]["summary_text"] == "Resumo pedagogico"
+    assert response.status_code == 404
+
+
+def test_teacher_cannot_list_students_for_subject(monkeypatch, tmp_path):
+    _seed(tmp_path)
+    monkeypatch.setattr(
+        "app.services.professor_service.is_professor_of",
+        lambda user_id, subject=None: user_id == "dorgival.netto",
+    )
+    monkeypatch.setattr(
+        "app.services.professor_service.get_professor_subject_refs",
+        lambda user_id: [{"raw_subject": "MODELAGEM_DE_DADOS", "subject_key": "MODELAGEM_DE_DADOS", "display_name": "Modelagem De Dados", "sigaa_code": None, "class_section": None}],
+    )
+
+    response = TestClient(app).get(
+        "/analytics/subjects/MODELAGEM_DE_DADOS/students",
+        headers=_bearer("dorgival.netto"),
+    )
+
+    assert response.status_code == 404
 
 
 def test_authorized_teacher_gets_bad_request_for_invalid_subject_path_component(monkeypatch, tmp_path):
