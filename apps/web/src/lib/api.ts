@@ -53,6 +53,9 @@ export interface AnalyticsSubject {
   dok_distribution?: Record<string, number>;
   dok_percentages?: Record<string, number>;
   dominant_dok_level?: number | null;
+  dominant_dok_label?: string | null;
+  dominant_dok_description?: string | null;
+  average_confidence?: number | null;
   cognitive_progression?: CognitiveProgression;
   dominant_themes?: Array<{ theme: string; count: number; average_dok: number; average_confidence: number }>;
   last_interaction_at?: number | null;
@@ -78,76 +81,257 @@ export interface ActivityMetrics {
 export interface AnalyticsDashboard {
   analytics_version: string;
   period_days: number;
-  totals: { subjects: number; students: number; academic_interactions: number };
+  totals: {
+    subjects: number;
+    students: number;
+    academic_interactions: number;
+    dominant_dok_level?: number | null;
+    dominant_dok_label?: string | null;
+    dominant_dok_description?: string | null;
+    average_confidence?: number | null;
+  };
   subjects: AnalyticsSubject[];
   generated_at: number;
 }
 
-export interface AnalyticsStudent {
-  profile_id: string;
-  student_id: string;
-  name: string;
-  academic_interactions: number;
+export interface SubjectTheme {
+  theme: string;
+  count: number;
+  average_dok: number;
+  average_confidence: number;
+  last_access_at: number;
   dok_distribution: Record<string, number>;
-  last_interaction_at: number;
+  dok_percentages: Record<string, number>;
 }
 
-export interface PedagogicalReport {
+export interface SubjectActivityPoint {
+  date: string;
+  academic_interactions: number;
+}
+
+export interface SubjectDOKTimelinePoint {
+  date: string;
+  academic_interactions: number;
+  average_dok: number;
+  average_confidence: number;
+  dok_distribution: Record<string, number>;
+}
+
+export interface StudentDOKHistory {
+  profile_id: string;
+  student_id: string;
+  student_name: string;
+  academic_interactions: number;
+  average_dok: number;
+  average_confidence: number;
+  dok_trend: Array<{
+    interaction_id: string;
+    timestamp: number;
+    dok_level: number;
+    dok_confidence: number;
+    theme?: string | null;
+  }>;
+}
+
+export interface RAGEvidence {
+  source?: string | null;
+  score?: number | null;
+  text?: string | null;
+}
+
+export interface QuestionEvidence {
+  interaction_id: string;
+  timestamp: number;
+  student_id: string;
+  student_name: string;
+  question: string;
+  discipline?: string | null;
+  course_unit?: string | null;
+  course_topic?: string | null;
+  material_used?: string[] | null;
+  rag_sources?: string[];
+  rag_retrieved_document_count?: number | null;
+  rag_top_score?: number | null;
+  rag_evidence?: RAGEvidence[];
+  theme?: string | null;
+  dok_level: number;
+  dok_confidence: number;
+  dok_source?: string | null;
+  dok_methodology_version?: string | null;
+  dok_classifier_model?: string | null;
+  dok_prompt_version?: string | null;
+  dok_rationale?: string | null;
+  lumia_version?: string | null;
+  answer_model?: string | null;
+  provider?: string | null;
+  temperature?: number | null;
+  trace_id?: string | null;
+  classification_time_seconds?: number | null;
+  total_response_time_seconds?: number | null;
+  rag_retrieval_time_seconds?: number | null;
+  estimated_total_tokens?: number | null;
+}
+
+export interface SubjectAnalytics {
   analytics_version: string;
-  report_trace_id: string;
-  student: { profile_id: string; student_id: string; name: string };
   subject: AnalyticsSubject;
   period_days: number;
-  evidence: { source_interaction_count: number; source_interaction_hash: string; period_start: number; period_end: number };
+  academic_interactions: number;
+  students: number;
   dok_distribution: Record<string, number>;
   dok_percentages: Record<string, number>;
   dominant_dok_level: number | null;
+  dominant_dok_label?: string | null;
+  dominant_dok_description?: string | null;
+  average_confidence?: number | null;
   cognitive_progression: CognitiveProgression;
-  dok_trend: Array<{ interaction_id: string; timestamp: number; dok_level: number; dok_confidence: number; theme?: string | null }>;
-  themes: Array<{
-    theme: string;
-    count: number;
-    average_dok: number;
-    average_confidence: number;
-    last_access_at: number;
-    dok_distribution: Record<string, number>;
-    dok_percentages: Record<string, number>;
-  }>;
-  activity: Array<{ date: string; academic_interactions: number }>;
+  themes: SubjectTheme[];
+  activity: SubjectActivityPoint[];
   activity_metrics: ActivityMetrics;
-  cognitive_profile: {
-    total_interactions: number;
-    average_dok: number;
-    high_dok_ratio: number;
-    low_dok_ratio: number;
-    dominant_dok_level: number | null;
-    dok_percentages: Record<string, number>;
-  };
+  dok_timeline: SubjectDOKTimelinePoint[];
+  student_dok_history: StudentDOKHistory[];
   alerts: Array<{ type: string; severity: string; message: string }>;
-  summary?: { summary_text?: string | null; status: string; summary_model?: string | null; summary_prompt_version?: string | null; summary_prompt_hash?: string | null; error_message?: string | null };
-  cache_status?: "hit" | "miss" | "rebuilt";
-  generated_at?: number;
+  question_evidence: QuestionEvidence[];
+  generated_at: number;
 }
 
 export function fetchAnalyticsDashboard(period: string): Promise<AnalyticsDashboard> {
   return getJson<AnalyticsDashboard>(`/analytics/dashboard?period=${encodeURIComponent(period)}`);
 }
 
-export function fetchAnalyticsStudents(subjectRef: string, period: string): Promise<{ students: AnalyticsStudent[] }> {
-  return getJson<{ students: AnalyticsStudent[] }>(
-    `/analytics/subjects/${encodeURIComponent(subjectRef)}/students?period=${encodeURIComponent(period)}`
+export function fetchSubjectAnalytics(subjectRef: string, period: string): Promise<SubjectAnalytics> {
+  return getJson<SubjectAnalytics>(
+    `/analytics/subjects/${encodeURIComponent(subjectRef)}?period=${encodeURIComponent(period)}`
   );
 }
 
-export function fetchPedagogicalReport(subjectRef: string, profileId: string, period: string): Promise<PedagogicalReport> {
-  return getJson<PedagogicalReport>(
-    `/analytics/subjects/${encodeURIComponent(subjectRef)}/students/${encodeURIComponent(profileId)}/report?period=${encodeURIComponent(period)}`
+export async function exportSubjectAnalytics(subjectRef: string, period: string): Promise<void> {
+  const response = await fetch(
+    `/analytics/subjects/${encodeURIComponent(subjectRef)}/export?period=${encodeURIComponent(period)}`,
+    { headers: getAuthHeaders(false) }
   );
+  if (!response.ok) {
+    throw new Error(response.status === 403 ? "Acesso restrito." : `Erro ${response.status}`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `analytics-${subjectRef}-${period}d.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
-export function rebuildPedagogicalReport(subjectRef: string, profileId: string, period: string): Promise<PedagogicalReport> {
-  return getJson<PedagogicalReport>(
-    `/analytics/subjects/${encodeURIComponent(subjectRef)}/students/${encodeURIComponent(profileId)}/report/rebuild?period=${encodeURIComponent(period)}`,
-    { method: "POST" }
+export interface BenchmarkRunInfo {
+  run_id: string;
+  benchmark_version: string;
+  model: string;
+  methodology_version: string;
+  prompt_version: string;
+  lumia_version: string;
+  timestamp: number;
+  duration_seconds: number;
+  dataset_hash?: string | null;
+  git_commit?: string | null;
+}
+
+export interface BenchmarkMetrics {
+  total_cases: number;
+  classifiable_cases: number;
+  evaluated_cases: number;
+  correct_cases: number;
+  accuracy: number;
+  macro_f1: number;
+  weighted_f1: number;
+  coverage: number;
+  per_dok: Record<string, { precision: number; recall: number; f1: number; support: number }>;
+  confusion_matrix: { labels: number[]; matrix: number[][] };
+  normalized_confusion_matrix?: { labels: number[]; matrix: number[][] };
+  comparison_summary: {
+    exact: number;
+    underestimated: number;
+    overestimated: number;
+    uncovered: number;
+  };
+  confidence_calibration: Record<string, { total: number; correct: number; accuracy: number }>;
+}
+
+export interface BenchmarkErrorAnalysis {
+  total_errors: number;
+  by_subject: Record<string, number>;
+  by_expected_dok: Record<string, number>;
+  by_predicted_dok: Record<string, number>;
+  by_topic: Record<string, number>;
+  by_category: Record<string, number>;
+  by_strategy: Record<string, number>;
+  by_verb: Record<string, number>;
+  low_confidence_errors: number;
+  insufficient_context_errors: number;
+}
+
+export interface BenchmarkResult {
+  case_id: string;
+  question: string;
+  category: string;
+  classification_status: string;
+  expected_dok: number | null;
+  predicted_dok: number | null;
+  confidence: number;
+  classification_source: string;
+  rationale: string;
+  expected_rationale: string;
+  execution_time: number;
+  trace_id: string;
+  correct: boolean;
+  difference: number | null;
+  comparison: "exact" | "underestimated" | "overestimated" | "inconclusive";
+}
+
+export interface BenchmarkReport {
+  run: BenchmarkRunInfo;
+  metrics: BenchmarkMetrics;
+  error_analysis: BenchmarkErrorAnalysis;
+  results: BenchmarkResult[];
+}
+
+export interface BenchmarkRunSummary extends BenchmarkRunInfo {
+  metrics: BenchmarkMetrics;
+  error_analysis: BenchmarkErrorAnalysis;
+}
+
+export interface BenchmarkRunList {
+  runs: BenchmarkRunSummary[];
+}
+
+export interface BenchmarkComparison {
+  base_run: BenchmarkRunInfo;
+  candidate_run: BenchmarkRunInfo;
+  metric_deltas: Record<string, number>;
+  changed_cases: Array<{
+    case_id: string;
+    base_predicted_dok: number | null;
+    candidate_predicted_dok: number | null;
+    base_correct: boolean;
+    candidate_correct: boolean;
+  }>;
+}
+
+export function fetchLatestBenchmarkRun(): Promise<BenchmarkReport> {
+  return getJson<BenchmarkReport>("/api/benchmark/runs/latest");
+}
+
+export function fetchBenchmarkRuns(): Promise<BenchmarkRunList> {
+  return getJson<BenchmarkRunList>("/api/benchmark/runs");
+}
+
+export function fetchBenchmarkRun(runId: string): Promise<BenchmarkReport> {
+  return getJson<BenchmarkReport>(`/api/benchmark/runs/${encodeURIComponent(runId)}`);
+}
+
+export function compareBenchmarkRuns(baseRunId: string, candidateRunId: string): Promise<BenchmarkComparison> {
+  return getJson<BenchmarkComparison>(
+    `/api/benchmark/runs/compare?base_run_id=${encodeURIComponent(baseRunId)}&candidate_run_id=${encodeURIComponent(candidateRunId)}`
   );
 }

@@ -85,6 +85,38 @@ def test_sigaa_login_parses_teacher_role(monkeypatch):
     assert isinstance(result["profile_id"], str)
 
 
+def test_dev_teacher_login_uses_professor_subject_mapping_without_sigaa(monkeypatch, tmp_path):
+    (tmp_path / "professor_subjects.json").write_text(
+        '{"professor.teste": ["CALCULO_I", "INTRODUCAO_A_PROGRAMACAO"]}',
+        encoding="utf-8",
+    )
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError("SIGAA subprocess should not run for dev teacher login")
+
+    monkeypatch.setattr(sigaa_login_service, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(sigaa_login_service.subprocess, "run", fail_run)
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEV_TEACHER_USER", "professor.teste")
+    monkeypatch.setenv("DEV_TEACHER_PASSWORD", "teste123")
+
+    body = SigaaLoginRequest(
+        user_id="professor.teste",
+        username="professor.teste",
+        password="teste123",
+        url="https://sigaa.ufpb.br",
+        institution="UFPB",
+    )
+
+    result = sigaa_login_service.run_sigaa_login(body, mode="login")
+
+    assert result["user_name"] == "Professor Teste"
+    assert result["courses"] == ["CALCULO_I", "INTRODUCAO_A_PROGRAMACAO"]
+    assert result["role"] == "teacher"
+    assert (tmp_path / "professor.teste" / "_enrolled.json").exists()
+    assert isinstance(result["profile_id"], str)
+
+
 def test_sigaa_login_removes_academic_period_from_courses(monkeypatch):
     def fake_run(cmd, **kwargs):
         return subprocess.CompletedProcess(

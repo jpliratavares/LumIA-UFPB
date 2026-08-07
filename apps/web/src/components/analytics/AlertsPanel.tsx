@@ -1,5 +1,4 @@
 import { AlertCircle, AlertTriangle, Info } from "lucide-react";
-import type { PedagogicalReport } from "@/lib/api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 const severityStyles: Record<string, { icon: typeof Info; className: string; label: string }> = {
@@ -9,7 +8,7 @@ const severityStyles: Record<string, { icon: typeof Info; className: string; lab
 };
 
 export function AlertsPanel({ alerts }: {
-  alerts: PedagogicalReport["alerts"];
+  alerts: Array<{ type: string; severity: string; message: string }>;
 }) {
   if (alerts.length === 0) {
     return <p className="text-sm text-muted-foreground">Nenhum alerta pedagogico identificado neste periodo.</p>;

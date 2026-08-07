@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LumIA DOK Benchmark Case",
+  "type": "object",
+  "required": [
+    "case_id",
+    "question",
+    "subject",
+    "topic",
+    "context",
+    "expected_dok",
+    "expected_rationale",
+    "classification_status",
+    "source",
+    "synthetic",
+    "human_validated",
+    "observations",
+    "difficulty",
+    "tags"
+  ],
+  "properties": {
+    "case_id": { "type": "string" },
+    "question": { "type": "string" },
+    "subject": { "type": "string" },
+    "topic": { "type": "string" },
+    "context": { "type": "string" },
+    "expected_dok": { "type": ["integer", "null"], "enum": [1, 2, 3, 4, null] },
+    "expected_rationale": { "type": "string" },
+    "classification_status": {
+      "type": "string",
+      "enum": ["classifiable", "ambiguous", "compound", "insufficient_context", "adversarial"]
+    },
+    "source": {
+      "type": "object",
+      "required": ["article"],
+      "properties": {
+        "article": { "type": "string" },
+        "page": { "type": ["integer", "string", "null"] },
+        "status": { "type": "string" },
+        "methodology_reference": { "type": "string" }
+      }
+    },
+    "synthetic": { "type": "boolean" },
+    "human_validated": { "type": "boolean" },
+    "observations": { "type": "string" },
+    "difficulty": { "type": "string", "enum": ["low", "medium", "high"] },
+    "tags": { "type": "array", "items": { "type": "string" } }
+  }
+}

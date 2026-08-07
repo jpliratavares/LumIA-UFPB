@@ -74,6 +74,8 @@ async def analyze_question(
             "dok_methodology_version": dok.methodology_version,
             "dok_prompt_version": dok.prompt_version,
             "dok_classifier_model": dok.classifier_model,
+            "dok_provider": "Groq" if dok.source == "groq" else ("Fallback" if dok.source == "heuristic" else dok.source),
+            "dok_temperature": 0.1 if dok.source == "groq" else None,
             "prompt_type": prompt_type,
             "interaction_type": semantics.kind,
         },

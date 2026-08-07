@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => ({
 
     proxy: {
       "/admin": process.env.VITE_API_TARGET ?? "http://localhost:8000",
+      "/analytics": process.env.VITE_API_TARGET ?? "http://localhost:8000",
       "/api": process.env.VITE_API_TARGET ?? "http://localhost:8000",
       "/chat": process.env.VITE_API_TARGET ?? "http://localhost:8000",
       "/preindex": process.env.VITE_API_TARGET ?? "http://localhost:8000",

@@ -1,4 +1,6 @@
 import subprocess
+import sys
+import types
 
 from fastapi.testclient import TestClient
 
@@ -61,3 +63,32 @@ def test_sigaa_login_rejects_user_id_that_differs_from_authenticated_username(mo
 
     assert response.status_code == 400
     assert calls == []
+
+
+def test_dev_teacher_login_does_not_start_background_sigaa_sync(monkeypatch):
+    def fail_sync(*args, **kwargs):
+        raise AssertionError("dev teacher login should not start SIGAA sync")
+
+    fake_sync_module = types.SimpleNamespace(sync_service=types.SimpleNamespace(start_sync=fail_sync))
+    monkeypatch.setitem(sys.modules, "sigaa_sync_service", fake_sync_module)
+
+    def fake_login(body, mode):
+        return {
+            "user_name": "Professor Teste",
+            "courses": ["CALCULO_I"],
+            "role": "teacher",
+            "profile_id": "profile-professor-teste",
+            "dev_login": True,
+        }
+
+    monkeypatch.setattr(app_main, "run_sigaa_login", fake_login)
+    response = app_main.sigaa_login(
+        SigaaLoginRequest(
+            user_id="professor.teste",
+            username="professor.teste",
+            password="teste123",
+        )
+    )
+
+    assert response.role == "teacher"
+    assert response.subjects == ["CALCULO_I"]

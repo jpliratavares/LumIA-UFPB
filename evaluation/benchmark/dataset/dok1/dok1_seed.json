@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "DOK1-001",
+      "question": "O que e uma derivada?",
+      "subject": "CALCULO_I",
+      "topic": "Derivadas",
+      "context": "Pergunta introdutoria de revisao conceitual apos aula expositiva sobre taxa de variacao.",
+      "expected_dok": 1,
+      "expected_rationale": "Exige recuperacao direta de uma definicao, sem comparacao, procedimento ou justificativa propria.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "low",
+      "tags": ["definition", "mathematics", "recall"]
+    }
+  ]
+}

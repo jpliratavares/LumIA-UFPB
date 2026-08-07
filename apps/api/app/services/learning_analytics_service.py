@@ -109,6 +109,7 @@ class LearningAnalyticsService:
     def build_dashboard(self, user_id: str, period_days: int = 30) -> dict:
         subjects = self.get_authorized_subjects(user_id)
         subject_summaries = []
+        all_interactions = []
         total_interactions = 0
         profile_ids: set[str] = set()
         for subject in subjects:
@@ -117,9 +118,16 @@ class LearningAnalyticsService:
                 period_days,
                 respect_sigaa_scope=not self._is_admin(user_id),
             )
+            all_interactions.extend(interactions)
             total_interactions += len(interactions)
             profile_ids.update(interaction["profile_id"] for interaction in interactions)
             subject_summaries.append(self._subject_summary(subject, interactions, period_days))
+        subject_summaries.sort(
+            key=lambda item: (
+                -int(item.get("academic_interactions") or 0),
+                item.get("display_name") or item.get("subject_key") or "",
+            )
+        )
         return {
             "analytics_version": ANALYTICS_VERSION,
             "period_days": period_days if period_days in VALID_PERIODS else 30,
@@ -127,6 +135,9 @@ class LearningAnalyticsService:
                 "subjects": len(subject_summaries),
                 "students": len(profile_ids),
                 "academic_interactions": total_interactions,
+                "average_confidence": self._average_confidence(all_interactions),
+                "dominant_dok_level": self._cognitive_progression(all_interactions)["dominant_level"],
+                **self._dok_metadata(self._cognitive_progression(all_interactions)["dominant_level"]),
             },
             "subjects": subject_summaries,
             "generated_at": time.time(),
@@ -147,6 +158,8 @@ class LearningAnalyticsService:
             "dok_distribution": dok_counts,
             "dok_percentages": cognitive["percentages"],
             "dominant_dok_level": cognitive["dominant_level"],
+            **self._dok_metadata(cognitive["dominant_level"]),
+            "average_confidence": self._average_confidence(interactions),
             "cognitive_progression": cognitive,
             "dominant_themes": themes,
             "last_interaction_at": max((row["timestamp"] for row in interactions), default=None),
@@ -169,10 +182,16 @@ class LearningAnalyticsService:
             "dok_distribution": self._dok_distribution(interactions),
             "dok_percentages": self._cognitive_progression(interactions)["percentages"],
             "dominant_dok_level": self._cognitive_progression(interactions)["dominant_level"],
+            **self._dok_metadata(self._cognitive_progression(interactions)["dominant_level"]),
+            "average_confidence": self._average_confidence(interactions),
             "cognitive_progression": self._cognitive_progression(interactions),
             "themes": self._themes(interactions),
             "activity": self._activity(interactions),
             "activity_metrics": self._activity_metrics(interactions, period_days),
+            "dok_timeline": self._dok_timeline(interactions),
+            "student_dok_history": self._student_dok_history(interactions),
+            "alerts": self._alerts(interactions),
+            "question_evidence": self._question_evidence(interactions, limit=30),
             "generated_at": time.time(),
         }
 
@@ -331,6 +350,29 @@ class LearningAnalyticsService:
         counts = Counter(str(row["dok_level"]) for row in interactions)
         return {str(level): counts.get(str(level), 0) for level in range(1, 5)}
 
+    def _average_confidence(self, interactions: list[dict]) -> float | None:
+        if not interactions:
+            return None
+        return round(
+            sum(float(row["dok_confidence"]) for row in interactions) / len(interactions),
+            3,
+        )
+
+    def _dok_metadata(self, level: int | None) -> dict:
+        labels = {
+            1: ("Recuperacao", "Lembranca e reconhecimento"),
+            2: ("Predominancia", "Aplicacao de conceitos"),
+            3: ("Analise", "Raciocinio estrategico"),
+            4: ("Extensao", "Investigacao e sintese"),
+        }
+        if level not in labels:
+            return {"dominant_dok_label": None, "dominant_dok_description": None}
+        label, description = labels[level]
+        return {
+            "dominant_dok_label": label,
+            "dominant_dok_description": description,
+        }
+
     def _dok_trend(self, interactions: list[dict]) -> list[dict]:
         return [
             {
@@ -342,6 +384,77 @@ class LearningAnalyticsService:
             }
             for row in sorted(interactions, key=lambda item: (item["timestamp"], item["id"]))
         ]
+
+    def _json_from_metric(self, metric: dict | None, field: str) -> dict:
+        if not metric:
+            return {}
+        try:
+            value = json.loads(metric.get(field) or "{}")
+        except (TypeError, json.JSONDecodeError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def _question_evidence(self, interactions: list[dict], limit: int = 30) -> list[dict]:
+        students = self._student_rows_by_profile()
+        metrics_by_trace_id = learning_store.list_pipeline_metrics_by_trace_ids([
+            row.get("trace_id") for row in interactions if row.get("trace_id")
+        ])
+        evidence = []
+        for row in sorted(
+            interactions,
+            key=lambda item: (item["timestamp"], item["id"]),
+            reverse=True,
+        )[:limit]:
+            student = students.get(row["profile_id"], {})
+            metric = metrics_by_trace_id.get(row.get("trace_id") or "")
+            pipeline_times = self._json_from_metric(metric, "pipeline_times_json")
+            processing_times = self._json_from_metric(metric, "processing_times_json")
+            tokens = self._json_from_metric(metric, "tokens_json")
+            classifier_metadata = self._json_from_metric(metric, "classifier_metadata_json")
+            analysis_metadata = self._json_from_metric(metric, "analysis_metadata_json")
+            rag = analysis_metadata.get("rag") if isinstance(analysis_metadata.get("rag"), dict) else {}
+            evidence.append({
+                "interaction_id": row["interaction_id"],
+                "timestamp": float(row["timestamp"]),
+                "student_id": row["student_id"],
+                "student_name": student.get("name") or row["student_id"],
+                "question": row["question"],
+                "discipline": row.get("subject"),
+                "course_unit": row.get("course_unit"),
+                "course_topic": row.get("theme"),
+                "material_used": rag.get("sources"),
+                "rag_sources": rag.get("sources") or [],
+                "rag_retrieved_document_count": rag.get("retrieved_document_count"),
+                "rag_top_score": rag.get("top_score"),
+                "rag_evidence": rag.get("hits") or [],
+                "theme": row.get("theme"),
+                "dok_level": row["dok_level"],
+                "dok_confidence": row["dok_confidence"],
+                "dok_source": row.get("dok_source"),
+                "dok_methodology_version": row.get("dok_methodology_version"),
+                "dok_classifier_model": row.get("dok_classifier_model"),
+                "dok_prompt_version": row.get("dok_prompt_version"),
+                "dok_rationale": row.get("dok_rationale"),
+                "lumia_version": row.get("lumia_version"),
+                "answer_model": row.get("model"),
+                "provider": classifier_metadata.get("dok_provider") or self._provider_from_source(row.get("dok_source")),
+                "temperature": classifier_metadata.get("dok_temperature"),
+                "trace_id": row.get("trace_id"),
+                "classification_time_seconds": processing_times.get("dok_classification"),
+                "total_response_time_seconds": pipeline_times.get("total"),
+                "rag_retrieval_time_seconds": processing_times.get("retrieval"),
+                "estimated_total_tokens": tokens.get("total_tokens"),
+            })
+        return evidence
+
+    def _provider_from_source(self, source: str | None) -> str | None:
+        labels = {
+            "groq": "Groq",
+            "heuristic": "Fallback",
+            "legacy": "Legado",
+            "test": "Teste",
+        }
+        return labels.get(source or "")
 
     def _themes(self, interactions: list[dict]) -> list[dict]:
         grouped: dict[str, list[dict]] = defaultdict(list)
@@ -372,6 +485,41 @@ class LearningAnalyticsService:
             {"date": day, "academic_interactions": len(rows)}
             for day, rows in sorted(by_day.items())
         ]
+
+    def _dok_timeline(self, interactions: list[dict]) -> list[dict]:
+        by_day: dict[str, list[dict]] = defaultdict(list)
+        for row in interactions:
+            day = time.strftime("%Y-%m-%d", time.localtime(float(row["timestamp"])))
+            by_day[day].append(row)
+        return [
+            {
+                "date": day,
+                "academic_interactions": len(rows),
+                "average_dok": round(sum(row["dok_level"] for row in rows) / len(rows), 2),
+                "average_confidence": round(sum(float(row["dok_confidence"]) for row in rows) / len(rows), 2),
+                "dok_distribution": self._dok_distribution(rows),
+            }
+            for day, rows in sorted(by_day.items())
+        ]
+
+    def _student_dok_history(self, interactions: list[dict]) -> list[dict]:
+        students = self._student_rows_by_profile()
+        by_profile: dict[str, list[dict]] = defaultdict(list)
+        for row in interactions:
+            by_profile[row["profile_id"]].append(row)
+        histories = []
+        for profile_id, rows in by_profile.items():
+            student = students.get(profile_id, {})
+            histories.append({
+                "profile_id": profile_id,
+                "student_id": student.get("student_id") or rows[0]["student_id"],
+                "student_name": student.get("name") or rows[0]["student_id"],
+                "academic_interactions": len(rows),
+                "average_dok": round(sum(row["dok_level"] for row in rows) / len(rows), 2),
+                "average_confidence": round(sum(float(row["dok_confidence"]) for row in rows) / len(rows), 2),
+                "dok_trend": self._dok_trend(rows),
+            })
+        return sorted(histories, key=lambda item: (-item["academic_interactions"], item["student_name"]))
 
     def _activity_metrics(self, interactions: list[dict], period_days: int) -> dict:
         timestamps = sorted(float(row["timestamp"]) for row in interactions)

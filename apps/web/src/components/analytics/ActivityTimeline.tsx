@@ -1,5 +1,5 @@
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import type { PedagogicalReport } from "@/lib/api";
+import type { ActivityMetrics, SubjectActivityPoint } from "@/lib/api";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 
 const chartConfig = {
@@ -7,8 +7,8 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export function ActivityTimeline({ activity, metrics }: {
-  activity: PedagogicalReport["activity"];
-  metrics: PedagogicalReport["activity_metrics"];
+  activity: SubjectActivityPoint[];
+  metrics: ActivityMetrics;
 }) {
   return (
     <div className="space-y-3">

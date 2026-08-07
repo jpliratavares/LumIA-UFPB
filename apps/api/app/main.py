@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.config import ALLOWED_ORIGINS
-from app.routes import chat, health, admin, admin_tokens, sigaa, analytics
+from app.routes import chat, health, admin, admin_tokens, sigaa, analytics, benchmark
 from app.security import create_token, validate_path_component
 from app.schemas import SigaaLoginRequest, LoginResponse
 from app.services import learning_store
@@ -45,6 +45,7 @@ app.include_router(admin.router)
 app.include_router(admin_tokens.router)
 app.include_router(sigaa.router)
 app.include_router(analytics.router)
+app.include_router(benchmark.router)
 
 
 @app.on_event("startup")
@@ -85,19 +86,20 @@ def sigaa_login(body: SigaaLoginRequest):
     courses = result["courses"]
     role = result.get("role", "student")
 
-    # Iniciar sync em background
-    try:
-        from sigaa_sync_service import sync_service
-        sync_service.start_sync(
-            body.user_id,
-            body.username,
-            body.password,
-            body.url,
-            body.institution,
-            mode="sync",
-        )
-    except Exception as e:
-        logger.warning("Sync em background nÃ£o iniciado: %s", e)
+    # Iniciar sync em background apenas para logins SIGAA reais.
+    if not result.get("dev_login"):
+        try:
+            from sigaa_sync_service import sync_service
+            sync_service.start_sync(
+                body.user_id,
+                body.username,
+                body.password,
+                body.url,
+                body.institution,
+                mode="sync",
+            )
+        except Exception as e:
+            logger.warning("Sync em background nÃ£o iniciado: %s", e)
 
     token = create_token(body.user_id)
     return LoginResponse(

@@ -5,3 +5,17 @@ Task 4: complete (commits d23723c..b4d1503, review clean; minor noted: UUID form
 Task 5: complete (commits b4d1503..7e2fd76, review clean; minor noted: token estimates/private helper)
 Task 6: complete (commits 7e2fd76..2689f97, review clean)
 Task 7: complete (commits 2689f97..672ef05, review clean)
+
+## Pedagogical Analytics V1 execution from 978b9e6
+
+Task 1 Analytics V1: complete (commits 978b9e6..11a8a88, review clean; minor noted: mojibake-specific accent replacement)
+Task 2 Analytics V1: complete (commits 11a8a88..6e90187, review clean; minor noted: pre-existing pytest warnings)
+Task 3 Analytics V1: complete (commits 6e90187..ecb9d6a, review clean after fix; minor noted: partial null-bound cache combinations not automated)
+Task 4 Analytics V1: complete (commits ecb9d6a..8ad868e, review clean; minor noted: no explicit limit/hash-order tests)
+Task 5 Analytics V1: complete (commits 8ad868e..3d46f72, review clean after SIGAA section fix)
+Task 6 Analytics V1: complete (commits 3d46f72..658d130, review clean after deep sanitizer/event-loop fix)
+Task 7 Analytics V1: complete (commits 658d130..54448ff, review clean after stable period cache key fixes; doc note: period_start stores period-days discriminator)
+Task 8 Analytics V1: complete (commits 54448ff..5df6cb5, review clean after preserving HTTPException validation errors)
+Task 9 Analytics V1: complete (commits 5df6cb5..57672cd, review clean)
+Task 10 Analytics V1: complete (commits 57672cd..49f68ba, review clean after dependent request guard fix; minor noted: no automated rapid-switch UI test)
+Task 11 Analytics V1: complete (commits 49f68ba..aa3573c, review clean after mandatory period-key wording fix)

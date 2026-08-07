@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "DOK3-001",
+      "question": "Analise duas estrategias de resolucao para o mesmo problema de otimizacao e justifique qual delas e mais adequada.",
+      "subject": "CALCULO_I",
+      "topic": "Otimizacao",
+      "context": "Discussao avaliativa apos os estudantes resolverem problemas de maximos e minimos com restricoes.",
+      "expected_dok": 3,
+      "expected_rationale": "Exige raciocinio estrategico, avaliacao de alternativas e justificativa com criterio matematico.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "high",
+      "tags": ["strategic_reasoning", "justification", "mathematics"]
+    }
+  ]
+}

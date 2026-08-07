@@ -1,52 +1,84 @@
-# Task 5 Report: Chat Pipeline Persistence and Metrics
+# Task 5 Report: LearningAnalyticsService Aggregations
+
+## Status
+
+DONE
+
+## Scope Delivered
+
+- Added `LearningAnalyticsService` and `ANALYTICS_VERSION = "pedagogical_analytics_v1"`.
+- Added canonical teacher-subject authorization for professors and evidence-derived subject discovery for admins.
+- Added dashboard, subject, student-list, and student-report aggregation boundaries.
+- Derived all calculations exclusively from persisted interactions filtered by `learning_store.list_academic_interactions`, which returns only academic and learning-eligible rows.
+- Added deterministic DOK distributions, trends, theme summaries, activity summaries, cognitive profiles, evidence provenance hashes, and alerts.
+- Kept teacher, student, discipline, routes, frontend, and LLM summary behavior out of production scope.
 
 ## TDD Evidence
 
-1. Added `apps/api/test_chat_learning_pipeline.py` before production changes.
-2. RED: `python -m pytest apps/api/test_chat_learning_pipeline.py -q` produced 2 failures because `MessageResponse` did not include `dok_level`.
-3. GREEN: added optional response metadata plus DOK classification, interaction/profile persistence, and pipeline metrics. The focused suite then passed with 2 tests.
-4. Added an error-path assertion that an absent student is lazily created even when the answer model is `GROQ_ERROR`.
-5. RED: the focused suite produced 1 failure because the early return did not create the student.
-6. GREEN: resolved the student after answer generation before the early return. The focused suite again passed with 2 tests.
+1. Added `apps/api/test_learning_analytics_service.py` before creating the service.
+2. RED command: `python -m pytest apps/api/test_learning_analytics_service.py -q`.
+3. RED result: collection failed with `ModuleNotFoundError: No module named 'app.services.learning_analytics_service'`.
+4. Implemented the requested service boundary.
+5. The supplied fixtures use timestamps `1000.0` and `1001.0`; the two period-sensitive tests freeze the service clock at `1001.0` so those exact values fall inside the specified 30-day window.
+6. GREEN command: `python -m pytest apps/api/test_learning_analytics_service.py -q`.
+7. GREEN result: `3 passed`.
 
 ## Verification
 
-- `python -m pytest apps/api/test_chat_learning_pipeline.py -q`: 2 passed.
-- `python -m pytest apps/api/test_chat_persistence.py apps/api/test_learning_store.py apps/api/test_dok_service.py apps/api/test_cognitive_progression_service.py apps/api/test_chat_learning_pipeline.py -q`: 28 passed.
-- The test output includes 5 pre-existing warnings: FastAPI startup-event deprecations and optional binary-extension warnings.
+Command:
 
-## Files Changed
+```powershell
+python -m pytest apps/api/test_learning_analytics_service.py apps/api/test_subject_resolver.py apps/api/test_professor_subject_scope.py -q
+```
 
-- `apps/api/app/routes/chat.py`
-- `apps/api/app/schemas.py`
-- `apps/api/test_chat_learning_pipeline.py`
-- `.superpowers/sdd/task-5-report.md` (this report; intentionally not staged for the Task 5 code commit)
+Result: `10 passed in 0.51s`.
 
-## Self-Review
+Production hardcoding check:
 
-- `MessageResponse` additions are optional, preserving established response fields.
-- DOK, theme, trace ID, timings, interaction, learning profile, and metrics are persisted after answer generation.
-- The existing `GROQ_ERROR` early return remains, now with metadata and a `groq_error` metric record.
-- The route test uses temporary SQLite/chat state and monkeypatches only external LLM/RAG behavior; it does not require ChromaDB, embeddings, Groq, or global data-directory writes.
-- No changes were made to `.env.example` or `token_limits.json`.
+```powershell
+rg -n -i "dorgival|lucasllira87|MODELAGEM_DE_DADOS" apps\api\app
+```
 
-## Reviewer Fixes
+Result: no prohibited production hardcoding found.
+
+## Commit Scope
+
+Only these task implementation files are staged and committed:
+
+- `apps/api/app/services/learning_analytics_service.py`
+- `apps/api/test_learning_analytics_service.py`
+
+`token_limits.json` and all `.superpowers/sdd` files, including this report, remain unstaged.
+
+## Concerns
+
+`git diff --check` reports a pre-existing trailing blank-line warning in the user-modified `.superpowers/sdd/task-4-report.md`. It is unrelated to Task 5 and was not changed.
+
+## Review Fix: SIGAA Section Scope
+
+### Root Cause
+
+`_subject_interactions` received only the canonical `subject_key`, which removed the authorized SIGAA code and class-section information before filtering persisted evidence. As a result, distinct explicit sections with the same canonical key were combined.
 
 ### TDD Evidence
 
-1. Extended the route test before changing production code to require populated token metrics, deterministic route-level DOK classification, `persistence_error` status, and lazy student profile/subjects assertions.
-2. RED: `python -m pytest apps/api/test_chat_learning_pipeline.py -q` produced 2 failures: `tokens_json` lacked `question_tokens`, and a forced interaction persistence failure was recorded as `success`.
-3. GREEN: reused `llm_service._estimate_tokens` to persist question, history, context, prompt, answer, and total token estimates. The route now records `persistence_error` when learning persistence fails after answer generation.
+1. Added `test_dashboard_scopes_sigaa_teacher_subject_to_matching_section` with T01, T02, and simple canonical persisted interactions for a T02 teacher.
+2. RED command: `python -m pytest apps/api/test_learning_analytics_service.py -q`.
+3. RED result: `1 failed, 3 passed`; expected `2` interactions but received `3`.
+4. Updated `_subject_interactions` to retain the authorized subject reference and require matching SIGAA code and class section when the interaction also has both values.
+5. Simple interaction labels without SIGAA metadata continue through canonical-key fallback.
+6. Admin calls disable SIGAA section restriction so all canonical matching evidence remains visible.
+7. GREEN command: `python -m pytest apps/api/test_learning_analytics_service.py -q`.
+8. GREEN result: `4 passed in 0.74s`.
 
 ### Verification
 
-- `python -m pytest apps/api/test_chat_learning_pipeline.py -q`: 3 passed.
-- `python -m pytest apps/api/test_chat_persistence.py apps/api/test_learning_store.py apps/api/test_dok_service.py apps/api/test_cognitive_progression_service.py apps/api/test_chat_learning_pipeline.py -q`: 29 passed.
-- The same 5 existing FastAPI startup-event and optional binary-extension warnings remain.
+```powershell
+python -m pytest apps/api/test_learning_analytics_service.py apps/api/test_subject_resolver.py apps/api/test_professor_subject_scope.py -q
+```
 
-### Fix Self-Review
+Result: `11 passed in 0.68s`.
 
-- Tests patch `app.routes.chat.classify_dok` with a deterministic `DOKClassification`, avoiding configured Groq credentials.
-- Normal-path metrics assert trace ID, success status, elapsed pipeline time, populated token estimates, and DOK/prompt/answer timings.
-- Persistence failures preserve the response and record `persistence_error`; `GROQ_ERROR` retains its dedicated status.
-- Lazy-created students are verified to have a profile ID and the route's authorized subject list.
+### Commit Scope
+
+Only `apps/api/app/services/learning_analytics_service.py` and `apps/api/test_learning_analytics_service.py` are staged for the review-fix commit. `token_limits.json` and `.superpowers/sdd` files remain unstaged.

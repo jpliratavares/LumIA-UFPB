@@ -1,0 +1,81 @@
+name: Benchmark DOK Validation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  api-python-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install API dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r apps/api/requirements.txt pytest
+
+      - name: Run benchmark contract tests
+        run: python -m pytest apps/api/test_benchmark_evaluation.py apps/api/test_dok_service.py -q
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            apps/web/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: apps/web
+
+      - name: Build web
+        run: npm run build
+        working-directory: apps/web
+
+      - name: Lint web
+        run: npm run lint
+        working-directory: apps/web
+
+      - name: Typecheck web
+        run: npm run typecheck
+        working-directory: apps/web
+
+  benchmark-run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install API dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r apps/api/requirements.txt
+
+      - name: Execute benchmark
+        run: python -m evaluation.runner.benchmark_runner --lumia-version ci-manual
+
+      - name: Upload benchmark reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-dok-reports
+          path: |
+            evaluation/reports/latest.json
+            evaluation/reports/runs/**/*

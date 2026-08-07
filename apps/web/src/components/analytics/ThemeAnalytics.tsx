@@ -1,4 +1,4 @@
-import type { PedagogicalReport } from "@/lib/api";
+import type { SubjectTheme } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 
 function formatLastAccess(timestamp: number): string {
@@ -6,7 +6,7 @@ function formatLastAccess(timestamp: number): string {
 }
 
 export function ThemeAnalytics({ themes }: {
-  themes: PedagogicalReport["themes"];
+  themes: SubjectTheme[];
 }) {
   if (themes.length === 0) {
     return <p className="text-sm text-muted-foreground">Nenhum tema identificado no periodo.</p>;

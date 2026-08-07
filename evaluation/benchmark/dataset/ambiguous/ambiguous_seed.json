@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "AMB-001",
+      "question": "Analise isso.",
+      "subject": "CALCULO_I",
+      "topic": "Nao especificado",
+      "context": "Pergunta isolada sem objeto de analise definido.",
+      "expected_dok": null,
+      "expected_rationale": "Nao ha informacao suficiente para distinguir entre acao superficial e raciocinio estrategico.",
+      "classification_status": "ambiguous",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "medium",
+      "tags": ["ambiguous", "underspecified"]
+    }
+  ]
+}
