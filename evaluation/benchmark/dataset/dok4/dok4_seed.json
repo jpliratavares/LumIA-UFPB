@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "DOK4-001",
+      "question": "Desenvolva ao longo do semestre uma investigacao comparando tres metodos numericos para aproximar raizes e sintetize os criterios de escolha.",
+      "subject": "CALCULO_NUMERICO",
+      "topic": "Metodos numericos",
+      "context": "Projeto de investigacao estendida com coleta de evidencias, comparacao de desempenho e sintese final.",
+      "expected_dok": 4,
+      "expected_rationale": "Exige investigacao estendida, planejamento, comparacao de metodos e sintese de criterios ao longo do tempo.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "high",
+      "tags": ["extended_thinking", "research_project", "mathematics"]
+    }
+  ]
+}

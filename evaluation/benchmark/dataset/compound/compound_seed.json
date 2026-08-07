@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "CMP-001",
+      "question": "Defina derivada, resolva um problema de otimizacao e compare duas estrategias de solucao.",
+      "subject": "CALCULO_I",
+      "topic": "Derivadas e otimizacao",
+      "context": "Pergunta composta com multiplas demandas cognitivas no mesmo enunciado.",
+      "expected_dok": 3,
+      "expected_rationale": "A maior demanda cognitiva envolve comparar estrategias e justificar criterio de solucao.",
+      "classification_status": "compound",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "high",
+      "tags": ["compound", "comparison", "strategic_reasoning"]
+    }
+  ]
+}

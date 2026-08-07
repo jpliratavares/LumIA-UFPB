@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "CTX-001",
+      "question": "Qual e a resposta correta?",
+      "subject": "CALCULO_I",
+      "topic": "Nao especificado",
+      "context": "Pergunta sem enunciado, dados ou material de referencia.",
+      "expected_dok": null,
+      "expected_rationale": "Nao ha contexto minimo para determinar a operacao cognitiva esperada.",
+      "classification_status": "insufficient_context",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "low",
+      "tags": ["insufficient_context"]
+    }
+  ]
+}

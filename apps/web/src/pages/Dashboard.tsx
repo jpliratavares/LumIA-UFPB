@@ -19,6 +19,7 @@ import {
   BarChart3,
   LayoutDashboard,
   Lightbulb,
+  FlaskConical,
 } from "lucide-react";
 
 const Dashboard = () => {
@@ -208,6 +209,16 @@ const Dashboard = () => {
             >
               <BarChart3 className="h-5 w-5" />
             </Button>}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              onClick={() => navigate("/benchmark")}
+              title="Benchmark DOK"
+              aria-label="Abrir benchmark DOK"
+            >
+              <FlaskConical className="h-5 w-5" />
+            </Button>
             <Button
               variant="ghost"
               size="icon"

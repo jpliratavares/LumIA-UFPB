@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {
+      "case_id": "DOK2-001",
+      "question": "Explique a diferenca entre limite e derivada usando um exemplo simples.",
+      "subject": "CALCULO_I",
+      "topic": "Limites e derivadas",
+      "context": "Atividade de consolidacao apos aulas sobre limite, taxa media e taxa instantanea.",
+      "expected_dok": 2,
+      "expected_rationale": "Exige explicacao de relacao conceitual e uso de exemplo, mas ainda dentro de procedimento conhecido.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "medium",
+      "tags": ["comparison", "mathematics", "conceptual_explanation"]
+    }
+  ]
+}

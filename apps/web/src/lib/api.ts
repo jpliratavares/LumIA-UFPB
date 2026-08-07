@@ -223,3 +223,115 @@ export async function exportSubjectAnalytics(subjectRef: string, period: string)
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export interface BenchmarkRunInfo {
+  run_id: string;
+  benchmark_version: string;
+  model: string;
+  methodology_version: string;
+  prompt_version: string;
+  lumia_version: string;
+  timestamp: number;
+  duration_seconds: number;
+  dataset_hash?: string | null;
+  git_commit?: string | null;
+}
+
+export interface BenchmarkMetrics {
+  total_cases: number;
+  classifiable_cases: number;
+  evaluated_cases: number;
+  correct_cases: number;
+  accuracy: number;
+  macro_f1: number;
+  weighted_f1: number;
+  coverage: number;
+  per_dok: Record<string, { precision: number; recall: number; f1: number; support: number }>;
+  confusion_matrix: { labels: number[]; matrix: number[][] };
+  normalized_confusion_matrix?: { labels: number[]; matrix: number[][] };
+  comparison_summary: {
+    exact: number;
+    underestimated: number;
+    overestimated: number;
+    uncovered: number;
+  };
+  confidence_calibration: Record<string, { total: number; correct: number; accuracy: number }>;
+}
+
+export interface BenchmarkErrorAnalysis {
+  total_errors: number;
+  by_subject: Record<string, number>;
+  by_expected_dok: Record<string, number>;
+  by_predicted_dok: Record<string, number>;
+  by_topic: Record<string, number>;
+  by_category: Record<string, number>;
+  by_strategy: Record<string, number>;
+  by_verb: Record<string, number>;
+  low_confidence_errors: number;
+  insufficient_context_errors: number;
+}
+
+export interface BenchmarkResult {
+  case_id: string;
+  question: string;
+  category: string;
+  classification_status: string;
+  expected_dok: number | null;
+  predicted_dok: number | null;
+  confidence: number;
+  classification_source: string;
+  rationale: string;
+  expected_rationale: string;
+  execution_time: number;
+  trace_id: string;
+  correct: boolean;
+  difference: number | null;
+  comparison: "exact" | "underestimated" | "overestimated" | "inconclusive";
+}
+
+export interface BenchmarkReport {
+  run: BenchmarkRunInfo;
+  metrics: BenchmarkMetrics;
+  error_analysis: BenchmarkErrorAnalysis;
+  results: BenchmarkResult[];
+}
+
+export interface BenchmarkRunSummary extends BenchmarkRunInfo {
+  metrics: BenchmarkMetrics;
+  error_analysis: BenchmarkErrorAnalysis;
+}
+
+export interface BenchmarkRunList {
+  runs: BenchmarkRunSummary[];
+}
+
+export interface BenchmarkComparison {
+  base_run: BenchmarkRunInfo;
+  candidate_run: BenchmarkRunInfo;
+  metric_deltas: Record<string, number>;
+  changed_cases: Array<{
+    case_id: string;
+    base_predicted_dok: number | null;
+    candidate_predicted_dok: number | null;
+    base_correct: boolean;
+    candidate_correct: boolean;
+  }>;
+}
+
+export function fetchLatestBenchmarkRun(): Promise<BenchmarkReport> {
+  return getJson<BenchmarkReport>("/api/benchmark/runs/latest");
+}
+
+export function fetchBenchmarkRuns(): Promise<BenchmarkRunList> {
+  return getJson<BenchmarkRunList>("/api/benchmark/runs");
+}
+
+export function fetchBenchmarkRun(runId: string): Promise<BenchmarkReport> {
+  return getJson<BenchmarkReport>(`/api/benchmark/runs/${encodeURIComponent(runId)}`);
+}
+
+export function compareBenchmarkRuns(baseRunId: string, candidateRunId: string): Promise<BenchmarkComparison> {
+  return getJson<BenchmarkComparison>(
+    `/api/benchmark/runs/compare?base_run_id=${encodeURIComponent(baseRunId)}&candidate_run_id=${encodeURIComponent(candidateRunId)}`
+  );
+}

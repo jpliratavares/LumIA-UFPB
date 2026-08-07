@@ -12,6 +12,7 @@ import Admin from "./pages/Admin";
 import Analytics from "./pages/Analytics";
 import Backoffice from "./pages/Backoffice";
 import Suggestions from "./pages/Suggestions";
+import Benchmark from "./pages/Benchmark";
 
 const queryClient = new QueryClient();
 
@@ -30,6 +31,7 @@ const App = () => (
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/suggestions" element={<Suggestions />} />
           <Route path="/backoffice" element={<Backoffice />} />
+          <Route path="/benchmark" element={<Benchmark />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

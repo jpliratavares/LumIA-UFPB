@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LumIA DOK Benchmark Run",
+  "type": "object",
+  "required": [
+    "run_id",
+    "benchmark_version",
+    "model",
+    "methodology_version",
+    "prompt_version",
+    "lumia_version",
+    "timestamp",
+    "duration_seconds"
+  ],
+  "properties": {
+    "run_id": { "type": "string" },
+    "benchmark_version": { "type": "string" },
+    "model": { "type": "string" },
+    "methodology_version": { "type": "string" },
+    "prompt_version": { "type": ["string", "null"] },
+    "lumia_version": { "type": "string" },
+    "timestamp": { "type": "number" },
+    "duration_seconds": { "type": "number" },
+    "dataset_hash": { "type": ["string", "null"] },
+    "git_commit": { "type": ["string", "null"] }
+  }
+}
