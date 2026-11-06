@@ -3,7 +3,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -118,9 +118,20 @@ FRONTEND_DIST = PROJECT_ROOT / "apps" / "web" / "dist"
 if FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
+    @app.middleware("http")
+    async def serve_legacy_chat_page(request: Request, call_next):
+        path = request.url.path
+        if (
+            request.method == "GET"
+            and path.startswith("/chat/")
+            and path.count("/") == 2
+            and "text/html" in request.headers.get("accept", "")
+        ):
+            return FileResponse(str(FRONTEND_DIST / "index.html"), headers={"Vary": "Accept"})
+        return await call_next(request)
+
     @app.get("/{path:path}")
     def serve_spa(path: str):
         return FileResponse(str(FRONTEND_DIST / "index.html"))
 else:
     logger.warning("Frontend dist nÃ£o encontrado em %s", FRONTEND_DIST)
-

@@ -46,8 +46,8 @@ jobs:
         run: npm run build
         working-directory: apps/web
 
-      - name: Lint web
-        run: npm run lint
+      - name: Test web
+        run: npm test
         working-directory: apps/web
 
       - name: Typecheck web

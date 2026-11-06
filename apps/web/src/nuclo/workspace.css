@@ -1,0 +1,29 @@
+.workspace-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow-soft);margin:16px 0;padding:clamp(16px,3vw,26px)}
+.workspace-card h2,.workspace-card h3{margin:0 0 12px}
+.workspace-form{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:14px 0}
+.workspace-form label{display:grid;gap:6px;font-size:.86rem;font-weight:650}
+.workspace-form input,.workspace-form select,.topbar-search{background:#fff;border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit;min-height:42px;padding:8px 12px;max-width:100%}
+.workspace-feedback{color:var(--muted);flex-basis:100%;margin:0}
+.workspace-feedback:empty{display:none}
+.workspace-facts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
+.workspace-facts>div{background:var(--canvas);border-radius:8px;min-width:0;padding:10px;overflow-wrap:anywhere}
+.workspace-facts p,.workspace-entry p{margin:4px 0 8px}
+.workspace-entry{border-top:1px solid var(--line);padding:18px 0}
+.workspace-card details{border-bottom:1px solid var(--line);padding:10px 0}
+.workspace-card summary{cursor:pointer;font-weight:650}
+.workspace-table{overflow-x:auto}
+.workspace-table table{border-collapse:collapse;min-width:100%;text-align:left}
+.workspace-table th,.workspace-table td{border-bottom:1px solid var(--line);padding:9px 12px}
+.workspace-table th{color:var(--muted);font-size:.84rem}
+.login-page{min-height:100dvh;display:grid;place-items:center;padding:20px}
+.login-card{width:min(100%,420px);padding:32px}
+.login-card h1{margin:16px 0 5px}
+.login-card form{display:grid}
+.extra-nav{padding:0}
+.sidebar{overflow-y:auto}
+.bubble p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:580px){.workspace-form label{width:100%}.topbar-search{width:125px}.topbar-left>strong{display:none}}
+.answer ul{padding-left:22px;list-style:disc}
+.answer li{white-space:pre-wrap}
+.answer code{background:var(--canvas);border-radius:4px;padding:1px 4px}
+.answer p+p,.answer ul+p,.answer p+ul{margin-top:10px}

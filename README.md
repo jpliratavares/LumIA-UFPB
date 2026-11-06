@@ -1,6 +1,6 @@
-﻿# LumIA Monorepo
+# LumIA Monorepo
 
-LumIA e um assistente academico com backend FastAPI, frontend React e analytics de duvidas com base em perguntas armazenadas no ChromaDB.
+LumIA e um assistente academico com backend FastAPI, frontend Nuclo e analytics de duvidas com base em perguntas armazenadas no ChromaDB.
 
 ## Estrutura
 
@@ -9,7 +9,7 @@ apps/
   api/                  # Backend FastAPI + scripts SIGAA
     app/                # Modulo principal da API
     requirements.txt
-  web/                  # Frontend React/Vite
+  web/                  # Frontend Nuclo/Vite
 
 tools/
   chroma/               # Backup, inspecao, limpeza e clustering das perguntas
@@ -42,9 +42,8 @@ API em `http://localhost:8000`.
 ### 2) Frontend
 
 ```bash
-cd apps/web
-npm install
-npm run dev
+npm ci
+npm run web:dev
 ```
 
 ### 3) ChromaDB (Docker)
