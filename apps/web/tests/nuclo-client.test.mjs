@@ -26,3 +26,11 @@ test('API surfaces the backend error and rejects HTML returned by the SPA fallba
   const html = createApi(() => 'jwt', async () => new Response('<html/>', { headers: { 'Content-Type': 'text/html' } }));
   await assert.rejects(html.json('/subjects'), /JSON/);
 });
+
+test('discipline labels display spaces without changing the source name', async () => {
+  const { subjectLabel } = await import('../src/nuclo/data.ts');
+  const subject = 'ARQUITETURA_DE_COMPUTADORES_I';
+  assert.equal(subjectLabel(subject), 'ARQUITETURA DE COMPUTADORES I');
+  assert.equal(subjectLabel('Cálculo I'), 'Cálculo I');
+  assert.equal(subject, 'ARQUITETURA_DE_COMPUTADORES_I');
+});

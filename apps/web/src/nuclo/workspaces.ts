@@ -1,4 +1,5 @@
 import { client, download } from './api';
+import { subjectLabel } from './data';
 import type { AnalyticsDashboard, SubjectAnalytics, BenchmarkReport, BenchmarkRunList, BenchmarkComparison } from './contracts';
 
 export type Workspace = 'analytics' | 'suggestions' | 'benchmark' | 'admin' | 'backoffice' | 'sigaa-sync';
@@ -112,13 +113,13 @@ function analytics() {
     })));
     detail.replaceChildren();
     if (!data.subjects.length) return;
-    const subjects: [string, string][] = data.subjects.map(row => [row.subject_ref, row.display_name]);
+    const subjects: [string, string][] = data.subjects.map(row => [row.subject_ref, subjectLabel(row.display_name)]);
     output.append(action('Consultar disciplina', [selectField('subject', 'Disciplina', subjects)], async values => {
       const ref = string(values, 'subject');
       const path = '/analytics/subjects/' + segment(ref);
       const report = await client.json<SubjectAnalytics>(path + '?period=' + period);
       detail.replaceChildren(
-        card(report.subject.display_name, facts({
+        card(subjectLabel(report.subject.display_name), facts({
           Interações: report.academic_interactions, Estudantes: report.students,
           'Distribuição DOK': report.dok_distribution, 'Progressão cognitiva': report.cognitive_progression,
         }), action('Exportar relatório', [], () => download(path + '/export?period=' + period, 'analytics-' + period + 'd.json'))),
@@ -156,7 +157,7 @@ function suggestions() {
   return div(action('Buscar intervenções', [selectField('period', 'Período', periods, '30')], async data => {
     const result = await client.json<{ subjects: { subject: string; suggestions: Suggestion[] }[] }>(
       '/admin/analytics/innovation?period=' + string(data, 'period'));
-    output.replaceChildren(...result.subjects.map(item => card(item.subject,
+    output.replaceChildren(...result.subjects.map(item => card(subjectLabel(item.subject),
       ...item.suggestions.map(suggestion => {
         let decision = suggestion.teacher_decision;
         return div({ className: 'workspace-entry' }, h3(suggestion.title), p('Prioridade ' + suggestion.priority),
@@ -230,8 +231,8 @@ function admin() {
         client.json<{ subjects: string[] }>('/admin/subjects'),
         client.json<{ courses: Course[] }>('/api/sigaa/courses'),
       ]);
-      materialOutput.replaceChildren(p(all.subjects.join(' · ') || 'Nenhuma disciplina cadastrada.'),
-        tableRows([['Código SIGAA', row => row.course_id], ['Disciplina', row => row.course_name]], sigaa.courses));
+      materialOutput.replaceChildren(p(all.subjects.map(subjectLabel).join(' · ') || 'Nenhuma disciplina cadastrada.'),
+        tableRows([['Código SIGAA', row => row.course_id], ['Disciplina', row => subjectLabel(row.course_name)]], sigaa.courses));
     }),
     action('Consultar arquivos', [field('subject', 'Disciplina')], async data => {
       const result = await client.json<{ files: FileEntry[] }>('/admin/subjects/' + segment(string(data, 'subject')) + '/files');
@@ -275,7 +276,7 @@ function sync(onSynced: () => void) {
     ]);
     output.replaceChildren(card('Status', facts({
       Estado: status.status, Progresso: status.progress, Mensagem: status.message, Erro: status.error,
-    })), ...data.courses.map(course => card(course.course_name, files(course.files))));
+    })), ...data.courses.map(course => card(subjectLabel(course.course_name), files(course.files))));
     if (status.status === 'running') {
       timer = setTimeout(() => {
         if (location.pathname !== '/sigaa-sync') return;

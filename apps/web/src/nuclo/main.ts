@@ -3,7 +3,7 @@ import 'nuclo';
 import './styles.css';
 import './refinement.css';
 import './workspace.css';
-import type { Subject, Conversation, ChatMessage } from './data';
+import { subjectLabel, type Subject, type Conversation, type ChatMessage } from './data';
 import * as api from './api';
 import { files, workspace, workspaces, type Workspace } from './workspaces';
 
@@ -211,10 +211,10 @@ function pageHeader(title: string, description: string) {
 }
 
 function subjectCards(open: (subject: Subject) => void, limit?: number) {
-  return div({ className: 'subject-grid' }, list(() => subjects.filter(s => matches(s.name)).slice(0, limit), item =>
+  return div({ className: 'subject-grid' }, list(() => subjects.filter(s => matches(subjectLabel(s.name))).slice(0, limit), item =>
     button({ className: 'subject-card', onClick: () => open(item) },
       div({ className: 'subject-card-top' }, span({ className: 'subject-icon ' + item.color }, icon('book')), icon('arrow')),
-      div({ className: 'subject-name' }, item.name),
+      div({ className: 'subject-name' }, subjectLabel(item.name)),
       div({ className: 'subject-meta' }, view === 'materiais' ? 'Consultar materiais' : 'Iniciar uma conversa'))));
 }
 
@@ -225,10 +225,10 @@ function matches(text: string) {
 function conversationList(limit?: number) {
   return div({ className: 'conversation-list' },
     when(() => !dashboardLoading && !conversations.length, p({ className: 'empty' }, 'Você ainda não tem conversas.')),
-    list(() => conversations.filter(item => matches(item.subject + ' ' + item.preview)).slice(0, limit), item =>
+    list(() => conversations.filter(item => matches(subjectLabel(item.subject) + ' ' + item.preview)).slice(0, limit), item =>
       button({ className: 'conversation-row', onClick: () => void openChat(item.chat_id, item.subject) },
         span({ className: 'conversation-icon' }, icon('chat')),
-        span({ className: 'conversation-copy' }, small(item.subject), strong(item.preview || 'Conversa sem título')),
+        span({ className: 'conversation-copy' }, small(subjectLabel(item.subject)), strong(item.preview || 'Conversa sem título')),
         span({ className: 'conversation-time' }, item.updated_at ? new Date(item.updated_at * 1000).toLocaleDateString('pt-BR') : ''),
         icon('chevron'))));
 }
@@ -252,7 +252,7 @@ function home() {
 
 async function loadMaterials(subject: Subject) {
   const request = ++materialRequest;
-  materialSubject = subject.name;
+  materialSubject = subjectLabel(subject.name);
   materialStatus = 'Carregando materiais…';
   materials = null;
   update();
@@ -295,7 +295,7 @@ function assistantMessage(content: string) {
 function chatView() {
   return section({ className: 'view chat-page' },
     div({ className: 'chat-top' }, button({ className: 'back-button', onClick: () => go('conversas') }, icon('back'), 'Conversas'),
-      h1(() => chat.subject || 'Conversa'), p('Tutoria contextualizada por disciplina')),
+      h1(() => subjectLabel(chat.subject) || 'Conversa'), p('Tutoria contextualizada por disciplina')),
     div({ className: 'chat-panel' },
       div({ className: 'chat-messages', 'aria-live': 'polite' },
         when(() => chat.loading, p({ className: 'empty-small' }, 'Carregando conversa…')),
@@ -373,7 +373,7 @@ function app() {
         button({ className: 'icon-button', 'aria-label': 'Fechar', onClick: () => { picker = false; update(); } }, icon('close'))),
       when(() => !subjects.length, p('Nenhuma disciplina disponível.')),
       div({ className: 'picker-list' }, list(() => subjects, subject =>
-        button({ className: 'picker-row', onClick: () => newChat(subject) }, icon('book'), strong(subject.name))))))));
+        button({ className: 'picker-row', onClick: () => newChat(subject) }, icon('book'), strong(subjectLabel(subject.name)))))))));
 }
 
 const root = document.querySelector('#root')!;

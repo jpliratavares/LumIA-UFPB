@@ -16,3 +16,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
 }
+
+export function subjectLabel(name: string): string {
+  return name.replaceAll('_', ' ');
+}
