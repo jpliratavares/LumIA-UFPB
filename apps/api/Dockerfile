@@ -22,6 +22,7 @@ RUN cd /tmp/api-node \
     && cp -a node_modules /app/apps/api/node_modules
 
 COPY apps/api /app/apps/api
+COPY evaluation /app/evaluation
 COPY run.py server.py /app/
 COPY token_limits.json /app/token_limits.json
 

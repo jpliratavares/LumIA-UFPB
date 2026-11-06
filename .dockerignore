@@ -16,3 +16,4 @@ data/_indices
 data/chroma
 backups
 .env
+evaluation/reports/*.sqlite3*
