@@ -35,23 +35,22 @@ jobs:
             package-lock.json
             apps/web/package-lock.json
 
-      - name: Install root dependencies
-        run: npm ci
-
+      # Nuclo is a self-contained frontend with its own package-lock.
+      # Root lock remains tied to the legacy React workspace.
       - name: Install web dependencies
-        run: npm ci
+        run: npm ci --workspaces=false
         working-directory: apps/web
 
       - name: Build web
-        run: npm run build
+        run: npm run build --workspaces=false
         working-directory: apps/web
 
-      - name: Lint web
-        run: npm run lint
+      - name: Test Nuclo API client
+        run: npm test --workspaces=false
         working-directory: apps/web
 
       - name: Typecheck web
-        run: npm run typecheck
+        run: npm run typecheck --workspaces=false
         working-directory: apps/web
 
   benchmark-run:
