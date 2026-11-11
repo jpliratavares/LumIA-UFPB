@@ -99,8 +99,6 @@ export interface RAGEvidence {
 export interface QuestionEvidence {
   interaction_id: string;
   timestamp: number;
-  student_id: string;
-  student_name: string;
   question: string;
   discipline?: string | null;
   course_unit?: string | null;
@@ -118,6 +116,13 @@ export interface QuestionEvidence {
   dok_classifier_model?: string | null;
   dok_prompt_version?: string | null;
   dok_rationale?: string | null;
+  evidence_intent?: string | null;
+  evidence_sufficiency?: string | null;
+  evidence_rationale?: string | null;
+  pedagogical_strategy?: string | null;
+  evidence_version?: string | null;
+  dok_context_source?: string | null;
+  dok_context_messages?: number | null;
   lumia_version?: string | null;
   answer_model?: string | null;
   provider?: string | null;
