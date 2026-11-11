@@ -8,7 +8,7 @@ def build_dok_messages(question: str, subject: str | None = None, history: list[
     # Limit size and exclude the current question (already included separately).
     prior = (history or [])[:-1]
     selected = [item for item in prior if item.get("role") in ("user", "assistant")][-6:]
-    context = "\\n".join(
+    context = "\n".join(
         f"{item['role']}: {str(item.get('content', ''))[:500]}" for item in selected
     )[:2400]
     return [
@@ -32,6 +32,6 @@ def build_dok_messages(question: str, subject: str | None = None, history: list[
         },
         {
             "role": "user",
-            "content": f"Disciplina: {subject_label}\nPergunta: {question}",
+            "content": f"Disciplina: {subject_label}\nHistorico relevante: {context or 'nenhum'}\nPergunta atual: {question}",
         },
     ]
