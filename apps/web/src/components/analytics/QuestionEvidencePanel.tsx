@@ -1,4 +1,5 @@
 import { ChevronDown, MessageSquareText } from "lucide-react";
+import { useState } from "react";
 import type { QuestionEvidence } from "@/lib/api";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
@@ -61,6 +62,12 @@ function EvidenceField({ label, value }: {
 export function QuestionEvidencePanel({ evidence }: {
   evidence: QuestionEvidence[];
 }) {
+  const [filter, setFilter] = useState("all");
+  const known = evidence.filter((item) => Boolean(item.evidence_sufficiency));
+  const insufficient = known.filter((item) => item.evidence_sufficiency === "insufficient").length;
+  const displayed = filter === "all" ? evidence : evidence.filter((item) =>
+    filter === "unclassified" ? !item.evidence_sufficiency : item.evidence_sufficiency === filter
+  );
   return (
     <Card>
       <CardHeader>
@@ -69,17 +76,32 @@ export function QuestionEvidencePanel({ evidence }: {
           Perguntas analisadas
         </CardTitle>
         <CardDescription>
-          Evidencias recentes usadas na leitura DOK da disciplina.
+          Classificacoes DOK e evidencias das interacoes recentes. A demanda DOK nao mede dominio individual.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {evidence.length === 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant="secondary">{known.length} com analise de evidencia</Badge>
+          <Badge variant="outline">{insufficient} pedidos sem evidencia suficiente</Badge>
+          <Badge variant="outline">{evidence.length - known.length} sem classificacao de evidencia</Badge>
+          <label htmlFor="evidence-filter" className="ml-auto text-muted-foreground">Filtrar</label>
+          <select id="evidence-filter" className="rounded-md border bg-background p-2" value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="all">Todas</option>
+            <option value="insufficient">Evidencia insuficiente</option>
+            <option value="partial_evidence">Tentativa observada</option>
+            <option value="declared_difficulty">Duvida declarada</option>
+            <option value="context_dependent">Depende do contexto</option>
+            <option value="undetermined">Indeterminada</option>
+            <option value="unclassified">Legado / nao classificada</option>
+          </select>
+        </div>
+        {displayed.length === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">
-            Ainda nao ha perguntas analisadas para esta disciplina no periodo.
+            Nao ha interacoes para o filtro selecionado neste periodo.
           </p>
         ) : (
           <Accordion type="single" collapsible className="space-y-2">
-            {evidence.map((item) => (
+            {displayed.map((item) => (
               <AccordionItem
                 key={item.interaction_id}
                 value={item.interaction_id}
@@ -95,7 +117,7 @@ export function QuestionEvidencePanel({ evidence }: {
                     </div>
                     <p className="line-clamp-2 text-sm font-medium leading-5">{item.question}</p>
                     <p className="text-xs text-muted-foreground">
-                      {item.student_name} - {sourceLabel(item.dok_source)}
+                      {sourceLabel(item.dok_source)} - {item.evidence_sufficiency || "sem analise de evidencia"}
                     </p>
                   </div>
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
@@ -130,9 +152,12 @@ export function QuestionEvidencePanel({ evidence }: {
                       <EvidenceField label="Disciplina" value={item.discipline} />
                       <EvidenceField label="Unidade/conteudo" value={item.course_unit} />
                       <EvidenceField label="Topico da disciplina" value={item.course_topic} />
-                      <EvidenceField label="Estudante" value={`${item.student_name} (${item.student_id})`} />
                       <EvidenceField label="Tema" value={item.theme} />
                       <EvidenceField label="Interacao" value={item.interaction_id} />
+                      <EvidenceField label="Intencao" value={item.evidence_intent} />
+                      <EvidenceField label="Suficiencia de evidencia" value={item.evidence_sufficiency} />
+                      <EvidenceField label="Estrategia pedagogica" value={item.pedagogical_strategy} />
+                      <EvidenceField label="Justificativa da evidencia" value={item.evidence_rationale} />
                     </div>
                   </div>
 
@@ -173,6 +198,7 @@ export function QuestionEvidencePanel({ evidence }: {
                       <EvidenceField label="Temperatura" value={item.temperature} />
                       <EvidenceField label="Metodologia DOK" value={item.dok_methodology_version} />
                       <EvidenceField label="Prompt DOK" value={item.dok_prompt_version} />
+                      <EvidenceField label="Versao do avaliador de evidencia" value={item.evidence_version} />
                       <EvidenceField label="Versao LumIA" value={item.lumia_version} />
                       <EvidenceField label="Trace ID" value={item.trace_id} />
                       <EvidenceField label="Tempo classificacao" value={formatSeconds(item.classification_time_seconds)} />
