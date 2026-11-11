@@ -164,6 +164,8 @@ export interface QuestionEvidence {
   evidence_rationale?: string | null;
   pedagogical_strategy?: string | null;
   evidence_version?: string | null;
+  dok_context_source?: string | null;
+  dok_context_messages?: number | null;
   lumia_version?: string | null;
   answer_model?: string | null;
   provider?: string | null;
