@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass
 
 from app.services.analytics_service import categorize_question
+from app.services.cognitive_evidence_service import assess_evidence, EvidenceAssessment
 from app.services.dok_service import DOKClassification, classify_dok
 from app.services.interaction_semantics_service import (
     InteractionSemantics,
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class QuestionAnalysis:
     dok: DOKClassification
+    evidence: EvidenceAssessment
     theme: str | None
     prompt_type: str
     expanded_query: str
@@ -35,7 +37,8 @@ async def analyze_question(
     stage_statuses: dict = {}
 
     dok_started_at = time.perf_counter()
-    dok = await classify_dok(message, subject=subject)
+    evidence = assess_evidence(message, history)
+    dok = await classify_dok(message, subject=subject, history=history)
     processing_times["dok_classification"] = time.perf_counter() - dok_started_at
     stage_statuses["dok_classification"] = "success"
 
@@ -64,6 +67,7 @@ async def analyze_question(
 
     return QuestionAnalysis(
         dok=dok,
+        evidence=evidence,
         theme=theme,
         prompt_type=prompt_type,
         expanded_query=expanded_query,
@@ -77,6 +81,11 @@ async def analyze_question(
             "dok_provider": "Groq" if dok.source == "groq" else ("Fallback" if dok.source == "heuristic" else dok.source),
             "dok_temperature": 0.1 if dok.source == "groq" else None,
             "prompt_type": prompt_type,
+            "evidence_intent": evidence.intent,
+            "evidence_sufficiency": evidence.sufficiency,
+            "evidence_rationale": evidence.rationale,
+            "pedagogical_strategy": evidence.strategy,
+            "evidence_version": evidence.version,
             "interaction_type": semantics.kind,
         },
         stage_statuses=stage_statuses,
