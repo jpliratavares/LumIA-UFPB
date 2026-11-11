@@ -199,6 +199,8 @@ export function QuestionEvidencePanel({ evidence }: {
                       <EvidenceField label="Metodologia DOK" value={item.dok_methodology_version} />
                       <EvidenceField label="Prompt DOK" value={item.dok_prompt_version} />
                       <EvidenceField label="Versao do avaliador de evidencia" value={item.evidence_version} />
+                      <EvidenceField label="Seletor de contexto DOK" value={item.dok_context_source} />
+                      <EvidenceField label="Mensagens contextuais" value={item.dok_context_messages} />
                       <EvidenceField label="Versao LumIA" value={item.lumia_version} />
                       <EvidenceField label="Trace ID" value={item.trace_id} />
                       <EvidenceField label="Tempo classificacao" value={formatSeconds(item.classification_time_seconds)} />
