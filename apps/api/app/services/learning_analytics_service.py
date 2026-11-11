@@ -436,6 +436,8 @@ class LearningAnalyticsService:
                 "evidence_rationale": classifier_metadata.get("evidence_rationale"),
                 "pedagogical_strategy": classifier_metadata.get("pedagogical_strategy"),
                 "evidence_version": classifier_metadata.get("evidence_version"),
+                "dok_context_source": classifier_metadata.get("dok_context_source"),
+                "dok_context_messages": classifier_metadata.get("dok_context_messages"),
                 "lumia_version": row.get("lumia_version"),
                 "answer_model": row.get("model"),
                 "provider": classifier_metadata.get("dok_provider") or self._provider_from_source(row.get("dok_source")),
