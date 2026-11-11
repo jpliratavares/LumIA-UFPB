@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from app.services.analytics_service import categorize_question
 from app.services.cognitive_evidence_service import assess_evidence, EvidenceAssessment
+from app.services.context_reranker import select_dok_history
 from app.services.dok_service import DOKClassification, classify_dok
 from app.services.interaction_semantics_service import (
     InteractionSemantics,
@@ -38,7 +39,8 @@ async def analyze_question(
 
     dok_started_at = time.perf_counter()
     evidence = assess_evidence(message, history)
-    dok = await classify_dok(message, subject=subject, history=history)
+    selected_history, context_source = await select_dok_history(message, history)
+    dok = await classify_dok(message, subject=subject, history=[*selected_history, {"role": "user", "content": message}])
     processing_times["dok_classification"] = time.perf_counter() - dok_started_at
     stage_statuses["dok_classification"] = "success"
 
@@ -86,6 +88,8 @@ async def analyze_question(
             "evidence_rationale": evidence.rationale,
             "pedagogical_strategy": evidence.strategy,
             "evidence_version": evidence.version,
+            "dok_context_source": context_source,
+            "dok_context_messages": len(selected_history),
             "interaction_type": semantics.kind,
         },
         stage_statuses=stage_statuses,
