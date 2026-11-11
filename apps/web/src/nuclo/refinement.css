@@ -1,0 +1,80 @@
+/* LumIA design system v0.2 — refinamento composicional */
+:root{--ink:#173252;--ink-strong:#102947;--muted:#647992;--subtle:#8393a8;--line:#e4ebf3;--surface:#fff;--canvas:#f6f8fc;--accent:#2563eb;--accent-soft:#edf3ff;--shadow-soft:0 2px 4px rgba(20,45,78,.025),0 13px 36px rgba(20,45,78,.045)}
+body{background:var(--canvas);color:var(--ink)}
+.app-shell{background:var(--canvas)}
+.sidebar{width:246px;border-right-color:#e8edf4}
+.brand{height:76px;padding:0 22px}
+.brand-logo{border-radius:12px;width:40px;height:40px}
+.nav-block{padding:26px 12px;gap:3px}
+.nav-caption{font-size:10px;letter-spacing:.115em;color:#8b9bb1;margin-bottom:11px;padding-left:15px}
+.nav-item{min-height:43px;gap:13px;border-radius:11px;padding:11px 13px;font-size:13px;color:#64778e}
+.nav-item.active{background:#eaf1ff;color:#1b5bdc;box-shadow:inset 3px 0 0 #316af2}
+.nav-item:hover{background:#f0f5fd}
+.ui-icon{width:19px;height:19px;display:inline-block;vertical-align:middle;flex:none;object-fit:contain}
+.nav-item .ui-icon{width:18px;height:18px}
+.sidebar-bottom{padding:12px 15px 19px}
+.semester-box{background:#f8fafc;padding:13px 14px}
+.semester-box p{margin:9px 0 12px}
+.topbar{height:76px;padding-left:clamp(24px,3.5vw,60px);padding-right:clamp(24px,3.5vw,60px)}
+.main-content{max-width:1510px;padding:38px clamp(24px,3.5vw,60px) 80px}
+.welcome{border-radius:20px;background:linear-gradient(115deg,#fff 0%,#fff 68%,#f0f5ff 100%);border:1px solid #e8eef7;box-shadow:0 3px 18px #1a416708;padding:31px 34px;align-items:center;margin-bottom:37px;min-height:214px}
+.welcome-main{display:flex;flex-direction:column;align-items:flex-start}
+.date-line{margin-bottom:13px;font-size:11px;font-weight:600;color:#6682a8}
+.welcome h1{font-size:clamp(26px,2.45vw,35px);letter-spacing:-.055em;line-height:1.28;color:#112c4b}
+.welcome p{font-size:13px;color:#70849d;line-height:1.5;margin-top:8px}
+.home-context{display:flex;flex-wrap:wrap;gap:10px;margin-top:23px}
+.info-pill{display:flex;gap:9px;align-items:center;border:1px solid #e6edf6;border-radius:10px;padding:8px 12px;background:#fff;min-width:135px}
+.info-pill-icon{width:29px;height:29px;display:grid;place-items:center;background:#ecf3ff;border-radius:8px}
+.info-pill-icon .ui-icon{width:16px;height:16px}
+.info-pill>span:last-child{display:flex;flex-direction:column;gap:1px}
+.info-pill strong{font-size:13px;line-height:1;color:#1b3d64}
+.info-pill small{font-size:10px;color:#788ca4}
+.welcome-action{align-self:center;min-height:44px;white-space:nowrap}
+.primary-button{border-radius:10px;padding:0 17px;font-size:12px;box-shadow:0 5px 15px #2563eb23}
+.primary-button .ui-icon{width:17px;height:17px;filter:brightness(0) invert(1)}
+.section{margin-bottom:38px}
+.section-heading{margin-bottom:17px}
+.section-heading h2{font-size:16px;color:#183655;letter-spacing:-.025em}
+.section-heading p{font-size:12px;color:#768ba3;margin-top:5px}
+.subject-grid{gap:16px}
+.subject-card{border-radius:16px;padding:19px;min-height:218px;border-color:#e4ebf4;box-shadow:0 2px 6px #122b4c04;position:relative;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.subject-card:hover,.shortcut:hover{transform:translateY(-3px);border-color:#aec8f3;box-shadow:var(--shadow-soft)}
+.subject-card-top{margin-bottom:19px}
+.subject-icon{width:42px;height:42px;border-radius:12px}
+.subject-icon .ui-icon{width:20px;height:20px}
+.card-arrow{height:30px;width:30px;display:grid;place-items:center;border-radius:9px;background:#f8fafc;opacity:.7;transition:.18s}
+.card-arrow .ui-icon{width:16px;height:16px}
+.subject-card:hover .card-arrow{opacity:1;background:#eaf2ff}
+.subject-content{margin-bottom:22px}
+.subject-name{font-size:14px;color:#173454;line-height:1.45;letter-spacing:-.01em}
+.subject-meta{font-size:11px;color:#758ba6;display:flex;align-items:center;gap:5px;margin-top:8px}
+.subject-meta .ui-icon{width:13px;height:13px;opacity:.75}
+.subject-bottom{display:grid;grid-template-columns:1fr auto;gap:5px;margin-top:auto;padding-top:13px;white-space:normal;color:#657f9a}
+.subject-bottom-caption{grid-column:1/-1;color:#94a4b7;font-size:9px;letter-spacing:.11em;font-weight:800}
+.subject-next{font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.subject-bottom>.ui-icon{width:14px;height:14px}
+.bottom-grid{grid-template-columns:minmax(0,1.62fr) minmax(270px,.9fr);gap:25px}
+.conversation-list{border-radius:15px;border-color:#e4ebf4;box-shadow:0 2px 8px #122b4c05}
+.conversation-row{min-height:82px;gap:14px;padding:15px 17px}
+.conversation-row:hover{transform:none;background:#f8fbff;box-shadow:none}
+.conversation-icon,.shortcut-icon{width:41px;height:41px;border-radius:11px}
+.conversation-icon .ui-icon,.shortcut-icon .ui-icon{width:19px;height:19px}
+.conversation-copy small{font-size:10px;color:#768dab}
+.conversation-copy strong{font-size:13px;color:#234260}
+.conversation-time{font-size:11px;color:#8799ac}
+.row-chevron .ui-icon{width:15px;height:15px;opacity:.65}
+.shortcut-grid{gap:10px}
+.shortcut{padding:14px 15px;min-height:75px;border-radius:13px;gap:13px}
+.shortcut-text{flex:1;min-width:0}
+.shortcut strong{font-size:12px;color:#294461}
+.shortcut small{font-size:11px;color:#788da4}
+.shortcut-arrow .ui-icon{width:15px;height:15px;opacity:.7}
+.page-heading{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:4px 0 28px}
+.page-heading h1{font-size:29px;letter-spacing:-.055em}
+.page-heading p{font-size:13px;color:#70849b;margin-top:8px}
+.page-heading .eyebrow{margin:0 0 10px}
+/* Comportamento consistente para teclados, pequenos dispositivos e movimento reduzido */
+@media(max-width:1180px){.subject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom-grid{grid-template-columns:1fr}.shortcut-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.topbar{height:70px}.welcome{padding:26px}}
+@media(max-width:700px){.shortcut-grid{grid-template-columns:1fr}.main-content{padding:25px 18px 50px}.welcome{align-items:flex-start;flex-direction:column;min-height:0;gap:22px;padding:23px 20px;margin-bottom:30px}.welcome-action{align-self:stretch}.home-context{gap:8px}.info-pill{flex:1;min-width:0}.subject-grid{grid-template-columns:1fr}.subject-card{min-height:194px}.subject-card-top{margin-bottom:15px}.subject-content{margin-bottom:12px}.section-heading{gap:10px}.page-heading{align-items:flex-start;flex-direction:column}.page-heading .primary-button{width:100%}}
+@media(max-width:380px){.welcome h1{font-size:25px}.info-pill{padding:7px;gap:6px}.info-pill-icon{width:25px;height:25px}}
