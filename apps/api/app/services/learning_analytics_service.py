@@ -395,7 +395,6 @@ class LearningAnalyticsService:
         return value if isinstance(value, dict) else {}
 
     def _question_evidence(self, interactions: list[dict], limit: int = 30) -> list[dict]:
-        students = self._student_rows_by_profile()
         metrics_by_trace_id = learning_store.list_pipeline_metrics_by_trace_ids([
             row.get("trace_id") for row in interactions if row.get("trace_id")
         ])
@@ -405,7 +404,6 @@ class LearningAnalyticsService:
             key=lambda item: (item["timestamp"], item["id"]),
             reverse=True,
         )[:limit]:
-            student = students.get(row["profile_id"], {})
             metric = metrics_by_trace_id.get(row.get("trace_id") or "")
             pipeline_times = self._json_from_metric(metric, "pipeline_times_json")
             processing_times = self._json_from_metric(metric, "processing_times_json")
@@ -416,8 +414,6 @@ class LearningAnalyticsService:
             evidence.append({
                 "interaction_id": row["interaction_id"],
                 "timestamp": float(row["timestamp"]),
-                "student_id": row["student_id"],
-                "student_name": student.get("name") or row["student_id"],
                 "question": row["question"],
                 "discipline": row.get("subject"),
                 "course_unit": row.get("course_unit"),
@@ -435,6 +431,11 @@ class LearningAnalyticsService:
                 "dok_classifier_model": row.get("dok_classifier_model"),
                 "dok_prompt_version": row.get("dok_prompt_version"),
                 "dok_rationale": row.get("dok_rationale"),
+                "evidence_intent": classifier_metadata.get("evidence_intent"),
+                "evidence_sufficiency": classifier_metadata.get("evidence_sufficiency"),
+                "evidence_rationale": classifier_metadata.get("evidence_rationale"),
+                "pedagogical_strategy": classifier_metadata.get("pedagogical_strategy"),
+                "evidence_version": classifier_metadata.get("evidence_version"),
                 "lumia_version": row.get("lumia_version"),
                 "answer_model": row.get("model"),
                 "provider": classifier_metadata.get("dok_provider") or self._provider_from_source(row.get("dok_source")),
