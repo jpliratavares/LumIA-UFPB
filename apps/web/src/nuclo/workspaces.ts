@@ -105,6 +105,7 @@ function results() {
 function analytics() {
   const output = results();
   const detail = results();
+  const evidenceResults = results();
   async function load(period: string) {
     const data = await client.json<AnalyticsDashboard>('/analytics/dashboard?period=' + period);
     output.replaceChildren(card('Visão geral', facts({
@@ -118,6 +119,9 @@ function analytics() {
       const ref = string(values, 'subject');
       const path = '/analytics/subjects/' + segment(ref);
       const report = await client.json<SubjectAnalytics>(path + '?period=' + period);
+      const entries = report.question_evidence;
+      const analyzed = entries.filter(item => Boolean(item.evidence_sufficiency));
+      const insufficient = analyzed.filter(item => item.evidence_sufficiency === 'insufficient').length;
       detail.replaceChildren(
         card(subjectLabel(report.subject.display_name), facts({
           Interações: report.academic_interactions, Estudantes: report.students,
@@ -126,16 +130,37 @@ function analytics() {
         card('Temas', tableRows([['Tema', row => row.theme], ['Ocorrências', row => row.count], ['DOK médio', row => row.average_dok]], report.themes)),
         card('Evolução por data', tableRows([['Data', row => row.date], ['Interações', row => row.academic_interactions], ['DOK médio', row => row.average_dok]], report.dok_timeline)),
         card('Alertas', div(...report.alerts.map(alert => p(alert.message)))),
-        card('Evidências', div(...report.question_evidence.map(item =>
-          details(summary(item.question), facts({
-            Tema: item.theme, DOK: item.dok_level, Confiança: item.dok_confidence,
-            Justificativa: item.dok_rationale, Fontes: item.rag_sources, Evidências: item.rag_evidence, Rastreio: item.trace_id,
-          }))))),
-        card('Histórico DOK por estudante', div(...report.student_dok_history.map(item =>
-          details(summary(item.student_name), tableRows([
-            ['Data', row => new Date(row.timestamp * 1000).toLocaleDateString('pt-BR')],
-            ['DOK', row => row.dok_level], ['Tema', row => row.theme],
-          ], item.dok_trend))))),
+        card('Classificação de evidências (amostra recente)', facts({
+          'Interações exibidas': entries.length,
+          'Com análise de evidência': analyzed.length,
+          'Pedidos sem evidência suficiente': insufficient,
+          'Registros anteriores sem análise': entries.length - analyzed.length,
+        }), p('Estes números descrevem apenas as interações recentes retornadas pela API, não toda a turma.')),
+        card('Evidências e metadados',
+          action('Filtrar evidências', [selectField('evidence_filter', 'Suficiência', [
+            ['all', 'Todas'], ['insufficient', 'Insuficiente'], ['partial_evidence', 'Tentativa observada'],
+            ['declared_difficulty', 'Dificuldade declarada'], ['context_dependent', 'Depende do contexto'],
+            ['undetermined', 'Indeterminada'], ['unclassified', 'Legado / não classificada'],
+          ])], async values => {
+            const filter = string(values, 'evidence_filter');
+            const filtered = entries.filter(item => filter === 'all' ||
+              (filter === 'unclassified' ? !item.evidence_sufficiency : item.evidence_sufficiency === filter));
+            evidenceResults.replaceChildren(...filtered.map(item =>
+              details(summary(item.question), facts({
+                Tema: item.theme, DOK: item.dok_level, Confiança: item.dok_confidence,
+                Justificativa: item.dok_rationale, Intenção: item.evidence_intent,
+                'Suficiência de evidência': item.evidence_sufficiency,
+                'Justificativa da evidência': item.evidence_rationale,
+                'Estratégia pedagógica': item.pedagogical_strategy,
+                'Versão da avaliação': item.evidence_version,
+                'Seletor de contexto': item.dok_context_source,
+                'Mensagens de contexto': item.dok_context_messages,
+                Fontes: item.rag_sources, 'Modelo classificador': item.dok_classifier_model,
+                'Metodologia DOK': item.dok_methodology_version, Rastreio: item.trace_id,
+              }))));
+            if (!filtered.length) evidenceResults.append(p('Nenhuma interação para este filtro.'));
+          }), evidenceResults.view),
+
       );
     }));
   }
