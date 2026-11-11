@@ -87,6 +87,7 @@ async def classify_dok(
     question: str,
     subject: str | None = None,
     client=None,
+    history: list[dict] | None = None,
 ) -> DOKClassification:
     if not GROQ_API_KEY:
         return _heuristic_classify(question)
@@ -97,7 +98,7 @@ async def classify_dok(
             raise RuntimeError("Groq client is unavailable")
         response = await _call_groq(
             resolved_client,
-            build_dok_messages(question, subject),
+            build_dok_messages(question, subject, history=history),
             temperature=0.1,
             max_tokens=120,
         )
