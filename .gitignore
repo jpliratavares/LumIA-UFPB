@@ -16,6 +16,11 @@ logs/
 evaluation/reports/*.sqlite3
 evaluation/reports/*.sqlite3-*
 
+# SetFit lab (artefatos locais; código em evaluation/setfit-lab)
+evaluation/setfit-lab/.venv/
+evaluation/setfit-lab/models/
+evaluation/setfit-lab/runs/
+
 # IDE
 .vscode/
 .idea/

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lumia-dok-setfit-lab"
+version = "0.1.0"
+description = "Laboratório de treino SetFit para classificação Webb DOK (LumIA)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "setfit>=1.1.0",
+  "datasets>=2.19.0",
+  "scikit-learn>=1.4.0",
+  "pandas>=2.2.0",
+  "pyyaml>=6.0.1",
+  "torch>=2.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+  "ruff>=0.4.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
