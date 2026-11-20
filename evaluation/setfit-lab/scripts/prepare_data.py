@@ -27,8 +27,8 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=ROOT / "data" / "processed" / "train.csv",
-        help="CSV de saída",
+        default=ROOT / "data" / "raw" / "seed_candidates.csv",
+        help="CSV de candidatos (não representa automaticamente dados validados)",
     )
     args = parser.parse_args()
 
@@ -39,11 +39,11 @@ def main() -> int:
 
     rows = load_lumia_benchmark_seeds(benchmark_dir)
     write_train_csv(rows, args.output)
-    print(f"Exportados {len(rows)} casos para {args.output}")
+    print(f"Exportados {len(rows)} candidatos NÃO validados para {args.output}")
     if len(rows) < 32:
         print(
             "Aviso: poucos exemplos para treino robusto. "
-            "Amplie data/raw com anotações humanas antes de confiar em métricas.",
+            "Anote e revise dados em data/raw/annotated.csv antes de fazer split.",
         )
     return 0
 
