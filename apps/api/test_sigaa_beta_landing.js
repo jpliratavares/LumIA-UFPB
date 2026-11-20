@@ -9,6 +9,32 @@ const {
   normalizeSigaaCourseTitle,
   parseSigaaCourseTitles,
 } = require('./sigaa_sync');
+const {
+  createAltchaFormPayload,
+  loginPageRequiresAltcha,
+} = require('./sigaa_altcha');
+
+test('detects ALTCHA widget on SIGAA logon page', () => {
+  const html = '<altcha-widget challenge="/sigaa/gerarDesafioCaptcha" name="altcha"></altcha-widget>';
+  assert.equal(loginPageRequiresAltcha(html), true);
+});
+
+test('builds base64 ALTCHA payload for login form', () => {
+  const challenge = {
+    parameters: {
+      algorithm: 'PBKDF2/SHA-256',
+      keyPrefix: '00',
+      nonce: 'abc',
+    },
+    signature: 'sig',
+  };
+  const solution = { counter: 42, time: 10.5 };
+  const payload = createAltchaFormPayload(challenge, solution);
+  const decoded = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+  assert.equal(decoded.solution.counter, 42);
+  assert.equal(decoded.challenge.parameters.algorithm, 'PBKDF2/SHA-256');
+  assert.equal(decoded.challenge.parameters.nonce, 'abc');
+});
 
 test('detects enabled SIGAA beta student portal action', () => {
   const html = `

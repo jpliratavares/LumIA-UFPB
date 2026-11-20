@@ -8,5 +8,8 @@
   "scripts": {
     "web:dev": "npm --prefix apps/web run dev",
     "web:build": "npm --prefix apps/web run build"
+  },
+  "dependencies": {
+    "nuclo": "^0.3.39"
   }
 }

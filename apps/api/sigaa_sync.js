@@ -30,6 +30,11 @@ const { SigaaAccountFactory } = require('sigaa-api/dist/account/sigaa-account-fa
 // const puppeteer = require('puppeteer');
 const path = require('path');
 const fs = require('fs');
+const {
+  loginPageRequiresAltcha,
+  createAltchaFormPayload,
+  fetchAndSolveSigaaAltcha,
+} = require('./sigaa_altcha');
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -206,6 +211,136 @@ async function chooseSigaaBond(account, mode) {
   throw new Error('Nenhum vinculo de aluno ou docente encontrado');
 }
 
+function stripHtmlToText(html, maxLen = 500) {
+  const text = (html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
+}
+
+function analyzeSigaaLoginFailurePage(page) {
+  const body = page?.bodyDecoded || page?.body || '';
+  const href = page?.url?.href || '';
+  const checks = [
+    {
+      match: /Usuário e\/ou senha inválidos/i,
+      message: 'Credenciais recusadas pelo SIGAA (mensagem na pagina).',
+    },
+    {
+      match: /expirada|sess[aã]o.*expir/i,
+      message: 'Sessao expirada ou redirect para pagina de expiracao.',
+    },
+    {
+      match: /Verifica[cç][aã]o de seguran[cç]a n[aã]o confirmada|altcha-widget/i,
+      message: 'ALTCHA (verificacao de seguranca) ausente ou invalido no POST de login.',
+    },
+    {
+      match: /captcha|recaptcha/i,
+      message: 'Possivel desafio de seguranca na pagina de login.',
+    },
+    {
+      match: /manutenção|manutencao|indisponível|indisponivel/i,
+      message: 'SIGAA pode estar em manutencao.',
+    },
+    {
+      match: /ifsc\.edu\.br/i,
+      message: 'Resposta aponta para host IFSC (redirect incorreto).',
+    },
+    {
+      match: /action="\/sigaa\/logon\.jsf"/i,
+      message: 'Permaneceu na pagina de logon apos o POST.',
+    },
+  ];
+  const matchedHints = [];
+  for (const check of checks) {
+    if (check.match.test(body) || check.match.test(href)) {
+      matchedHints.push(check.message);
+    }
+  }
+  const titleMatch = body.match(/<title[^>]*>([^<]*)<\/title>/i);
+  return {
+    finalUrl: href,
+    statusCode: page?.statusCode ?? null,
+    title: titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : null,
+    bodyLength: body.length,
+    matchedHints,
+    primaryReason:
+      matchedHints[0] ||
+      'Resposta inesperada apos POST de login (sem mensagem conhecida do SIGAA).',
+    textSnippet: stripHtmlToText(body, 400),
+    stillOnLoginForm: /action="\/sigaa\/logon\.jsf"/i.test(body),
+  };
+}
+
+function installSigaaLoginSingleAttempt(loginInstance) {
+  const originalLogin = loginInstance.login.bind(loginInstance);
+  loginInstance.login = async function loginWithoutRetry(username, password) {
+    return originalLogin(username, password, false);
+  };
+}
+
+function installSigaaAltchaLogin(loginInstance, http) {
+  const originalDesktopLogin = loginInstance.desktopLogin.bind(loginInstance);
+  loginInstance.desktopLogin = async function desktopLoginWithAltcha(username, password) {
+    loginInstance.form = undefined;
+    const logonPage = await http.get('/sigaa/logon.jsf');
+    const logonHtml = logonPage.bodyDecoded || logonPage.body || '';
+    const { action, postValues } = loginInstance.parseLoginForm(logonPage);
+    if (loginPageRequiresAltcha(logonHtml)) {
+      console.log('[sigaa_sync] ALTCHA detectado; resolvendo desafio...');
+      const altchaStarted = Date.now();
+      const { payload, solution } = await fetchAndSolveSigaaAltcha(http, console.log);
+      postValues.altcha = payload;
+      console.log('[sigaa_sync] ALTCHA resolvido em', Date.now() - altchaStarted + 'ms', `(counter=${solution.counter})`);
+    }
+    postValues['form:login'] = username;
+    postValues['form:senha'] = password;
+    postValues['form:entrar'] = 'Entrar';
+    postValues['form:width'] = String(1920);
+    postValues['form:height'] = String(1080);
+    const page = await http.post(action.href, postValues);
+    return loginInstance.parseDesktopLoginResult(page);
+  };
+}
+
+function installVerboseSigaaLogin(loginInstance, http) {
+  const originalParse = loginInstance.parseDesktopLoginResult.bind(loginInstance);
+  loginInstance.parseDesktopLoginResult = async function parseDesktopLoginResultVerbose(page) {
+    try {
+      return await originalParse(page);
+    } catch (err) {
+      let accountPage = err.page;
+      if (!accountPage) {
+        try {
+          accountPage = await http.followAllRedirect(page);
+        } catch (redirectErr) {
+          accountPage = page;
+          err.redirectFollowError = redirectErr?.message || String(redirectErr);
+        }
+      }
+      if (accountPage) {
+        const diagnostics = analyzeSigaaLoginFailurePage(accountPage);
+        err.page = accountPage;
+        err.sigaaDiagnostics = diagnostics;
+        if (err.message === 'SIGAA: Invalid response after login attempt.') {
+          err.message =
+            `SIGAA: Invalid response after login attempt. ${diagnostics.primaryReason} ` +
+            `(url=${diagnostics.finalUrl || 'n/a'}, status=${diagnostics.statusCode ?? 'n/a'}, ` +
+            `title=${diagnostics.title || 'n/a'})`;
+        } else if (err.message === 'SIGAA: Invalid credentials.') {
+          err.message =
+            `SIGAA: Invalid credentials. ${diagnostics.primaryReason} ` +
+            `(url=${diagnostics.finalUrl || 'n/a'})`;
+        }
+      }
+      throw err;
+    }
+  };
+}
+
 function createSigaaClient({ url, institution, cookiesController }) {
   const parser = new SigaaParser();
   const session = new SigaaSession(institution);
@@ -230,6 +365,9 @@ function createSigaaClient({ url, institution, cookiesController }) {
   const bondFactory = new SigaaBondFactory(httpFactory, parser, courseFactory, activityFactory);
   const accountFactory = new SigaaAccountFactory(http, parser, session, bondFactory);
   const loginInstance = new SigaaLoginUFPB(http, session);
+  installSigaaAltchaLogin(loginInstance, http);
+  installSigaaLoginSingleAttempt(loginInstance);
+  installVerboseSigaaLogin(loginInstance, http);
 
   return {
     loginInstance,
@@ -342,10 +480,15 @@ async function main() {
     console.error('[sigaa_sync] ❌ ERRO NO LOGIN:', err?.message || err);
     console.error('[sigaa_sync] 📋 Detalhes do erro:', {
       name: err?.name,
-      stack: err?.stack?.split('\n')[0], // Apenas primeira linha do stack
+      stack: err?.stack?.split('\n')[0],
       hasLandingPage: !!landingPage,
-      hasErrorPage: !!err?.page
+      hasErrorPage: !!err?.page,
+      redirectFollowError: err?.redirectFollowError || null,
     });
+
+    if (err?.sigaaDiagnostics) {
+      console.error('[sigaa_sync] 🔍 Diagnostico do login:', JSON.stringify(err.sigaaDiagnostics));
+    }
 
     if (landingPage?.body) {
       const debugDir = path.join(dataDir, userId, '_debug');
@@ -354,25 +497,34 @@ async function main() {
       console.error('[sigaa_sync] 💾 Página de debug salva (landing) em:', path.join(debugDir, 'landing.html'));
     }
 
-    if (!landingPage?.body && err?.page?.body) {
+    const errorPage = err?.page;
+    const errorBody = errorPage?.body || errorPage?.bodyDecoded;
+    if (!landingPage?.body && errorBody) {
       const debugDir = path.join(dataDir, userId, '_debug');
       fs.mkdirSync(debugDir, { recursive: true });
-      fs.writeFileSync(path.join(debugDir, 'landing_error.html'), err.page.body, 'utf8');
-      console.error('[sigaa_sync] 💾 Página de debug salva (erro) em:', path.join(debugDir, 'landing_error.html'));
+      const errorHtmlPath = path.join(debugDir, 'landing_error.html');
+      fs.writeFileSync(errorHtmlPath, errorBody, 'utf8');
+      console.error('[sigaa_sync] 💾 Pagina de debug salva (erro) em:', errorHtmlPath);
     }
 
-    if (err?.page) {
-      console.error('[sigaa_sync] 📄 Metadados da página de erro:', {
-        status: err.page.statusCode,
-        url: err.page.url?.href,
-        bodyLength: err.page.body?.length || 0,
-        hasBody: !!err.page.body
+    if (errorPage) {
+      console.error('[sigaa_sync] 📄 Metadados da pagina de erro:', {
+        status: errorPage.statusCode,
+        url: errorPage.url?.href,
+        bodyLength: errorBody?.length || 0,
+        hasBody: !!errorBody,
+        diagnostics: err?.sigaaDiagnostics || null,
       });
     }
 
-    if (err?.page?.bodyDecoded) {
-      console.error('[sigaa_sync] 📄 Snippet do corpo da página de erro (primeiros 500 chars):');
-      console.error(err.page.bodyDecoded.slice(0, 500));
+    if (errorPage?.bodyDecoded || errorPage?.body) {
+      const snippetSource = errorPage.bodyDecoded || errorPage.body;
+      console.error('[sigaa_sync] 📄 Snippet do corpo da pagina de erro (primeiros 800 chars):');
+      console.error(snippetSource.slice(0, 800));
+    }
+
+    if (err?.sigaaDiagnostics?.textSnippet) {
+      console.error('[sigaa_sync] 📄 Trecho legivel da pagina:', err.sigaaDiagnostics.textSnippet);
     }
 
     throw err;
@@ -978,4 +1130,6 @@ module.exports = {
   getAccountFromLanding,
   normalizeSigaaCourseTitle,
   parseSigaaCourseTitles,
+  analyzeSigaaLoginFailurePage,
+  stripHtmlToText,
 };

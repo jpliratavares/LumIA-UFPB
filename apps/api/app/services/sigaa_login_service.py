@@ -74,6 +74,28 @@ def ensure_login_subject_dirs(user_id: str, courses: list[str]) -> None:
     )
 
 
+def format_sigaa_subprocess_failure(stdout: str | None, stderr: str | None) -> str:
+    """Monta mensagem de falha a partir das linhas de log do sigaa_sync.js."""
+    parts: list[str] = []
+    for text in (stderr, stdout):
+        if not text:
+            continue
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.startswith("sigaa sync failed"):
+                parts.append(stripped)
+            elif "[sigaa_sync]" in stripped:
+                parts.append(stripped)
+    if parts:
+        return "\n".join(parts[-40:])
+    fallback = (stderr or stdout or "").strip()
+    if fallback:
+        return fallback[-8000:]
+    return "Falha desconhecida ao executar sigaa_sync.js"
+
+
 def normalize_sigaa_course_title(title: str) -> str:
     cleaned = re.sub(r"\s*[-–—]\s*\d{4}\.\d\b", "", title or "")
     cleaned = re.sub(r"\b\d{4}\.\d\s*[-–—]\s*", "", cleaned)
@@ -186,11 +208,11 @@ def run_sigaa_login(body: SigaaLoginRequest, mode: str = "login") -> Dict[str, A
             env=env,
         )
     except subprocess.CalledProcessError as exc:
-        msg = exc.stderr or exc.stdout or ""
+        msg = format_sigaa_subprocess_failure(exc.stdout, exc.stderr)
         logger.error("Falha sigaa_sync stdout=%s stderr=%s", exc.stdout, exc.stderr)
-        if "Invalid credentials" in msg:
+        if "Invalid credentials" in msg or "Credenciais recusadas" in msg:
             raise HTTPException(status_code=401, detail="Credenciais SIGAA invalidas.")
-        raise HTTPException(status_code=500, detail=f"Falha SIGAA: {msg}")
+        raise HTTPException(status_code=500, detail=f"Falha SIGAA:\n{msg}")
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=500, detail="Timeout ao sincronizar SIGAA")
 
