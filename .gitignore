@@ -19,3 +19,6 @@ evaluation/reports/*.sqlite3-*
 # IDE
 .vscode/
 .idea/
+
+# Docker Compose local (ver docker-compose.override.example.yml)
+docker-compose.override.yml

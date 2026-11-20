@@ -54,6 +54,22 @@ docker compose up -d chromadb
 curl http://localhost:8001/api/v2/heartbeat
 ```
 
+### 4) Stack completa (Docker Compose)
+
+```bash
+docker compose up -d
+```
+
+- API: `http://localhost:8000`
+- Web (Nuclo/Vite): `http://localhost:8080`
+- Chroma: `http://localhost:8001`
+
+**Frontend no container:** o Vite usa observacao por eventos do sistema de arquivos (sem polling por padrao), para reduzir CPU em idle. Se voce editar arquivos no Windows e o hot reload nao atualizar o navegador, copie `docker-compose.override.example.yml` para `docker-compose.override.yml` e defina `VITE_DEV_POLLING=1` (intervalo sugerido: 1000 ms).
+
+**Dependencias do web:** apos alterar `apps/web/package-lock.json`, rode `docker compose build web` antes de subir de novo.
+
+**Alternativa mais leve:** rode `npm run dev` em `apps/web` no host e deixe no Docker apenas `api` + `chromadb` (watch nativo, sem bind mount do frontend).
+
 ## Operacao de DB
 
 Scripts em `tools/chroma`:

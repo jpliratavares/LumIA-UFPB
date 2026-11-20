@@ -6,6 +6,7 @@ services:
     volumes:
       - chroma-data:/data
       - ./chroma.docker.yaml:/chroma/config.yaml:ro
+    mem_limit: 256m
     restart: unless-stopped
     environment:
       - ANONYMIZED_TELEMETRY=false
@@ -42,6 +43,7 @@ services:
       - ADMIN_UPLOADERS=${ADMIN_UPLOADERS:-joao.tavares}
     depends_on:
       - chromadb
+    mem_limit: 2g
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     restart: unless-stopped
 
@@ -56,13 +58,11 @@ services:
       - /apps/web/node_modules
     environment:
       - VITE_API_TARGET=http://api:8000
-      - CHOKIDAR_USEPOLLING=true
-      - CHOKIDAR_INTERVAL=300
     depends_on:
       - api
-    # The bind mount and node_modules volume can preserve stale React-era packages.
-    # Reconcile dependencies against the current Nuclo lockfile on each startup.
-    command: sh -c 'npm ci --workspaces=false && exec npm run dev -- --host 0.0.0.0'
+    mem_limit: 512m
+    # Rode `docker compose build web` apos mudar apps/web/package-lock.json.
+    command: npm run dev -- --host 0.0.0.0
     restart: unless-stopped
 
 volumes:
