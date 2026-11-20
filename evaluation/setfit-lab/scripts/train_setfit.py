@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Treina classificador SetFit 4-way (Webb DOK) com encoder multilíngue."""
+"""Treina SetFit usando apenas o split de TREINO; nunca usa o conjunto de teste."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,7 +17,6 @@ from setfit import SetFitModel, Trainer, TrainingArguments
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-
 from dok_lab.data import read_train_csv  # noqa: E402
 
 
@@ -24,53 +25,73 @@ def load_config(path: Path) -> dict:
         return yaml.safe_load(handle)
 
 
+def _hash_text(text: str) -> str:
+    normalized = " ".join(text.casefold().split())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Treino SetFit DOK")
+    parser.add_argument("--config", type=Path, default=ROOT / "config/default.yaml")
+    parser.add_argument("--train-csv", type=Path, default=None)
     parser.add_argument(
-        "--config",
-        type=Path,
-        default=ROOT / "config" / "default.yaml",
-    )
-    parser.add_argument(
-        "--train-csv",
-        type=Path,
-        default=None,
-        help="Sobrescreve paths.processed_csv do config",
+        "--smoke-test", action="store_true",
+        help="Permite seeds não validados para testar a execução, nunca como evidência científica.",
     )
     args = parser.parse_args()
 
     config = load_config(args.config)
     train_csv = args.train_csv or (ROOT / config["paths"]["processed_csv"])
     if not train_csv.is_file():
-        print(f"CSV não encontrado: {train_csv}. Rode scripts/prepare_data.py antes.", file=sys.stderr)
+        print(f"Treino não encontrado: {train_csv}. Rode scripts/split_data.py.", file=sys.stderr)
         return 1
 
     rows = read_train_csv(train_csv)
-    if len(rows) < 8:
-        print("Menos de 8 exemplos — treino possível, mas métricas não são confiáveis.", file=sys.stderr)
+    labels = config.get("labels") or ["dok1", "dok2", "dok3", "dok4"]
+    if len(labels) != 4 or set(labels) != {"dok1", "dok2", "dok3", "dok4"}:
+        print("Configuração deve conter exatamente os quatro níveis Webb DOK.", file=sys.stderr)
+        return 1
+    if not rows:
+        print("CSV de treino vazio.", file=sys.stderr)
+        return 1
+    if any(not r.get("text", "").strip() or r.get("label") not in labels for r in rows):
+        print("CSV contém texto vazio ou rótulos desconhecidos.", file=sys.stderr)
+        return 1
+    counts = Counter(row["label"] for row in rows)
+    if set(counts) != set(labels):
+        print("Treino precisa conter exemplos das quatro classes DOK.", file=sys.stderr)
+        return 1
+    if not args.smoke_test:
+        if any(
+            str(r.get("human_validated", "")).strip().lower() not in {"true", "1", "yes"}
+            for r in rows
+        ):
+            print("Treino científico exige human_validated=true em todas as linhas.", file=sys.stderr)
+            return 1
+        if any(not r.get("task_family", "").strip() for r in rows):
+            print("Treino científico exige task_family em todas as linhas.", file=sys.stderr)
+            return 1
+        if any(str(r.get("classification_status", "classifiable")) != "classifiable" for r in rows):
+            print("Dataset contém casos não classificáveis.", file=sys.stderr)
+            return 1
+    else:
+        print("ATENÇÃO: SMOKE TEST, checkpoint NÃO validado cientificamente.", file=sys.stderr)
 
-    dataset = Dataset.from_list([{"text": r["text"], "label": r["label"]} for r in rows])
-    label_names = config.get("labels") or ["dok1", "dok2", "dok3", "dok4"]
-    label2id = {name: index for index, name in enumerate(label_names)}
-    id2label = {index: name for name, index in label2id.items()}
-
-    def map_labels(example: dict) -> dict:
-        example["label"] = label2id[example["label"]]
-        return example
-
-    dataset = dataset.map(map_labels)
-
+    label2id = {name: index for index, name in enumerate(labels)}
+    id2label = {str(index): name for name, index in label2id.items()}
+    dataset = Dataset.from_list([
+        {"text": row["text"], "label": label2id[row["label"]]} for row in rows
+    ])
     output_dir = ROOT / config["paths"]["output_dir"]
     output_dir.mkdir(parents=True, exist_ok=True)
 
     model = SetFitModel.from_pretrained(
         config["base_model"],
-        labels=list(range(len(label_names))),
+        labels=list(range(len(labels))),
         use_differentiable_head=True,
     )
-    model.model.card_data.id2label = id2label
+    model.model.card_data.id2label = {int(k): v for k, v in id2label.items()}
     model.model.card_data.label2id = label2id
-
     train_cfg = config.get("train", {})
     training_args = TrainingArguments(
         batch_size=train_cfg.get("batch_size", 16),
@@ -78,7 +99,6 @@ def main() -> int:
         max_seq_length=train_cfg.get("max_seq_length", 256),
         seed=train_cfg.get("seed", 42),
     )
-
     trainer = Trainer(
         model=model,
         args=training_args,
@@ -93,17 +113,23 @@ def main() -> int:
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "base_model": config["base_model"],
         "num_samples": len(rows),
-        "labels": label_names,
+        "class_counts": dict(counts),
+        "labels": labels,
+        "label2id": label2id,
+        "id2label": id2label,
         "train_config": train_cfg,
-        "train_csv": str(train_csv),
-        "methodology": "webb_dok_cognitive_load",
-        "notes": "Lab experimental; não substitui dok_service do LumIA até validação/benchmark.",
+        "train_csv": str(train_csv.resolve()),
+        "train_csv_sha256": hashlib.sha256(train_csv.read_bytes()).hexdigest(),
+        "train_text_sha256": sorted({_hash_text(r["text"]) for r in rows}),
+        "train_task_families": sorted({r.get("task_family", "").strip() for r in rows if r.get("task_family")}),
+        "evaluation_eligible": not args.smoke_test,
+        "methodology": "webb_dok_cognitive_demand",
+        "notes": "Checkpoint experimental; integração requer benchmark independente.",
     }
     (output_dir / "dok_lab_manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False),
-        encoding="utf-8",
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    print(f"Modelo salvo em {output_dir}")
+    print(f"Modelo salvo em {output_dir}. evaluation_eligible={not args.smoke_test}")
     return 0
 
 
