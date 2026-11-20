@@ -66,6 +66,8 @@ function selectField(name: string, title: string, choices: [string, string][], s
 const periods: [string, string][] = [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias']];
 const field = (name: string, title: string, type = 'text') =>
   label(title, input({ name, type, required: true, autocomplete: type === 'password' ? 'current-password' : undefined, min: type === 'number' ? '1' : undefined }));
+const fileField = (name: string, title: string, accept: string) =>
+  label(title, input({ name, type: 'file', accept, required: true, className: 'workspace-file-input' }));
 const string = (data: FormData, name: string) => String(data.get(name) ?? '');
 const segment = encodeURIComponent;
 
@@ -263,7 +265,7 @@ function admin() {
       const result = await client.json<{ files: FileEntry[] }>('/admin/subjects/' + segment(string(data, 'subject')) + '/files');
       materialOutput.replaceChildren(files(result.files));
     }), materialOutput.view,
-    action('Enviar arquivo', [...courseFields(), label('Arquivo PDF ou TXT', input({ name: 'file', type: 'file', accept: '.pdf,.txt', required: true }))], async data => {
+    action('Enviar arquivo', [...courseFields(), fileField('file', 'Arquivo PDF ou TXT', '.pdf,.txt')], async data => {
       await client.json('/admin/upload-file', undefined, { method: 'POST', body: data });
     }),
     action('Importar por URL', [...courseFields(), field('url', 'URL do arquivo', 'url')], async data => {

@@ -3,6 +3,10 @@
 .workspace-form{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:14px 0}
 .workspace-form label{display:grid;gap:6px;font-size:.86rem;font-weight:650}
 .workspace-form input,.workspace-form select,.topbar-search{background:#fff;border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit;min-height:42px;padding:8px 12px;max-width:100%}
+.workspace-form input[type="file"]{width:min(100%,360px);padding:6px 10px;cursor:pointer;line-height:1.4}
+.workspace-form input[type="file"]::file-selector-button,.workspace-form input[type="file"]::-webkit-file-upload-button{margin-right:12px;border:none;border-radius:9px;background:#2563eb;color:#fff;font:inherit;font-size:12px;font-weight:700;padding:10px 16px;min-height:40px;cursor:pointer;box-shadow:0 5px 15px #2563eb23;transition:background .15s,transform .15s}
+.workspace-form input[type="file"]::file-selector-button:hover,.workspace-form input[type="file"]::-webkit-file-upload-button:hover{background:#1b55d5}
+.workspace-form input[type="file"]:focus-visible{outline:3px solid #a5c4ff;outline-offset:2px}
 .workspace-feedback{color:var(--muted);flex-basis:100%;margin:0}
 .workspace-feedback:empty{display:none}
 .workspace-facts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
