@@ -1,0 +1,756 @@
+{
+  "dataset_id": "dok40_synthetic_candidates_v1",
+  "status": "synthetic_not_human_validated",
+  "purpose": "technical_experiment_only",
+  "methodology": "evaluation/docs/gold_standard_annotation_protocol.md",
+  "cases": [
+    {
+      "case_id": "DOK1-001",
+      "question": "O que e uma derivada?",
+      "subject": "CALCULO_I",
+      "topic": "Derivadas",
+      "context": "Pergunta introdutoria de revisao conceitual apos aula expositiva sobre taxa de variacao.",
+      "expected_dok": 1,
+      "expected_rationale": "Exige recuperacao direta de uma definicao, sem comparacao, procedimento ou justificativa propria.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "low",
+      "tags": [
+        "definition",
+        "mathematics",
+        "recall"
+      ]
+    },
+    {
+      "case_id": "DOK1-C002",
+      "question": "Qual é a definição de número primo?",
+      "subject": "MAT",
+      "topic": "Álgebra",
+      "context": "Revisão de definições antes de exercícios de divisibilidade.",
+      "expected_dok": 1,
+      "expected_rationale": "Revisão de definições antes de exercícios de divisibilidade.",
+      "classification_status": "classifiable",
+      "task_family": "mat_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C003",
+      "question": "O que significa uma variável em Python?",
+      "subject": "PROG",
+      "topic": "Python",
+      "context": "Revisão introdutória de conceitos.",
+      "expected_dok": 1,
+      "expected_rationale": "Revisão introdutória de conceitos.",
+      "classification_status": "classifiable",
+      "task_family": "prog_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C004",
+      "question": "Enuncie a regra de modus ponens.",
+      "subject": "LOG",
+      "topic": "Lógica",
+      "context": "Recordação de regras de inferência.",
+      "expected_dok": 1,
+      "expected_rationale": "Recordação de regras de inferência.",
+      "classification_status": "classifiable",
+      "task_family": "log_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C005",
+      "question": "O que é memória RAM?",
+      "subject": "ARQ",
+      "topic": "Arquitetura",
+      "context": "Revisão de terminologia.",
+      "expected_dok": 1,
+      "expected_rationale": "Revisão de terminologia.",
+      "classification_status": "classifiable",
+      "task_family": "arq_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C006",
+      "question": "Defina média aritmética.",
+      "subject": "EST",
+      "topic": "Estatística",
+      "context": "Revisão de conceitos.",
+      "expected_dok": 1,
+      "expected_rationale": "Revisão de conceitos.",
+      "classification_status": "classifiable",
+      "task_family": "est_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C007",
+      "question": "Qual é a fórmula da área de um triângulo?",
+      "subject": "GEO",
+      "topic": "Geometria",
+      "context": "Recuperação de fórmula já ensinada.",
+      "expected_dok": 1,
+      "expected_rationale": "Recuperação de fórmula já ensinada.",
+      "classification_status": "classifiable",
+      "task_family": "geo_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C008",
+      "question": "O que é uma célula?",
+      "subject": "BIO",
+      "topic": "Biologia",
+      "context": "Recordação de definição.",
+      "expected_dok": 1,
+      "expected_rationale": "Recordação de definição.",
+      "classification_status": "classifiable",
+      "task_family": "bio_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C009",
+      "question": "O que significa a sigla IP?",
+      "subject": "RED",
+      "topic": "Redes",
+      "context": "Revisão de vocabulário técnico.",
+      "expected_dok": 1,
+      "expected_rationale": "Revisão de vocabulário técnico.",
+      "classification_status": "classifiable",
+      "task_family": "red_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK1-C010",
+      "question": "Qual é a derivada de x² pela regra da potência?",
+      "subject": "CALC",
+      "topic": "Cálculo",
+      "context": "Aplicação direta de regra já praticada.",
+      "expected_dok": 1,
+      "expected_rationale": "Aplicação direta de regra já praticada.",
+      "classification_status": "classifiable",
+      "task_family": "calc_dok1",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-001",
+      "question": "Explique a diferenca entre limite e derivada usando um exemplo simples.",
+      "subject": "CALCULO_I",
+      "topic": "Limites e derivadas",
+      "context": "Atividade de consolidacao apos aulas sobre limite, taxa media e taxa instantanea.",
+      "expected_dok": 2,
+      "expected_rationale": "Exige explicacao de relacao conceitual e uso de exemplo, mas ainda dentro de procedimento conhecido.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "medium",
+      "tags": [
+        "comparison",
+        "mathematics",
+        "conceptual_explanation"
+      ]
+    },
+    {
+      "case_id": "DOK2-C002",
+      "question": "Resolva 3x + 7 = 22 e mostre os passos do procedimento.",
+      "subject": "MAT",
+      "topic": "Álgebra",
+      "context": "Aplicação de procedimento conhecido de equação linear.",
+      "expected_dok": 2,
+      "expected_rationale": "Aplicação de procedimento conhecido de equação linear.",
+      "classification_status": "classifiable",
+      "task_family": "mat_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C003",
+      "question": "Percorra a lista [2, 4, 6] e calcule a soma usando um laço.",
+      "subject": "PROG",
+      "topic": "Python",
+      "context": "Uso de estrutura ensinada em exercício guiado.",
+      "expected_dok": 2,
+      "expected_rationale": "Uso de estrutura ensinada em exercício guiado.",
+      "classification_status": "classifiable",
+      "task_family": "prog_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C004",
+      "question": "Construa a tabela-verdade de (p ∧ q) → p.",
+      "subject": "LOG",
+      "topic": "Lógica",
+      "context": "Aplicação de algoritmo de tabela-verdade.",
+      "expected_dok": 2,
+      "expected_rationale": "Aplicação de algoritmo de tabela-verdade.",
+      "classification_status": "classifiable",
+      "task_family": "log_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C005",
+      "question": "Converta 101101₂ para decimal e explique cada parcela.",
+      "subject": "ARQ",
+      "topic": "Arquitetura",
+      "context": "Procedimento de conversão entre bases.",
+      "expected_dok": 2,
+      "expected_rationale": "Procedimento de conversão entre bases.",
+      "classification_status": "classifiable",
+      "task_family": "arq_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C006",
+      "question": "Calcule a mediana de 3, 7, 2, 9 e 4, organizando os dados.",
+      "subject": "EST",
+      "topic": "Estatística",
+      "context": "Organização e processamento de dados.",
+      "expected_dok": 2,
+      "expected_rationale": "Organização e processamento de dados.",
+      "classification_status": "classifiable",
+      "task_family": "est_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C007",
+      "question": "Compare perímetro e área de um retângulo de 3 por 5 unidades.",
+      "subject": "GEO",
+      "topic": "Geometria",
+      "context": "Comparação de duas medidas usando fórmulas conhecidas.",
+      "expected_dok": 2,
+      "expected_rationale": "Comparação de duas medidas usando fórmulas conhecidas.",
+      "classification_status": "classifiable",
+      "task_family": "geo_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C008",
+      "question": "Organize as etapas da mitose na sequência correta e descreva cada uma.",
+      "subject": "BIO",
+      "topic": "Biologia",
+      "context": "Sequenciamento de processo estudado.",
+      "expected_dok": 2,
+      "expected_rationale": "Sequenciamento de processo estudado.",
+      "classification_status": "classifiable",
+      "task_family": "bio_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C009",
+      "question": "Explique a diferença funcional entre um switch e um roteador em uma rede doméstica.",
+      "subject": "RED",
+      "topic": "Redes",
+      "context": "Comparação de conceitos ensinados.",
+      "expected_dok": 2,
+      "expected_rationale": "Comparação de conceitos ensinados.",
+      "classification_status": "classifiable",
+      "task_family": "red_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK2-C010",
+      "question": "Calcule a derivada de 3x³ − 2x e explique a aplicação das regras.",
+      "subject": "CALC",
+      "topic": "Cálculo",
+      "context": "Aplicação de procedimento padrão.",
+      "expected_dok": 2,
+      "expected_rationale": "Aplicação de procedimento padrão.",
+      "classification_status": "classifiable",
+      "task_family": "calc_dok2",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-001",
+      "question": "Analise duas estrategias de resolucao para o mesmo problema de otimizacao e justifique qual delas e mais adequada.",
+      "subject": "CALCULO_I",
+      "topic": "Otimizacao",
+      "context": "Discussao avaliativa apos os estudantes resolverem problemas de maximos e minimos com restricoes.",
+      "expected_dok": 3,
+      "expected_rationale": "Exige raciocinio estrategico, avaliacao de alternativas e justificativa com criterio matematico.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "high",
+      "tags": [
+        "strategic_reasoning",
+        "justification",
+        "mathematics"
+      ]
+    },
+    {
+      "case_id": "DOK3-C002",
+      "question": "Dois alunos propõem métodos diferentes para resolver um sistema linear. Avalie as condições de eficiência de cada método e justifique qual escolheria.",
+      "subject": "MAT",
+      "topic": "Álgebra",
+      "context": "Escolha estratégica com critérios e justificativa.",
+      "expected_dok": 3,
+      "expected_rationale": "Escolha estratégica com critérios e justificativa.",
+      "classification_status": "classifiable",
+      "task_family": "mat_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C003",
+      "question": "Um programa apresenta lentidão com listas extensas. Compare duas soluções algorítmicas possíveis e defenda uma considerando complexidade e memória.",
+      "subject": "PROG",
+      "topic": "Python",
+      "context": "Avaliação de alternativas não prescritas.",
+      "expected_dok": 3,
+      "expected_rationale": "Avaliação de alternativas não prescritas.",
+      "classification_status": "classifiable",
+      "task_family": "prog_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C004",
+      "question": "Uma demonstração usa modus ponens em uma etapa controversa. Examine as premissas e construa um argumento que valide ou refute a inferência.",
+      "subject": "LOG",
+      "topic": "Lógica",
+      "context": "Análise crítica de argumento.",
+      "expected_dok": 3,
+      "expected_rationale": "Análise crítica de argumento.",
+      "classification_status": "classifiable",
+      "task_family": "log_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C005",
+      "question": "Duas arquiteturas têm diferentes hierarquias de cache. Justifique qual seria mais adequada para um padrão de acesso irregular, explicitando hipóteses.",
+      "subject": "ARQ",
+      "topic": "Arquitetura",
+      "context": "Raciocínio estratégico sob condições.",
+      "expected_dok": 3,
+      "expected_rationale": "Raciocínio estratégico sob condições.",
+      "classification_status": "classifiable",
+      "task_family": "arq_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C006",
+      "question": "Uma pesquisa apresenta média elevada e mediana baixa. Formule hipóteses para a discrepância e defenda como comunicaria o resultado sem distorção.",
+      "subject": "EST",
+      "topic": "Estatística",
+      "context": "Interpretação e defesa com evidências.",
+      "expected_dok": 3,
+      "expected_rationale": "Interpretação e defesa com evidências.",
+      "classification_status": "classifiable",
+      "task_family": "est_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C007",
+      "question": "Avalie duas demonstrações distintas de um teorema geométrico e identifique qual depende de uma hipótese não declarada.",
+      "subject": "GEO",
+      "topic": "Geometria",
+      "context": "Crítica de argumentos matemáticos.",
+      "expected_dok": 3,
+      "expected_rationale": "Crítica de argumentos matemáticos.",
+      "classification_status": "classifiable",
+      "task_family": "geo_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C008",
+      "question": "Dados dois mecanismos propostos para uma mudança populacional, argumente qual explica melhor um conjunto de observações e quais evidências faltam.",
+      "subject": "BIO",
+      "topic": "Biologia",
+      "context": "Avaliação de explicações concorrentes.",
+      "expected_dok": 3,
+      "expected_rationale": "Avaliação de explicações concorrentes.",
+      "classification_status": "classifiable",
+      "task_family": "bio_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C009",
+      "question": "Uma rede apresenta perdas intermitentes. Proponha e justifique uma sequência de testes que discrimine entre congestionamento e falha física.",
+      "subject": "RED",
+      "topic": "Redes",
+      "context": "Planejamento diagnóstico não rotineiro.",
+      "expected_dok": 3,
+      "expected_rationale": "Planejamento diagnóstico não rotineiro.",
+      "classification_status": "classifiable",
+      "task_family": "red_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK3-C010",
+      "question": "Compare dois métodos de otimização para um problema com restrições e justifique a escolha considerando suas limitações.",
+      "subject": "CALC",
+      "topic": "Cálculo",
+      "context": "Decisão estratégica fundamentada.",
+      "expected_dok": 3,
+      "expected_rationale": "Decisão estratégica fundamentada.",
+      "classification_status": "classifiable",
+      "task_family": "calc_dok3",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-001",
+      "question": "Desenvolva ao longo do semestre uma investigacao comparando tres metodos numericos para aproximar raizes e sintetize os criterios de escolha.",
+      "subject": "CALCULO_NUMERICO",
+      "topic": "Metodos numericos",
+      "context": "Projeto de investigacao estendida com coleta de evidencias, comparacao de desempenho e sintese final.",
+      "expected_dok": 4,
+      "expected_rationale": "Exige investigacao estendida, planejamento, comparacao de metodos e sintese de criterios ao longo do tempo.",
+      "classification_status": "classifiable",
+      "source": {
+        "article": "Synthetic Benchmark Case",
+        "page": null,
+        "status": "synthetic_infrastructure_case",
+        "methodology_reference": "Webb-style DOK criteria; not page-verified in this seed dataset."
+      },
+      "synthetic": true,
+      "human_validated": false,
+      "observations": "Synthetic Benchmark Case for infrastructure validation; not a human-validated gold standard case.",
+      "difficulty": "high",
+      "tags": [
+        "extended_thinking",
+        "research_project",
+        "mathematics"
+      ]
+    },
+    {
+      "case_id": "DOK4-C002",
+      "question": "Planeje e execute uma investigação de várias semanas sobre como diferentes representações algébricas afetam a resolução de uma família de problemas; reúna resultados e sintetize conclusões.",
+      "subject": "MAT",
+      "topic": "Álgebra",
+      "context": "Projeto de investigação estendida.",
+      "expected_dok": 4,
+      "expected_rationale": "Projeto de investigação estendida.",
+      "classification_status": "classifiable",
+      "task_family": "mat_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C003",
+      "question": "Desenvolva ao longo de um ciclo de projeto três implementações para o mesmo problema, estabeleça métricas, colete resultados em diferentes entradas e produza uma análise comparativa revisada.",
+      "subject": "PROG",
+      "topic": "Python",
+      "context": "Investigação iterativa com evidências.",
+      "expected_dok": 4,
+      "expected_rationale": "Investigação iterativa com evidências.",
+      "classification_status": "classifiable",
+      "task_family": "prog_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C004",
+      "question": "Investigue ao longo de um módulo padrões de erros em provas formais, construa um corpus anotado, teste uma intervenção didática e sintetize os resultados.",
+      "subject": "LOG",
+      "topic": "Lógica",
+      "context": "Pesquisa estendida e síntese.",
+      "expected_dok": 4,
+      "expected_rationale": "Pesquisa estendida e síntese.",
+      "classification_status": "classifiable",
+      "task_family": "log_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C005",
+      "question": "Projete e conduza um estudo longitudinal de desempenho de políticas de cache sob diferentes cargas, documentando experimentos e refinando hipóteses.",
+      "subject": "ARQ",
+      "topic": "Arquitetura",
+      "context": "Investigação de múltiplas etapas.",
+      "expected_dok": 4,
+      "expected_rationale": "Investigação de múltiplas etapas.",
+      "classification_status": "classifiable",
+      "task_family": "arq_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C006",
+      "question": "Planeje uma pesquisa com coleta de dados em diferentes períodos, analise vieses, compare métodos estatísticos e apresente conclusões fundamentadas.",
+      "subject": "EST",
+      "topic": "Estatística",
+      "context": "Pesquisa prolongada com revisão.",
+      "expected_dok": 4,
+      "expected_rationale": "Pesquisa prolongada com revisão.",
+      "classification_status": "classifiable",
+      "task_family": "est_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C007",
+      "question": "Conduza um projeto de modelagem de espaços reais: colete medidas, compare modelos geométricos, revise estimativas e produza relatório final.",
+      "subject": "GEO",
+      "topic": "Geometria",
+      "context": "Aplicação integrada de longa duração.",
+      "expected_dok": 4,
+      "expected_rationale": "Aplicação integrada de longa duração.",
+      "classification_status": "classifiable",
+      "task_family": "geo_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C008",
+      "question": "Elabore e realize um estudo de várias semanas sobre germinação em diferentes condições, controle variáveis, analise dados e revise conclusões.",
+      "subject": "BIO",
+      "topic": "Biologia",
+      "context": "Investigação experimental estendida.",
+      "expected_dok": 4,
+      "expected_rationale": "Investigação experimental estendida.",
+      "classification_status": "classifiable",
+      "task_family": "bio_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C009",
+      "question": "Projete uma rede de laboratório, simule cenários, monitore desempenho por várias sessões, revise o projeto e apresente justificativas baseadas nos dados.",
+      "subject": "RED",
+      "topic": "Redes",
+      "context": "Projeto e avaliação iterativos.",
+      "expected_dok": 4,
+      "expected_rationale": "Projeto e avaliação iterativos.",
+      "classification_status": "classifiable",
+      "task_family": "red_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    },
+    {
+      "case_id": "DOK4-C010",
+      "question": "Investigue durante um semestre diferentes aproximações numéricas para um fenômeno, valide resultados com dados e sintetize limitações dos métodos.",
+      "subject": "CALC",
+      "topic": "Cálculo",
+      "context": "Investigação extensa e integração.",
+      "expected_dok": 4,
+      "expected_rationale": "Investigação extensa e integração.",
+      "classification_status": "classifiable",
+      "task_family": "calc_dok4",
+      "synthetic": true,
+      "human_validated": false,
+      "source": {
+        "status": "synthetic_candidate",
+        "methodology_reference": "evaluation/docs/gold_standard_annotation_protocol.md"
+      },
+      "observations": "Candidato sintético; requer anotação cega e adjudicação; DOK provisório."
+    }
+  ]
+}
