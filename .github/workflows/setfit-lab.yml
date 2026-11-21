@@ -53,6 +53,23 @@ jobs:
         run: python scripts/prepare_data.py --output data/processed/train.csv
       - name: Train smoke-test checkpoint (NOT scientific)
         run: python scripts/train_setfit.py --smoke-test
+      - name: Prepare DOK40 synthetic candidates (NOT validated)
+        run: python scripts/prepare_dok40_smoke.py
+      - name: Train DOK40 technical checkpoint (NOT scientific)
+        run: python scripts/train_setfit.py --smoke-test --train-csv data/processed/dok40_smoke_train.csv
+      - name: Assert DOK40 checkpoint is balanced and not evaluation eligible
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import yaml
+          cfg = yaml.safe_load(Path("config/default.yaml").read_text(encoding="utf-8"))
+          manifest = json.loads((Path(cfg["paths"]["output_dir"]) / "dok_lab_manifest.json").read_text(encoding="utf-8"))
+          assert manifest["evaluation_eligible"] is False
+          assert manifest["num_samples"] == 40
+          assert manifest["class_counts"] == {f"dok{i}": 10 for i in range(1, 5)}
+          print("DOK40 smoke checkpoint verified: 10 per DOK, NOT scientific.")
+          PY
       - name: Assert checkpoint is not evaluation eligible
         run: |
           python - <<'PY'
