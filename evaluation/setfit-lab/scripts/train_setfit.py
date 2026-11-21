@@ -89,7 +89,9 @@ def main() -> int:
         config["base_model"],
         labels=list(range(len(labels))),
         use_differentiable_head=True,
+        head_params={"out_features": len(labels)},
     )
+    # The differentiable classification head must expose one output per DOK label.
     # Label mappings are recorded in the experiment manifest below.
     # SetFitModel has no nested `.model` attribute in the installed SetFit API.
     train_cfg = config.get("train", {})
