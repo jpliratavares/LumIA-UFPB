@@ -3,16 +3,17 @@ from __future__ import annotations
 
 import json
 
+from .retrieval import Retrieval
 from .context_guardrail import ContextIndex, Interaction, classifier_input, select_context
 
 MANIFEST = "dok_lab_manifest.json"
 LABELS = frozenset({"dok1", "dok2", "dok3", "dok4"})
 
 
-def index_history(data: list[dict]) -> ContextIndex:
+def index_history(data: list[dict], *, settings=None, embedder=None) -> ContextIndex:
     if not isinstance(data, list):
         raise ValueError("History must be a JSON array of interactions")
-    index = ContextIndex()
+    index = ContextIndex(settings or Retrieval(), embedder)
     for row in data:
         if not isinstance(row, dict) or any(
             not isinstance(row.get(key), str) for key in ("id", "text", "role", "thread_id")
@@ -30,15 +31,20 @@ def index_history(data: list[dict]) -> ContextIndex:
     return index
 
 
-def contextual_case(row: dict, *, rerank=None):
+def prepare_context(question, thread_id, index, *, rerank=None, before_sequence=None):
+    decision = select_context(index, question, thread_id, rerank=rerank, before_sequence=before_sequence)
+    return decision, classifier_input(question, decision) if decision.status == "ready" else None
+
+
+def contextual_case(row: dict, *, rerank=None, settings=None, embedder=None):
     """Read a case whose history contains only turns prior to the current message."""
-    history = index_history(json.loads(row["history_json"]))
+    history = index_history(json.loads(row["history_json"]), settings=settings, embedder=embedder)
     thread_id = row["thread_id"]
     if any(item.thread_id != thread_id for item in history.entries.values()):
         raise ValueError("Case history must belong to its declared thread")
-    question = row["text"]
-    decision = select_context(history, question, thread_id, rerank=rerank)
-    return decision, classifier_input(question, decision) if decision.status == "ready" else None
+    cutoff = row.get("current_sequence")
+    return prepare_context(row["text"], thread_id, history, rerank=rerank,
+                           before_sequence=int(cutoff) if cutoff not in (None, "") else None)
 
 
 def gold_case(row: dict) -> bool:

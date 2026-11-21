@@ -14,10 +14,11 @@ labels:
 
 train:
   cpu_threads: 2
+  freeze_embeddings: true
   num_iterations: 20
   batch_size: 16
   num_epochs: 1
-  max_seq_length: 256
+  max_seq_length: 384
   seed: 42
 
 paths:

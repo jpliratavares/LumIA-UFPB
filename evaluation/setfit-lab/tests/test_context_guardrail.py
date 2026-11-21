@@ -1,4 +1,6 @@
 """Regression tests for the experimental pre-DOK guardrail."""
+import json
+
 import pytest
 
 from dok_lab.context_guardrail import (
@@ -35,7 +37,13 @@ def test_preserves_student_authorship_and_time_order():
     assert "[s2|student|calculus]" in result.context
     text = classifier_input("Por que isso acontece?", result)
     assert "Eu testei outra hipótese" in text
-    assert "Confira a segunda equação" not in text
+    payload = json.loads(text)
+    assistant = next(turn for turn in payload["history"] if turn["role"] == "assistant")
+    assert assistant["text"] == "Confira a segunda equação."
+    assert assistant["kind"] == "information"
+    assert assistant["depends_on"] == [1]
+    assert all("Confira" not in span for evidence in payload["student_evidence"]
+               for span in evidence["spans"])
 
 def test_reranker_only_receives_shortlist_and_cannot_inject_ids():
     index = ContextIndex()
@@ -93,7 +101,8 @@ def test_long_turn_is_chunked_and_keeps_origin():
     index = ContextIndex()
     index.add(item("source", "Introdução genérica. " * 100 + "Calculei a derivada pela regra da cadeia."))
     decision = select_context(index, "derivada regra cadeia", "calculus", max_chunks=1, max_chars=530)
-    assert decision.evidence_ids == ("source",)
+    assert decision.evidence_ids == ()
+    assert decision.status == "abstain"
     assert "Calculei a derivada" in decision.context
     assert len(decision.context) <= 530
 

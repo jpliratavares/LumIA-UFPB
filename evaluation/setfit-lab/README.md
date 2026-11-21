@@ -1,10 +1,8 @@
 # Laboratório contextual DOK da LumIA
 
-O SetFit recebe a mensagem atual e os trechos atribuídos ao estudante. O objetivo experimental é investigar se o sistema pode classificar o nível de raciocínio demonstrado naquele episódio. Webb DOK descreve a profundidade da demanda cognitiva de uma tarefa. Usá-lo para anotar evidências produzidas pelo estudante exige uma rubrica explícita e validação própria. O laboratório roda isoladamente em `evaluation/setfit-lab`.
+Este laboratório investiga se é possível classificar, em quatro níveis inspirados em Webb DOK, a profundidade do raciocínio que o estudante demonstra em um episódio. Webb DOK foi formulado para descrever a demanda cognitiva de tarefas. Uma tarefa complexa, uma resposta do assistente e uma demonstração do estudante representam construtos diferentes. Delegação e insuficiência levam à abstenção. O laboratório fica em `evaluation/setfit-lab` e opera isolado do serviço de produção.
 
-## Ambiente de referência
-
-Python 3.12, Linux x86-64 e PyTorch para CPU. O encoder padrão é o MiniLM multilíngue, com revisão fixada em `config/default.yaml`.
+## Execução em CPU
 
 ```bash
 cd evaluation/setfit-lab
@@ -13,23 +11,24 @@ source .venv/bin/activate
 python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.6.0+cpu'
 python -m pip install -c constraints.txt -e '.[dev]'
 python -m pytest -q
-python scripts/benchmark_retrieval.py --turns 10000 --queries 200
 ```
 
-O teste de integração treina e recarrega um SetFit real com um encoder pequeno inicializado localmente, sem rede. O teste verifica a inferência, a abstenção e o bloqueio de avaliação científica para checkpoints de smoke. Para repetir com o MiniLM padrão, use `DOK_LAB_SMOKE_ENCODER=/caminho/do/snapshot python -m pytest -q tests/test_setfit_pipeline.py`. O benchmark mede tempo de indexação, mediana e p95 das consultas e pico de alocações Python na construção do índice. Seu histórico gerado serve para medir custo de recuperação. Tempos dependem da máquina e não incluem SetFit, BGE ou leitura de arquivos.
+O teste padrão treina e recarrega um SetFit com um encoder mínimo local. A integração opcional usa `DOK_LAB_SMOKE_ENCODER=/caminho/do/snapshot`, `DOK_LAB_SMOKE_MODE=hybrid` e `DOK_LAB_SMOKE_BGE=1` com os pesos em cache. Para habilitar BGE, instale `python -m pip install -c constraints.txt FlagEmbedding peft`. Os encoders multilíngues e o BGE usam revisões fixadas.
 
-## Recuperação, cobertura e inferência
+## Representação e guardrail
 
-O índice incremental usa listas invertidas por conversa e trechos de até 480 caracteres. A recuperação lexical visita as listas dos termos consultados e mantém uma shortlist de oito trechos por padrão. Consultas com termos muito comuns ainda podem percorrer grande parte das listas. A seleção reserva até quatro trechos e 1.800 caracteres, com ordenação cronológica e dependências explícitas. Uma dependência ausente, futura, de outra conversa ou grande demais invalida o conjunto que dela depende.
+O formato `context-provenance-v2` é um JSON serializado pelo mesmo caminho no treino, na avaliação e na inferência. O histórico registra papel, sequência, posição do chunk, dependências e texto informativo. As evidências ficam em campos próprios com origem, sequência e trechos atribuídos ao estudante. O turno atual registra seu texto e seus trechos candidatos. Checkpoints v1 e de smoke isolado precisam de novo treino contextual para usar este formato. A escolha do modo de recuperação, os limites e a revisão do reranker são gravados no manifesto.
 
-O guardrail roda antes de carregar o SetFit. Perguntas elípticas exigem uma âncora recente e evidência estudantil vinculada ou lexicalmente relacionada. A inferência também exige indício de tentativa no turno atual ou em um trecho estudantil pertinente. Pedidos de delegação detectados geram abstenção mesmo em mensagens mistas. Trechos de professor e assistente ajudam a recuperar a sequência, mas ficam fora da entrada neural. O modelo também se abstém quando o tokenizador indica que a entrada perderia conteúdo por truncamento. Os retornos incluem `status`, `reason`, `dok`, IDs de contexto e IDs de evidência.
+A política usa padrões de cláusulas, inferências, equações e marcas de raciocínio em português. Trata negação de uma ação, negação dentro de um argumento, discurso atribuído, citações, referências e pedidos de resolução de formas distintas. Uma referência elíptica precisa de âncora recente íntegra. Dependências ausentes, futuras ou de outra conversa invalidam o conjunto correspondente. Uma evidência de outro tópico pode ser recusada por distância ou falta de relação. Se a shortlist não contiver evidência, a recuperação pode consultar candidatos complementares. Trechos incompletos podem aparecer como informação, mas a passagem só fornece evidência quando o turno inteiro foi recuperado. A classificação ocorre após autorização e checagem de tokens sem truncamento.
 
-O histórico usa uma lista JSON de turnos anteriores, com autoria e dependências fornecidas pelo sistema de origem. Exemplo:
+O guardrail não comprova autoria ou aprendizagem. Sua utilidade depende de metadados confiáveis e da avaliação dos falsos positivos e negativos. Paráfrases de delegação, citações indiretas, raciocínio matemático muito curto, argumentos misturados a conteúdo de terceiros e mudanças sutis de tema continuam desafiadores. Marcadores de papel e tentativas explícitas de manipular o rótulo são tratados por padrões, sem promessa de cobertura exaustiva.
+
+Para inferir, forneça um histórico JSON como este:
 
 ```json
 [
-  {"id":"s1","text":"Calculei a derivada e obtive um resultado diferente.","role":"student","thread_id":"aula","sequence":1},
-  {"id":"a1","text":"Confira a regra da cadeia.","role":"assistant","thread_id":"aula","sequence":2,"depends_on":["s1"]}
+  {"id":"s1","text":"A derivada não é positiva porque a inclinação ficou negativa.","role":"student","thread_id":"aula","sequence":1},
+  {"id":"p2","text":"Considere apenas o intervalo fechado.","role":"teacher","thread_id":"aula","sequence":2,"depends_on":["s1"]}
 ]
 ```
 
@@ -38,33 +37,53 @@ python scripts/predict_contextual.py --history-json history.json --thread-id aul
   --before-sequence 3 --text 'Por que isso acontece?' --model-dir models/contextual
 ```
 
-`--before-sequence` exclui o turno atual e todos os posteriores quando o arquivo contém uma conversa completa. A inferência aceita checkpoints que declaram o formato contextual e usa o mapeamento de rótulos do manifesto.
+`--before-sequence` exclui o turno atual e os posteriores. Use `--use-bge-reranker` no treino e na inferência quando o checkpoint foi produzido com BGE. A avaliação segue o manifesto. Os identificadores de interação permanecem no diagnóstico, enquanto a entrada neural usa posição e autoria.
 
-### Reranking BGE opcional
+## Recuperação e uso de memória
 
-```bash
-python -m pip install -c constraints.txt FlagEmbedding peft
-```
+Selecione `--retrieval-mode lexical|vector|hybrid` no treino. O modo lexical usa listas invertidas. O vetorial usa busca cosseno exata em blocos float32 por conversa. O híbrido combina rankings por fusão recíproca. A ordenação favorece a proximidade em empates e a etapa de cobertura considera autoria, idade, dependências e completude. O BGE reordena apenas os primeiros candidatos e usa lotes de quatro pares. O recuperador pode consultar candidatos extras sem expandir o lote do reranker.
 
-Passe `--use-bge-reranker` no treino e na inferência. A avaliação lê a configuração do manifesto. O BGE-reranker-v2-m3 carrega sob demanda, em CPU, com revisão fixa e lotes de quatro pares. Com os pesos em cache, acrescente `DOK_LAB_SMOKE_BGE=1` ao teste de integração para exercitar o reranker real. Só reordena a shortlist lexical e requer download inicial dos pesos. Compare execuções com e sem BGE usando os mesmos splits, revisões e orçamentos. Treino e inferência usam a mesma configuração para evitar mudar a entrada do classificador entre os estágios.
+O índice adiciona texto incrementalmente e materializa somente vetores pendentes na primeira consulta à conversa. Cada consulta vetorial percorre os blocos da conversa. Em CSVs de treino e avaliação, um cache LRU de trechos reaproveita embeddings idênticos entre casos. Os limites na seção `retrieval` de uma configuração YAML incluem candidatos, complemento, chunks selecionados, caracteres, chunks indexados, orçamento estimado do índice, cache e similaridade mínima. A soma de vetores é medida em bytes. O orçamento de estruturas Python é estimado e o RSS do processo inclui bibliotecas, modelo e alocador. Um índice que ultrapassa seu orçamento produz erro explícito.
 
-## Protocolo de avaliação
+A seção `train` configura o máximo de tokens, threads e batch. Por padrão, o treino mantém congelada a matriz de embeddings de entrada do MiniLM para reduzir a memória do otimizador. As demais camadas seguem o treino contrastivo do SetFit. A preparação de lotes usa um processo separado quando envolve modelos de recuperação para devolver a memória ao sistema antes de carregar o SetFit.
 
-Prepare um CSV com `case_id,text,thread_id,history_json,task_family,human_validated,synthetic,classification_status,label`. Use `[]` quando não houver histórico. Para cada caso, inclua somente turnos anteriores da mesma conversa. Anote como `classifiable` com `dok1` a `dok4`, ou como `abstain` com rótulo vazio. `human_validated=true` e `synthetic=false` precisam refletir a origem e a revisão efetivas. As sementes e os 40 casos sintéticos ficam restritos a testes técnicos.
+## Benchmarks técnicos reproduzíveis
 
 ```bash
-python scripts/split_data.py --input data/raw/annotated.csv --seed 42
-python scripts/train_setfit.py --train-csv data/processed/train.csv --output-dir models/contextual
-python scripts/evaluate.py --model-dir models/contextual --test-csv data/processed/test.csv \
-  --report runs/contextual-test.json
+for mode in lexical vector hybrid; do
+  HF_HUB_OFFLINE=1 python scripts/benchmark_contextual.py --mode "$mode" --turns 100 --repetitions 10
+done
+HF_HUB_OFFLINE=1 python scripts/benchmark_contextual.py --mode hybrid --bge \
+  --checkpoint /caminho/checkpoint-smoke-hybrid-bge --turns 100 --repetitions 10
+python scripts/benchmark_retrieval.py --turns 10000 --queries 200
 ```
 
-O split requer pelo menos três famílias por classe e mantém famílias e conversas juntas. Cada família classificada precisa ter um rótulo único para a divisão estratificada atual. Casos de abstenção da mesma família ficam no conjunto de avaliação dessa família quando ela foi reservada para validação ou teste. Famílias exclusivas de abstenção são alocadas entre validação e teste. Reserve validação para decisões sobre prompts, regras, tamanhos e hiperparâmetros. Preserve o teste até congelar o protocolo. Para evitar vazamento por estudante ou por reformulações entre disciplinas, atribua famílias de split considerando esses vínculos antes de executar a divisão.
+Os modos neurais exigem pesos previamente em cache para rodar offline. O benchmark contextual Linux registra inicialização, custos de indexação e atualização, latência, RSS, cobertura de evidências esperadas e abstenções em casos controlados. O benchmark legado mede carga lexical com histórico maior. A cobertura do benchmark contextual usa três temas com consulta literal e reformulada. As repetições medem tempo e estabilidade. Elas não aumentam a diversidade do corpus. A execução opcional com checkpoint mede inferência individual e em lote. A execução técnica gera métricas de sistemas e recuperação, sem calcular acurácia DOK.
 
-O manifesto registra o CSV de treino, hashes, famílias, conversas, versões das dependências principais, parâmetros e revisão do encoder. O treinador bloqueia casos classificados que o guardrail recusaria. A avaliação recusa checkpoints de smoke e verifica sobreposição textual da mensagem atual, famílias e conversas com o treino. Revise similaridade semântica e vazamento pelo histórico no corpus antes da avaliação. O relatório inclui cobertura, motivos de abstenção, matriz de confusão e métricas por classe, tratando abstenção como um quinto resultado. Inclua exemplos revisados de abstenção para medir sua detecção.
+## Protocolo científico
 
-## Limitações científicas
+1. Defina a unidade de anotação como episódio anterior ao turno atual mais a mensagem em análise. Colete somente dados autorizados, anonimize textos e atribua identificadores persistentes e pseudonimizados aos estudantes. Registre fonte, papel, posição, dependências e grupos de reformulações.
+2. Publique uma rubrica que separe demanda da tarefa, raciocínio mostrado, delegação e insuficiência. Inclua exemplos e contracasos para cada nível, para autoria ambígua e para abstenção. O rótulo DOK deve referir-se aos trechos demonstrados conforme a rubrica. Registre a demanda da tarefa separadamente quando for objeto de estudo.
+   A rubrica pode partir destas distinções e deve ser pilotada com exemplos da disciplina.
 
-As regras de cobertura, autoria e delegação são heurísticas e conservadoras. Dependem dos metadados de origem e podem perder paráfrases, delegação implícita ou evidência legítima. Dependências preservam vínculos entre turnos, mas a seleção por caracteres pode omitir detalhes em mensagens longas. A política atual não mede autenticidade de autoria nem calibra probabilidades.
+   | Nível | Evidência a procurar |
+   | --- | --- |
+   | DOK 1 | O estudante recupera um fato, reconhece uma relação direta ou executa um passo rotineiro de forma atribuível. |
+   | DOK 2 | O estudante aplica um conceito em mais de um passo, organiza informações ou explica uma relação simples. |
+   | DOK 3 | O estudante escolhe uma estratégia com justificativa, compara alternativas ou sustenta uma conclusão usando evidências e restrições. |
+   | DOK 4 | O estudante documenta investigação prolongada, integra fontes ou estratégias e revisa conclusões ao longo de etapas verificáveis. O corpus precisa preservar esses episódios. |
 
-Antes de tirar conclusões, é necessário obter um corpus contextual anonimizado, publicar a rubrica com critérios e contracasos, medir concordância entre avaliadores, adjudicar divergências e avaliar em teste independente. Reporte cobertura por nível, erros em delegação e autoria, incerteza e ablações sem contexto e sem reranking. Três famílias por classe são o mínimo operacional da divisão. A suficiência estatística depende do tamanho, diversidade e dependência entre os episódios.
+3. Faça dupla anotação independente. Meça concordância antes da adjudicação, com kappa ponderado nos quatro níveis, medida separada para a decisão de abster e intervalos de incerteza. Registre discordâncias, adjudicação e versão da rubrica. Preserve as anotações anteriores à adjudicação.
+4. Prepare um CSV com `case_id,text,thread_id,student_id,equivalence_id,history_json,task_family,human_validated,synthetic,classification_status,label`. Use `[]` sem histórico, `current_sequence` se houver um corte temporal, `classifiable` com `dok1` a `dok4`, ou `abstain` com rótulo vazio. Declare `human_validated=true` e `synthetic=false` somente quando correspondam à origem e à revisão efetivas.
+5. Crie partições fixas. A divisão agrupa vínculos transitivos de família, conversa, estudante, reformulação identificada e histórico compartilhado. As verificações comparam impressões textuais normalizadas, históricos exatos e turnos de pelo menos oito palavras. `equivalence_id` requer identificação prévia das paráfrases, e os identificadores de estudante ausentes não podem ser inferidos automaticamente. Faça auditoria humana de candidatos semânticos a duplicata antes de congelar o corpus. Quando a dependência entre grupos impedir holdout, informe o bloqueio e amplie a coleta. A divisão preserva arquivos já existentes.
+6. Compare lexical, vetor e híbrido, com e sem BGE e com ablações de contexto. Mantenha partições e orçamento fixos, ajuste limiares na validação e reserve o teste independente para a rodada final. Fixe revisões, sementes e parâmetros e registre cobertura global e por classe, erros de atribuição, abstenção incorreta e desempenho por classe. Estime incerteza respeitando os grupos. O avaliador registra a abstenção como quinto desfecho.
+
+```bash
+python scripts/split_data.py --input data/raw/annotated.csv --output-dir data/processed/sprint2
+python scripts/train_setfit.py --retrieval-mode hybrid \
+  --train-csv data/processed/sprint2/train.csv --output-dir models/contextual
+python scripts/evaluate.py --model-dir models/contextual \
+  --test-csv data/processed/sprint2/test.csv --report runs/contextual-test.json
+```
+
+Os 40 exemplos sintéticos e os fixtures dos testes são exclusivos de verificações técnicas. A validação científica está pendente de corpus contextual independente, anotação confiável e aplicação do protocolo.

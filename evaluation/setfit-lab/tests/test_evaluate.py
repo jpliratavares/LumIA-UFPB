@@ -25,7 +25,7 @@ def test_evaluation_checks_eligibility_and_conversation_overlap(tmp_path: Path):
     manifest = {
         "evaluation_eligible": True, "input_format": INPUT_FORMAT, "labels": labels,
         "train_csv_sha256": "other", "train_text_sha256": [], "train_task_families": [],
-        "train_thread_ids": ["train"],
+        "train_thread_ids": ["train"], "train_corpus_keys": [],
     }
     validate(rows, manifest, report_input)
     with pytest.raises(ValueError, match="train_thread_ids"):

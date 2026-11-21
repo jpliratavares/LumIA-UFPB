@@ -1,0 +1,236 @@
+{
+  "purpose": "Sprint 2 CPU technical observations (generated fixtures)",
+  "executions": [
+    {
+      "mode": "lexical",
+      "bge": false,
+      "encoder_load_plus_first_embedding_ms": null,
+      "bge_load_plus_first_score_ms": null,
+      "build_lexical_index_ms": 2.5052680000499095,
+      "first_lookup_index_materialization_ms": 0.3610960000060004,
+      "updates": [
+        {
+          "append_ms": 0.028322999924057513,
+          "first_lookup_after_append_ms": 0.13983100006953464
+        },
+        {
+          "append_ms": 0.016656000070724986,
+          "first_lookup_after_append_ms": 0.08570999989387929
+        },
+        {
+          "append_ms": 0.01741699998092372,
+          "first_lookup_after_append_ms": 0.08330599985129084
+        }
+      ],
+      "retrieval": {
+        "n": 60,
+        "median_ms": 0.06747700001596968,
+        "p95_ms": 0.10017099998549384
+      },
+      "bge_scoring": null,
+      "evidence_coverage": {
+        "literal": {
+          "found": 30,
+          "total": 30
+        },
+        "paraphrase": {
+          "found": 0,
+          "total": 30
+        }
+      },
+      "adversarial_abstentions": {
+        "count": 5,
+        "total": 5
+      },
+      "rss_before_release_bytes": 14381056,
+      "rss_after_release_bytes": 14381056,
+      "release_ms": 0.0003410000317671802,
+      "vector_storage_bytes": 0,
+      "python": "3.12.14",
+      "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+      "workload": "technical_controlled_not_scientific",
+      "turns_per_conversation": 100,
+      "repetitions": 10,
+      "baseline_rss_bytes": 13910016,
+      "peak_rss_bytes": 14548992
+    },
+    {
+      "mode": "vector",
+      "bge": false,
+      "encoder_load_plus_first_embedding_ms": 4341.210691000015,
+      "bge_load_plus_first_score_ms": null,
+      "build_lexical_index_ms": 2.3465329998089146,
+      "first_lookup_index_materialization_ms": 455.6353660000241,
+      "updates": [
+        {
+          "append_ms": 0.07942000002003624,
+          "first_lookup_after_append_ms": 22.63869400007934
+        },
+        {
+          "append_ms": 0.05330099997991056,
+          "first_lookup_after_append_ms": 21.43612400004713
+        },
+        {
+          "append_ms": 0.05320999980540364,
+          "first_lookup_after_append_ms": 21.480238999856738
+        }
+      ],
+      "retrieval": {
+        "n": 60,
+        "median_ms": 10.867181000094206,
+        "p95_ms": 12.241711000115174
+      },
+      "bge_scoring": null,
+      "evidence_coverage": {
+        "literal": {
+          "found": 30,
+          "total": 30
+        },
+        "paraphrase": {
+          "found": 30,
+          "total": 30
+        }
+      },
+      "adversarial_abstentions": {
+        "count": 5,
+        "total": 5
+      },
+      "rss_before_release_bytes": 885071872,
+      "rss_after_release_bytes": 885071872,
+      "release_ms": 0.03724600014720636,
+      "vector_storage_bytes": 465408,
+      "python": "3.12.14",
+      "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+      "workload": "technical_controlled_not_scientific",
+      "turns_per_conversation": 100,
+      "repetitions": 10,
+      "baseline_rss_bytes": 13811712,
+      "peak_rss_bytes": 884088832
+    },
+    {
+      "mode": "hybrid",
+      "bge": false,
+      "encoder_load_plus_first_embedding_ms": 3942.2366700000566,
+      "bge_load_plus_first_score_ms": null,
+      "build_lexical_index_ms": 2.8419860000212793,
+      "first_lookup_index_materialization_ms": 449.7209290000228,
+      "updates": [
+        {
+          "append_ms": 0.04992499998479616,
+          "first_lookup_after_append_ms": 32.703549999951065
+        },
+        {
+          "append_ms": 0.05415200007519161,
+          "first_lookup_after_append_ms": 22.283110999978817
+        },
+        {
+          "append_ms": 0.05775799991170061,
+          "first_lookup_after_append_ms": 21.466145999966102
+        }
+      ],
+      "retrieval": {
+        "n": 60,
+        "median_ms": 11.78053149999414,
+        "p95_ms": 16.707463000102507
+      },
+      "bge_scoring": null,
+      "evidence_coverage": {
+        "literal": {
+          "found": 30,
+          "total": 30
+        },
+        "paraphrase": {
+          "found": 30,
+          "total": 30
+        }
+      },
+      "adversarial_abstentions": {
+        "count": 5,
+        "total": 5
+      },
+      "rss_before_release_bytes": 883867648,
+      "rss_after_release_bytes": 883867648,
+      "release_ms": 0.04518899982031144,
+      "vector_storage_bytes": 465408,
+      "python": "3.12.14",
+      "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+      "workload": "technical_controlled_not_scientific",
+      "turns_per_conversation": 100,
+      "repetitions": 10,
+      "baseline_rss_bytes": 13824000,
+      "peak_rss_bytes": 882749440
+    },
+    {
+      "mode": "hybrid",
+      "bge": true,
+      "encoder_load_plus_first_embedding_ms": 3234.918134000054,
+      "bge_load_plus_first_score_ms": 695.2461430000767,
+      "build_lexical_index_ms": 2.3832109998238593,
+      "first_lookup_index_materialization_ms": 473.5403120000683,
+      "updates": [
+        {
+          "append_ms": 0.05654599999616039,
+          "first_lookup_after_append_ms": 25.243941000098857
+        },
+        {
+          "append_ms": 0.05971999985376897,
+          "first_lookup_after_append_ms": 28.524285000003147
+        },
+        {
+          "append_ms": 0.05968000004941132,
+          "first_lookup_after_append_ms": 22.291279999990365
+        }
+      ],
+      "retrieval": {
+        "n": 60,
+        "median_ms": 376.82368449998194,
+        "p95_ms": 509.864079999943
+      },
+      "bge_scoring": {
+        "n": 60,
+        "median_ms": 364.58471600008124,
+        "p95_ms": 494.6900209999967
+      },
+      "evidence_coverage": {
+        "literal": {
+          "found": 30,
+          "total": 30
+        },
+        "paraphrase": {
+          "found": 30,
+          "total": 30
+        }
+      },
+      "adversarial_abstentions": {
+        "count": 5,
+        "total": 5
+      },
+      "rss_before_release_bytes": 2410946560,
+      "rss_after_release_bytes": 1193209856,
+      "release_ms": 344.3030290000024,
+      "vector_storage_bytes": 465408,
+      "setfit": {
+        "load_ms": 319.10358000004635,
+        "single": {
+          "n": 10,
+          "median_ms": 43.87785900007657,
+          "p95_ms": 45.109212999932424
+        },
+        "batch": {
+          "n": 10,
+          "median_ms": 251.84835799996108,
+          "p95_ms": 293.46422300000086
+        },
+        "batch_size": 6,
+        "token_budget_abstentions": 0
+      },
+      "python": "3.12.14",
+      "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+      "workload": "technical_controlled_not_scientific",
+      "turns_per_conversation": 100,
+      "repetitions": 10,
+      "baseline_rss_bytes": 13807616,
+      "peak_rss_bytes": 2410102784
+    }
+  ]
+}

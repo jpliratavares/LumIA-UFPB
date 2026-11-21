@@ -40,10 +40,12 @@ def test_contextual_training_checkpoint_and_inference(tmp_path):
     base_model = Path(supplied) if supplied else make_tiny_encoder(tmp_path)
 
     config = tmp_path / "config.json"
+    retrieval_mode = os.environ.get("DOK_LAB_SMOKE_MODE", "lexical")
     config.write_text(json.dumps({
+        "retrieval": {"mode": retrieval_mode},
         "base_model": str(base_model),
         "labels": ["dok4", "dok3", "dok2", "dok1"],
-        "train": {"batch_size": 4, "num_iterations": 1, "max_seq_length": 96, "seed": 42},
+        "train": {"batch_size": 4, "num_iterations": 1, "max_seq_length": 256, "seed": 42},
     }), encoding="utf-8")
     history = [{
         "id": "s1", "role": "student", "thread_id": "aula",

@@ -15,7 +15,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from dok_lab.bge_adapter import BGEReranker
 from dok_lab.context_guardrail import INPUT_FORMAT
-from dok_lab.contextual_data import LABELS, MANIFEST, contextual_case, gold_case, prediction_label
+from dok_lab.contextual_data import LABELS, MANIFEST, gold_case, prediction_label
+from dok_lab.retrieval import Retrieval
+from dok_lab.prepare_dataset import prepare_dataset
+from dok_lab.leakage import corpus_keys
 from dok_lab.data import read_train_csv
 
 
@@ -46,6 +49,10 @@ def validate(rows: list[dict], manifest: dict, test_csv: Path) -> None:
     ):
         if values.intersection(manifest[field]):
             raise ValueError(f"Sobreposição com treino em {field}")
+    shared = corpus_keys(rows).intersection(manifest["train_corpus_keys"])
+    if shared:
+        kinds = sorted({key.split(":", 1)[0] for key in shared})
+        raise ValueError(f"Sobreposição com treino: {', '.join(kinds)}")
 
 
 def main() -> int:
@@ -67,9 +74,8 @@ def main() -> int:
             reranker.model_name, reranker.revision
         ):
             raise ValueError("O manifesto aponta para uma revisão de BGE incompatível")
-        cases = [contextual_case(row, rerank=reranker) for row in rows]
-        if reranker:
-            reranker.release()
+        settings = Retrieval(**manifest["retrieval"])
+        cases = prepare_dataset(rows, settings, bool(reranker))
     except (KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
 
@@ -78,7 +84,7 @@ def main() -> int:
 
     ready = [(i, text) for i, (_, text) in enumerate(cases) if text is not None]
     predictions = ["abstain"] * len(rows)
-    reasons = Counter(decision.reason for decision, text in cases if text is None)
+    reasons = Counter(reason for reason, text in cases if text is None)
     if ready:
         from setfit import SetFitModel
 
@@ -93,10 +99,16 @@ def main() -> int:
 
     expected = [row["label"] or "abstain" for row in rows]
     labels = [*sorted(LABELS), "abstain"]
+    outcome_counts = Counter(zip(expected, predictions))
+    support = Counter(expected)
     report = {
         "n_test": len(rows),
         "coverage": sum(label != "abstain" for label in predictions) / len(rows),
         "abstention_reasons": dict(reasons),
+        "coverage_by_expected_outcome": {
+            label: 1 - outcome_counts[label, "abstain"] / support[label]
+            for label in labels if support[label]
+        },
         "labels": labels,
         "classification_report": classification_report(
             expected, predictions, labels=labels, zero_division=0, output_dict=True
@@ -104,6 +116,7 @@ def main() -> int:
         "confusion_matrix": confusion_matrix(expected, predictions, labels=labels).tolist(),
         "test_csv_sha256": hashlib.sha256(args.test_csv.read_bytes()).hexdigest(),
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        "retrieval": manifest["retrieval"],
         "reranker": manifest.get("reranker"),
         "reranker_revision": manifest.get("reranker_revision"),
     }

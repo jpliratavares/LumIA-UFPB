@@ -48,4 +48,6 @@ jobs:
       - name: Test retrieval, abstention and offline contextual SetFit
         run: python -m pytest -q
       - name: Benchmark retrieval workload
-        run: python scripts/benchmark_retrieval.py
+        run: |
+          python scripts/benchmark_retrieval.py
+          python scripts/benchmark_contextual.py --mode lexical

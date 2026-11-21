@@ -72,3 +72,27 @@ def test_rejects_same_text_in_different_families():
     rows[1]["text"] = rows[0]["text"]
     with pytest.raises(ValueError, match="duplicado"):
         module.split_rows(rows)
+
+
+def test_shared_student_and_equivalence_metadata_group_partitions():
+    module = load_split_module()
+    rows = make_rows()
+    rows[0]["student_id"] = rows[6]["student_id"] = "pseudonym-A"
+    rows[6]["equivalence_id"] = rows[12]["equivalence_id"] = "rephrasing-A"
+    result = module.split_rows(rows)
+    expected = {rows[i]["case_id"] for i in (0, 6, 12)}
+    assert any(expected <= {row["case_id"] for row in part} for part in result.values())
+
+
+def test_shared_history_connects_families():
+    import json
+
+    module = load_split_module()
+    rows = make_rows()
+    for i in (0, 6):
+        rows[i]["history_json"] = json.dumps([{
+            "text": "Primeiro calculei a primeira matriz e depois escrevi a transposta completa.",
+        }])
+    result = module.split_rows(rows)
+    expected = {rows[i]["case_id"] for i in (0, 6)}
+    assert any(expected <= {row["case_id"] for row in part} for part in result.values())
