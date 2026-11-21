@@ -1,0 +1,1 @@
+Teste de escrita via integração GitHub em 2026-11-21. Arquivo temporário, sem alteração do pipeline.
