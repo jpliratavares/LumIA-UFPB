@@ -1,0 +1,76 @@
+name: SetFit Lab CI (smoke training)
+
+on:
+  push:
+    branches:
+      - feat/add-model-trainment-lab
+    paths:
+      - ".github/workflows/setfit-lab.yml"
+      - "evaluation/setfit-lab/**"
+      - "evaluation/benchmark/dataset/**"
+  pull_request:
+    paths:
+      - ".github/workflows/setfit-lab.yml"
+      - "evaluation/setfit-lab/**"
+      - "evaluation/benchmark/dataset/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setfit-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: evaluation/setfit-lab
+    env:
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: evaluation/setfit-lab/pyproject.toml
+      - uses: actions/cache@v4
+        with:
+          path: .cache/huggingface
+          key: hf-setfit-minilm-v1
+      - name: Install lab dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Run lab unit tests
+        run: python -m pytest tests -q
+      - name: Prepare synthetic seeds (NOT validated)
+        run: python scripts/prepare_data.py --output data/processed/train.csv
+      - name: Train smoke-test checkpoint (NOT scientific)
+        run: python scripts/train_setfit.py --smoke-test
+      - name: Assert checkpoint is not evaluation eligible
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import yaml
+          cfg = yaml.safe_load(Path("config/default.yaml").read_text(encoding="utf-8"))
+          output = Path(cfg["paths"]["output_dir"])
+          manifest = json.loads((output / "dok_lab_manifest.json").read_text(encoding="utf-8"))
+          assert manifest["evaluation_eligible"] is False
+          assert manifest["num_samples"] > 0
+          print("Smoke checkpoint validated as non-scientific.")
+          PY
+      - name: Upload smoke-test manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setfit-smoke-manifest
+          path: evaluation/setfit-lab/**/dok_lab_manifest.json
+          if-no-files-found: warn
+          retention-days: 7
