@@ -1,5 +1,6 @@
 # Encoder multilíngue — ajuste conforme experimento (ver README).
 base_model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+base_model_revision: e8f8c211226b894fcb81acc59f3b34ba3efd5f42
 
 # Alternativas comuns:
 # base_model: intfloat/multilingual-e5-small
@@ -12,6 +13,7 @@ labels:
   - dok4
 
 train:
+  cpu_threads: 2
   num_iterations: 20
   batch_size: 16
   num_epochs: 1

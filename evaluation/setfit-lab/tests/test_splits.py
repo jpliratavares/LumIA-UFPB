@@ -29,6 +29,9 @@ def make_rows():
             "label": label,
             "task_family": f"{label}-family-{group}",
             "human_validated": "True",
+            "synthetic": "False",
+            "thread_id": f"{label}-{group}",
+            "history_json": "[]",
             "classification_status": "classifiable",
         }
         for label in ("dok1", "dok2", "dok3", "dok4")

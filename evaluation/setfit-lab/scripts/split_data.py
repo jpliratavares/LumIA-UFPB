@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import random
 import sys
 from collections import Counter, defaultdict
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from dok_lab.contextual_data import gold_case
 from dok_lab.data import read_train_csv  # noqa: E402
 
 LABELS = {"dok1", "dok2", "dok3", "dok4"}
@@ -20,31 +22,41 @@ LABELS = {"dok1", "dok2", "dok3", "dok4"}
 def split_rows(rows: list[dict], seed: int = 42) -> dict[str, list[dict]]:
     """Divisão por família; nenhum grupo ou texto pode atravessar conjuntos."""
     eligible = []
+    abstentions = []
+    thread_families = {}
     for row in rows:
-        if str(row.get("human_validated", "")).strip().lower() not in {"true", "1", "yes"}:
+        if not gold_case(row):
             continue
-        if str(row.get("classification_status", "classifiable")).strip() != "classifiable":
-            continue
+        status = row.get("classification_status", "").strip()
+        if status not in {"classifiable", "abstain"}:
+            raise ValueError("Use classification_status=classifiable ou abstain")
         label = row.get("label", "").strip().lower()
         text = row.get("text", "").strip()
-        if label not in LABELS or not text:
+        if not text or (label not in LABELS if status == "classifiable" else bool(label)):
             raise ValueError(f"Exemplo validado inválido: {row.get('case_id', '<sem ID>')}")
         family = row.get("task_family", "").strip()
-        if not family:
-            raise ValueError(f"task_family ausente: {row.get('case_id', '<sem ID>')}")
+        thread = row.get("thread_id", "").strip()
+        if not family or not thread or not row.get("history_json"):
+            raise ValueError("Informe task_family, thread_id e history_json")
+        if thread_families.setdefault(thread, family) != family:
+            raise ValueError("Uma conversa deve pertencer a uma única família de split")
         item = dict(row)
-        item.update(text=text, label=label, task_family=family)
-        eligible.append(item)
+        item.update(
+            text=text, label=label, task_family=family, thread_id=thread,
+            classification_status=status,
+        )
+        (eligible if status == "classifiable" else abstentions).append(item)
 
     groups: dict[str, list[dict]] = defaultdict(list)
     normalized_texts: dict[str, str] = {}
-    for row in eligible:
+    for row in eligible + abstentions:
         family = row["task_family"]
         key = " ".join(row["text"].casefold().split())
         if key in normalized_texts and normalized_texts[key] != family:
             raise ValueError("Texto duplicado em famílias diferentes: " + row["case_id"])
         normalized_texts[key] = family
-        groups[family].append(row)
+        if row["classification_status"] == "classifiable":
+            groups[family].append(row)
 
     by_label: dict[str, list[str]] = defaultdict(list)
     for family, items in groups.items():
@@ -78,6 +90,17 @@ def split_rows(rows: list[dict], seed: int = 42) -> dict[str, list[dict]]:
         )
         for partition, family in assignments:
             result[partition].extend(groups[family])
+    family_partitions = {
+        row["task_family"]: name for name, items in result.items() for row in items
+    }
+    for row in abstentions:
+        family = row["task_family"]
+        name = family_partitions.get(family)
+        if name is None:
+            selector = int.from_bytes(hashlib.sha256(f"{seed}:{family}".encode()).digest()[:4])
+            name = "validation" if selector % 2 else "test"
+        if name != "train":
+            result[name].append(row)
     return result
 
 

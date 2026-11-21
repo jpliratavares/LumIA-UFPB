@@ -1,101 +1,70 @@
-# SetFit Lab — classificação Webb DOK (LumIA)
+# Laboratório contextual DOK da LumIA
 
-Laboratório experimental dentro do monorepo em `evaluation/setfit-lab`. O objetivo é comparar um classificador SetFit multilíngue com os baselines do benchmark LumIA. O laboratório **não altera o serviço DOK de produção**.
+O SetFit recebe a mensagem atual e os trechos atribuídos ao estudante. O objetivo experimental é investigar se o sistema pode classificar o nível de raciocínio demonstrado naquele episódio. Webb DOK descreve a profundidade da demanda cognitiva de uma tarefa. Usá-lo para anotar evidências produzidas pelo estudante exige uma rubrica explícita e validação própria. O laboratório roda isoladamente em `evaluation/setfit-lab`.
 
-## Fluxo científico
+## Ambiente de referência
 
-```text
-Seeds do benchmark -> data/raw/seed_candidates.csv  [candidatos, NÃO gold]
-Anotação e revisão humana -> data/raw/annotated.csv
-                            -> scripts/split_data.py
-                              |-- data/processed/train.csv      -> treino
-                              |-- data/processed/validation.csv -> seleção de parâmetros, futura
-                              |-- data/processed/test.csv       -> avaliação FINAL
-Train -> checkpoint + dok_lab_manifest.json -> Evaluate (test.csv)
-```
+Python 3.12, Linux x86-64 e PyTorch para CPU. O encoder padrão é o MiniLM multilíngue, com revisão fixada em `config/default.yaml`.
 
-**Não treine o modelo definitivo com os quatro seeds atuais**: são sintéticos e não validados por humanos. O pipeline deve falhar com poucos exemplos revisados, em vez de reportar métricas sem significado.
-
-## Preparação do ambiente
-
-```powershell
-cd evaluation\setfit-lab
+```bash
+cd evaluation/setfit-lab
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+source .venv/bin/activate
+python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.6.0+cpu'
+python -m pip install -c constraints.txt -e '.[dev]'
+python -m pytest -q
+python scripts/benchmark_retrieval.py --turns 10000 --queries 200
 ```
 
-## Preparação dos dados
+O teste de integração treina e recarrega um SetFit real com um encoder pequeno inicializado localmente, sem rede. O teste verifica a inferência, a abstenção e o bloqueio de avaliação científica para checkpoints de smoke. Para repetir com o MiniLM padrão, use `DOK_LAB_SMOKE_ENCODER=/caminho/do/snapshot python -m pytest -q tests/test_setfit_pipeline.py`. O benchmark mede tempo de indexação, mediana e p95 das consultas e pico de alocações Python na construção do índice. Seu histórico gerado serve para medir custo de recuperação. Tempos dependem da máquina e não incluem SetFit, BGE ou leitura de arquivos.
 
-```powershell
-python scripts/prepare_data.py
-# Revisar/anotar candidatos em data/raw/annotated.csv;
-# campos obrigatórios: text,label,case_id,task_family,human_validated
-python scripts/split_data.py --input data/raw/annotated.csv
-```
+## Recuperação, cobertura e inferência
 
-Cada entrada elegível precisa ter `human_validated=true`, nível `dok1`–`dok4`, texto não vazio e `task_family` preenchida. Famílias de tarefas representam exercícios e reformulações semanticamente dependentes: **não devem cruzar splits**. Casos com contexto insuficiente não entram no classificador de quatro classes e devem ser avaliados separadamente.
+O índice incremental usa listas invertidas por conversa e trechos de até 480 caracteres. A recuperação lexical visita as listas dos termos consultados e mantém uma shortlist de oito trechos por padrão. Consultas com termos muito comuns ainda podem percorrer grande parte das listas. A seleção reserva até quatro trechos e 1.800 caracteres, com ordenação cronológica e dependências explícitas. Uma dependência ausente, futura, de outra conversa ou grande demais invalida o conjunto que dela depende.
 
-O split exige ao menos **três famílias independentes e revisadas por classe** para gerar treino, validação e teste. Esse mínimo apenas permite executar a divisão, **não comprova suficiência estatística**. Duplicatas textuais entre famílias diferentes e famílias misturando níveis DOK são rejeitadas para revisão manual.
+O guardrail roda antes de carregar o SetFit. Perguntas elípticas exigem uma âncora recente e evidência estudantil vinculada ou lexicalmente relacionada. A inferência também exige indício de tentativa no turno atual ou em um trecho estudantil pertinente. Pedidos de delegação detectados geram abstenção mesmo em mensagens mistas. Trechos de professor e assistente ajudam a recuperar a sequência, mas ficam fora da entrada neural. O modelo também se abstém quando o tokenizador indica que a entrada perderia conteúdo por truncamento. Os retornos incluem `status`, `reason`, `dok`, IDs de contexto e IDs de evidência.
 
-## Treino e avaliação
-
-```powershell
-python scripts/train_setfit.py
-python scripts/evaluate.py --test-csv data/processed/test.csv
-python -m pytest tests -q
-```
-
-O treinamento lê **somente** `train.csv`, registra hash SHA-256, classes, textos e famílias de treino no manifesto e bloqueia entradas sem revisão humana. A avaliação lê **somente** `test.csv`, recusa checkpoints de smoke test, verifica sobreposição entre textos e famílias e padroniza predições numéricas ou textuais nas quatro classes antes de calcular as métricas.
-
-Os resultados de avaliação incluem relatório por classe, matriz de confusão e macro-F1 em `runs/`. A validação é reservada a decisões sobre parâmetros/seleção de modelos e não deve ser confundida com teste final.
-
-### Smoke test técnico (não é benchmark)
-
-Para apenas verificar execução dos quatro seeds originais, é possível produzir manualmente um CSV de treino com `--output` e usar `--smoke-test`:
-
-```powershell
-python scripts/prepare_data.py --output data/processed/train.csv
-python scripts/train_setfit.py --smoke-test
-```
-
-O manifesto marca `evaluation_eligible=false` e `evaluate.py` impede que esse checkpoint seja apresentado como resultado científico. **Esse procedimento sobrescreve o treino local e o checkpoint atual**; para um experimento real, refaça o split e treinamento.
-
-## Configuração e limites
-
-- Encoder padrão: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, configurado em `config/default.yaml`.
-- Dependências `torch` e `setfit` são locais ao laboratório.
-- Os splits não devem conter dados pessoais identificáveis; revise e anonimimize prompts reais antes de disponibilizá-los.
-- A versão atual não implementa calibração probabilística nem abstention; ambos requerem protocolos de avaliação separados.
-- Para futura integração: validar o checkpoint no benchmark LumIA e só então discutir adaptador do `apps/api/app/services/dok_service.py`.
-
-## Limitação conhecida
-
-Não foi implementado mecanismo de revisão humana colaborativa neste laboratório. O valor de `human_validated` é fornecido pelo processo de anotação e requer governança externa; não comprova, isoladamente, qualidade interavaliadores.
-
-
-## Guardrail contextual pré-DOK (protótipo experimental)
-
-O módulo `src/dok_lab/context_guardrail.py` é executado **antes** do SetFit. Seu papel é recuperar histórico da mesma conversa, permitir um reranker externo sobre um número limitado de candidatos, restaurar dependências e mensagens do estudante e sinalizar abstenção quando uma referência contextual não é resolvida. **Não calcula DOK**. Mantém `student`, `assistant` e `teacher` separados, de modo que raciocínio produzido pela IA não conte como evidência do estudante.
-
-`ContextIndex.add(...)` mantém um índice incremental por conversa. `select_context(..., rerank=callback)` recebe apenas os `top_k` candidatos; o callback opcional aceita `(question, list[Interaction])` e retorna os IDs reordenados. O adaptador opcional para **BGE-reranker-v2-m3** está disponível em `src/dok_lab/bge_adapter.py` e pode ser ativado com `--use-bge-reranker`. Requer instalar `FlagEmbedding` separadamente e baixar os pesos do BGE; por padrão a inferência permanece leve, sem esse download.
-
-Exemplo de arquivo `history.json`:
+O histórico usa uma lista JSON de turnos anteriores, com autoria e dependências fornecidas pelo sistema de origem. Exemplo:
 
 ```json
 [
-  {"id":"s1","text":"Tentei resolver por substituição e encontrei uma divergência.","role":"student","thread_id":"aula1","sequence":1},
-  {"id":"a1","text":"Você conferiu os sinais?","role":"assistant","thread_id":"aula1","sequence":2,"depends_on":["s1"]},
-  {"id":"s2","text":"Sim, testei outra hipótese e o resultado mudou.","role":"student","thread_id":"aula1","sequence":3}
+  {"id":"s1","text":"Calculei a derivada e obtive um resultado diferente.","role":"student","thread_id":"aula","sequence":1},
+  {"id":"a1","text":"Confira a regra da cadeia.","role":"assistant","thread_id":"aula","sequence":2,"depends_on":["s1"]}
 ]
 ```
 
-Uso (checkpoint local previamente treinado):
-
-```powershell
-python scripts/predict_contextual.py --history-json history.json --thread-id aula1 --text "Por que isso acontece?" --model-dir models/checkpoints/setfit-dok-webb
+```bash
+python scripts/predict_contextual.py --history-json history.json --thread-id aula \
+  --before-sequence 3 --text 'Por que isso acontece?' --model-dir models/contextual
 ```
 
-Retornos possíveis: `status=abstain,dok=null` (sem carregar pesos) ou `status=ready,dok=dok1..dok4`. O guardrail também expõe IDs selecionados, IDs de evidência e indicador heurístico de delegação. As regras de detecção de tentativas e delegação usam expressões superficiais e **não são avaliação pedagógica validada**. O checkpoint atual foi treinado com prompts sintéticos isolados: resultados produzidos com contexto **não representam acurácia contextual validada**, nem o DOK pode ser interpretado como domínio cognitivo do aluno.
+`--before-sequence` exclui o turno atual e todos os posteriores quando o arquivo contém uma conversa completa. A inferência aceita checkpoints que declaram o formato contextual e usa o mapeamento de rótulos do manifesto.
 
-Para ativar reranking, instale `pip install FlagEmbedding` e acrescente `--use-bge-reranker` ao comando de inferência. O cross-encoder processará apenas os candidatos selecionados pelo primeiro estágio.\n\nRestrições atuais: o índice é em memória, sem persistência, embedding ou integração com o backend; a recuperação inicial usa sobreposição lexical, **o BGE é opt-in e ainda não foi avaliado em CI**, o orçamento é em caracteres (não tokens), a cobertura é heurística e não foi calibrada. O modelo SetFit atual continua classificando demanda DOK, não uma nova dimensão cognitiva. Próximo experimento requer dataset contextual revisado, validação da política de abstenção e comparação com/sem reranker, além de instrumentação da recuperação.
+### Reranking BGE opcional
+
+```bash
+python -m pip install -c constraints.txt FlagEmbedding peft
+```
+
+Passe `--use-bge-reranker` no treino e na inferência. A avaliação lê a configuração do manifesto. O BGE-reranker-v2-m3 carrega sob demanda, em CPU, com revisão fixa e lotes de quatro pares. Com os pesos em cache, acrescente `DOK_LAB_SMOKE_BGE=1` ao teste de integração para exercitar o reranker real. Só reordena a shortlist lexical e requer download inicial dos pesos. Compare execuções com e sem BGE usando os mesmos splits, revisões e orçamentos. Treino e inferência usam a mesma configuração para evitar mudar a entrada do classificador entre os estágios.
+
+## Protocolo de avaliação
+
+Prepare um CSV com `case_id,text,thread_id,history_json,task_family,human_validated,synthetic,classification_status,label`. Use `[]` quando não houver histórico. Para cada caso, inclua somente turnos anteriores da mesma conversa. Anote como `classifiable` com `dok1` a `dok4`, ou como `abstain` com rótulo vazio. `human_validated=true` e `synthetic=false` precisam refletir a origem e a revisão efetivas. As sementes e os 40 casos sintéticos ficam restritos a testes técnicos.
+
+```bash
+python scripts/split_data.py --input data/raw/annotated.csv --seed 42
+python scripts/train_setfit.py --train-csv data/processed/train.csv --output-dir models/contextual
+python scripts/evaluate.py --model-dir models/contextual --test-csv data/processed/test.csv \
+  --report runs/contextual-test.json
+```
+
+O split requer pelo menos três famílias por classe e mantém famílias e conversas juntas. Cada família classificada precisa ter um rótulo único para a divisão estratificada atual. Casos de abstenção da mesma família ficam no conjunto de avaliação dessa família quando ela foi reservada para validação ou teste. Famílias exclusivas de abstenção são alocadas entre validação e teste. Reserve validação para decisões sobre prompts, regras, tamanhos e hiperparâmetros. Preserve o teste até congelar o protocolo. Para evitar vazamento por estudante ou por reformulações entre disciplinas, atribua famílias de split considerando esses vínculos antes de executar a divisão.
+
+O manifesto registra o CSV de treino, hashes, famílias, conversas, versões das dependências principais, parâmetros e revisão do encoder. O treinador bloqueia casos classificados que o guardrail recusaria. A avaliação recusa checkpoints de smoke e verifica sobreposição textual da mensagem atual, famílias e conversas com o treino. Revise similaridade semântica e vazamento pelo histórico no corpus antes da avaliação. O relatório inclui cobertura, motivos de abstenção, matriz de confusão e métricas por classe, tratando abstenção como um quinto resultado. Inclua exemplos revisados de abstenção para medir sua detecção.
+
+## Limitações científicas
+
+As regras de cobertura, autoria e delegação são heurísticas e conservadoras. Dependem dos metadados de origem e podem perder paráfrases, delegação implícita ou evidência legítima. Dependências preservam vínculos entre turnos, mas a seleção por caracteres pode omitir detalhes em mensagens longas. A política atual não mede autenticidade de autoria nem calibra probabilidades.
+
+Antes de tirar conclusões, é necessário obter um corpus contextual anonimizado, publicar a rubrica com critérios e contracasos, medir concordância entre avaliadores, adjudicar divergências e avaliar em teste independente. Reporte cobertura por nível, erros em delegação e autoria, incerteza e ablações sem contexto e sem reranking. Três famílias por classe são o mínimo operacional da divisão. A suficiência estatística depende do tamanho, diversidade e dependência entre os episódios.

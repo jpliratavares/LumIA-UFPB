@@ -8,15 +8,22 @@ import hashlib
 import json
 import sys
 from collections import Counter
+from importlib.metadata import version
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
 from datasets import Dataset
 from setfit import SetFitModel, Trainer, TrainingArguments
+from transformers import set_seed
+import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from dok_lab.context_guardrail import INPUT_FORMAT
+from dok_lab.contextual_data import MANIFEST, contextual_case, gold_case
+from dok_lab.bge_adapter import BGEReranker
+from dok_lab.model_input import model_inputs
 from dok_lab.data import read_train_csv  # noqa: E402
 
 
@@ -38,6 +45,8 @@ def main() -> int:
         "--smoke-test", action="store_true",
         help="Permite seeds não validados para testar a execução, nunca como evidência científica.",
     )
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--use-bge-reranker", action="store_true")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -63,15 +72,15 @@ def main() -> int:
         return 1
     if not args.smoke_test:
         if any(
-            str(r.get("human_validated", "")).strip().lower() not in {"true", "1", "yes"}
+            not gold_case(r)
             for r in rows
         ):
-            print("Treino científico exige human_validated=true em todas as linhas.", file=sys.stderr)
+            print("Treino científico exige human_validated=true e synthetic=false em todas as linhas.", file=sys.stderr)
             return 1
         if any(not r.get("task_family", "").strip() for r in rows):
             print("Treino científico exige task_family em todas as linhas.", file=sys.stderr)
             return 1
-        if any(str(r.get("classification_status", "classifiable")) != "classifiable" for r in rows):
+        if any(str(r.get("classification_status", "")) != "classifiable" for r in rows):
             print("Dataset contém casos não classificáveis.", file=sys.stderr)
             return 1
     else:
@@ -79,23 +88,43 @@ def main() -> int:
 
     label2id = {name: index for index, name in enumerate(labels)}
     id2label = {str(index): name for name, index in label2id.items()}
+    torch.set_num_threads(config.get("train", {}).get("cpu_threads", 2))
+    reranker = BGEReranker() if args.use_bge_reranker else None
+    contextual = not args.smoke_test or any(row.get("history_json") for row in rows)
+    try:
+        texts = [contextual_case(row, rerank=reranker)[1] for row in rows] if contextual else [
+            row["text"] for row in rows
+        ]
+        if any(text is None for text in texts):
+            raise ValueError("Há casos de treino bloqueados pelo guardrail; revise as anotações.")
+    except (KeyError, TypeError, ValueError) as exc:
+        parser.error(str(exc))
+    if reranker:
+        reranker.release()
     dataset = Dataset.from_list([
-        {"text": row["text"], "label": label2id[row["label"]]} for row in rows
+        {"text": text, "label": label2id[row["label"]]} for row, text in zip(rows, texts)
     ])
-    output_dir = ROOT / config["paths"]["output_dir"]
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = args.output_dir or ROOT / config["paths"]["output_dir"]
+    if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):
+        parser.error("Use um diretório de saída novo ou vazio.")
 
+    train_cfg = config.get("train", {})
+    set_seed(train_cfg.get("seed", 42))
     model = SetFitModel.from_pretrained(
         config["base_model"],
-        labels=list(range(len(labels))),
+        revision=config.get("base_model_revision"),
+        device="cpu",
         use_differentiable_head=True,
         head_params={"out_features": len(labels)},
     )
-    # The differentiable classification head must expose one output per DOK label.
-    # Label mappings are recorded in the experiment manifest below.
-    # SetFitModel has no nested `.model` attribute in the installed SetFit API.
-    train_cfg = config.get("train", {})
+    model.model_body.max_seq_length = train_cfg.get("max_seq_length", 256)
+    if contextual and model_inputs(model, list(enumerate(texts)))[1]:
+        parser.error("Caso contextual excede max_seq_length; ajuste o limite ou revise os dados.")
     training_args = TrainingArguments(
+        output_dir=str(output_dir),
+        save_strategy="no",
+        report_to="none",
+        max_length=model.model_body.max_seq_length,
         batch_size=train_cfg.get("batch_size", 16),
         num_epochs=train_cfg.get("num_epochs", 1),
         num_iterations=train_cfg.get("num_iterations", 20),
@@ -111,6 +140,14 @@ def main() -> int:
     model.save_pretrained(str(output_dir))
 
     manifest = {
+        "input_format": INPUT_FORMAT if contextual else "isolated-smoke",
+        "reranker": getattr(reranker, "model_name", None),
+        "reranker_revision": getattr(reranker, "revision", None),
+        "base_model_revision": config.get("base_model_revision"),
+        "dependencies": {package: version(package) for package in (
+            "setfit", "torch", "datasets", "transformers", "sentence-transformers"
+        )},
+        "train_thread_ids": sorted({row["thread_id"] for row in rows}) if contextual else [],
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "base_model": config["base_model"],
         "num_samples": len(rows),
@@ -127,7 +164,7 @@ def main() -> int:
         "methodology": "webb_dok_cognitive_demand",
         "notes": "Checkpoint experimental; integração requer benchmark independente.",
     }
-    (output_dir / "dok_lab_manifest.json").write_text(
+    (output_dir / MANIFEST).write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     print(f"Modelo salvo em {output_dir}. evaluation_eligible={not args.smoke_test}")
