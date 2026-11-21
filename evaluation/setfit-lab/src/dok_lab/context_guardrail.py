@@ -162,7 +162,9 @@ def select_context(
     norm_question = tokens(question)
     contextual_reference = bool(norm_question & DEICTIC) or len(norm_question) < 3
     delegation = any(term in question.casefold() for term in DELEGATION_TERMS)
-    if contextual_reference and not kept:
+    if delegation and not evidence_ids:
+        status, reason = "abstain", "delegation_without_student_evidence"
+    elif contextual_reference and not kept:
         status, reason = "abstain", "context_reference_unresolved"
     elif contextual_reference and not evidence_ids and not any(
         qtokens & index.features[i] for i in kept if index.entries[i].role == "student"
