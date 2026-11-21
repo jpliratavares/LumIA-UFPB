@@ -62,10 +62,15 @@ def main() -> int:
     parser.add_argument("--thread-id", required=True)
     parser.add_argument("--text", required=True)
     parser.add_argument("--model-dir", type=Path, default=ROOT / "models/checkpoints/setfit-dok-webb")
+    parser.add_argument("--use-bge-reranker", action="store_true", help="Optional heavy BGE v2-m3 reranking; requires FlagEmbedding")
     args = parser.parse_args()
     try:
-        result = classify(args.text, args.thread_id, read_history(args.history_json), args.model_dir)
-    except (ValueError, KeyError, OSError) as exc:
+        reranker = None
+        if args.use_bge_reranker:
+            from dok_lab.bge_adapter import BGEReranker
+            reranker = BGEReranker()
+        result = classify(args.text, args.thread_id, read_history(args.history_json), args.model_dir, rerank=reranker)
+    except (ValueError, KeyError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
