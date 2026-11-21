@@ -72,3 +72,30 @@ O manifesto marca `evaluation_eligible=false` e `evaluate.py` impede que esse ch
 ## Limitação conhecida
 
 Não foi implementado mecanismo de revisão humana colaborativa neste laboratório. O valor de `human_validated` é fornecido pelo processo de anotação e requer governança externa; não comprova, isoladamente, qualidade interavaliadores.
+
+
+## Guardrail contextual pré-DOK (protótipo experimental)
+
+O módulo `src/dok_lab/context_guardrail.py` é executado **antes** do SetFit. Seu papel é recuperar histórico da mesma conversa, permitir um reranker externo sobre um número limitado de candidatos, restaurar dependências e mensagens do estudante e sinalizar abstenção quando uma referência contextual não é resolvida. **Não calcula DOK**. Mantém `student`, `assistant` e `teacher` separados, de modo que raciocínio produzido pela IA não conte como evidência do estudante.
+
+`ContextIndex.add(...)` mantém um índice incremental por conversa. `select_context(..., rerank=callback)` recebe apenas os `top_k` candidatos; o callback opcional aceita `(question, list[Interaction])` e retorna os IDs reordenados. **O BGE-reranker-v2-m3 ainda não está conectado**: integrar esse callback requer instalação e medição separadas do modelo, para não impor seu custo ao laboratório leve.
+
+Exemplo de arquivo `history.json`:
+
+```json
+[
+  {"id":"s1","text":"Tentei resolver por substituição e encontrei uma divergência.","role":"student","thread_id":"aula1","sequence":1},
+  {"id":"a1","text":"Você conferiu os sinais?","role":"assistant","thread_id":"aula1","sequence":2,"depends_on":["s1"]},
+  {"id":"s2","text":"Sim, testei outra hipótese e o resultado mudou.","role":"student","thread_id":"aula1","sequence":3}
+]
+```
+
+Uso (checkpoint local previamente treinado):
+
+```powershell
+python scripts/predict_contextual.py --history-json history.json --thread-id aula1 --text "Por que isso acontece?" --model-dir models/checkpoints/setfit-dok-webb
+```
+
+Retornos possíveis: `status=abstain,dok=null` (sem carregar pesos) ou `status=ready,dok=dok1..dok4`. O guardrail também expõe IDs selecionados, IDs de evidência e indicador heurístico de delegação. As regras de detecção de tentativas e delegação usam expressões superficiais e **não são avaliação pedagógica validada**. O checkpoint atual foi treinado com prompts sintéticos isolados: resultados produzidos com contexto **não representam acurácia contextual validada**, nem o DOK pode ser interpretado como domínio cognitivo do aluno.
+
+Restrições atuais: o índice é em memória, sem persistência, embedding ou integração com o backend; a recuperação inicial usa sobreposição lexical, **não há reranker BGE ativo**, o orçamento é em caracteres (não tokens), a cobertura é heurística e não foi calibrada. O modelo SetFit atual continua classificando demanda DOK, não uma nova dimensão cognitiva. Próximo experimento requer dataset contextual revisado, validação da política de abstenção e comparação com/sem reranker, além de instrumentação da recuperação.
