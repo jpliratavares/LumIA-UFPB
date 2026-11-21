@@ -90,8 +90,8 @@ def main() -> int:
         labels=list(range(len(labels))),
         use_differentiable_head=True,
     )
-    model.model.card_data.id2label = {int(k): v for k, v in id2label.items()}
-    model.model.card_data.label2id = label2id
+    # Label mappings are recorded in the experiment manifest below.
+    # SetFitModel has no nested `.model` attribute in the installed SetFit API.
     train_cfg = config.get("train", {})
     training_args = TrainingArguments(
         batch_size=train_cfg.get("batch_size", 16),
