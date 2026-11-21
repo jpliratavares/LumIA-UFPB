@@ -57,6 +57,29 @@ jobs:
         run: python scripts/prepare_dok40_smoke.py
       - name: Train DOK40 technical checkpoint (NOT scientific)
         run: python scripts/train_setfit.py --smoke-test --train-csv data/processed/dok40_smoke_train.csv
+      - name: Reload DOK40 checkpoint and run inference smoke test
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          from setfit import SetFitModel
+
+          cfg = yaml.safe_load(Path("config/default.yaml").read_text(encoding="utf-8"))
+          model = SetFitModel.from_pretrained(str(Path(cfg["paths"]["output_dir"])))
+          prompts = [
+              "Qual é a definição de variável em programação?",
+              "Compare duas estratégias para resolver este problema.",
+              "Justifique qual abordagem é mais adequada e por quê.",
+              "Desenvolva uma solução original e avalie seus limites.",
+          ]
+          predictions = model.predict(prompts)
+          indices = [int(value) for value in predictions]
+          assert len(indices) == len(prompts)
+          assert all(0 <= value < 4 for value in indices)
+          for prompt, index in zip(prompts, indices):
+              print(f"DOK{index + 1}: {prompt}")
+          print("Inference smoke test passed; predictions are NOT accuracy evidence.")
+          PY
       - name: Assert DOK40 checkpoint is balanced and not evaluation eligible
         run: |
           python - <<'PY'
