@@ -96,14 +96,13 @@ def main() -> int:
     training_args = TrainingArguments(
         batch_size=train_cfg.get("batch_size", 16),
         num_epochs=train_cfg.get("num_epochs", 1),
-        max_seq_length=train_cfg.get("max_seq_length", 256),
+        num_iterations=train_cfg.get("num_iterations", 20),
         seed=train_cfg.get("seed", 42),
     )
     trainer = Trainer(
         model=model,
         args=training_args,
         train_dataset=dataset,
-        num_iterations=train_cfg.get("num_iterations", 20),
         column_mapping={"text": "text", "label": "label"},
     )
     trainer.train()
