@@ -53,6 +53,8 @@ def test_separate_threads_and_delegation_do_not_create_dok4():
     index.add(item("other", "Eu testei hipóteses.", thread="physics"))
     result = select_context(index, "Planeje uma pesquisa.", "calculus")
     assert result.delegation_detected
+    assert result.status == "abstain"
+    assert result.reason == "delegation_without_student_evidence"
     assert not result.evidence_ids
     assert "DOK" not in str(result)
     assert "other" not in result.selected_ids
