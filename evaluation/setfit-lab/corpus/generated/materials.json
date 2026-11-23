@@ -1,0 +1,112 @@
+{
+  "material-B01": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Micrografia didática descrita em texto. A: pilhas com cisternas; B: dupla membrana com cristas internas; C: tilacoides em pilhas."
+  },
+  "material-B02": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Tempo (min) e concentração (mM): 0/80, 5/92, 10/105, 15/104."
+  },
+  "material-B03": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Corte descritivo: incidência luminosa pelo topo; camada superior com 30 cloroplastos por célula e inferior com 12; sem medidas de absorção."
+  },
+  "material-B04": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Mesma escala calibrada: parede de 180 nm, rede externa; membrana de 8 nm, bicamada contínua junto ao citoplasma."
+  },
+  "material-B05": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Após troca do meio: massa relativa 100, 93, 90; volume relativo 100, 92, 90; lavagem recupera 98."
+  },
+  "material-B06": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Modelo didático: corante externo atravessa regiões lesionadas. Grupo X tem barreira íntegra e sinal 4; grupo Y tem lesão e sinal 18. O tratamento só foi aplicado a Y."
+  },
+  "material-B07": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Série vegetal fictícia: controle, seca inicial, seca tardia, reidratação. Índice de transcrito T: 1, 3, 4, 2. Espessura em µm: 2, 2, 3, 2."
+  },
+  "material-E01": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Índice simulado de preços, base 100: 2024T1 109; T2 111; T3 114; T4 116."
+  },
+  "material-E02": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Crescimento fictício em 2025: A −0,8%; B 1,1%; C 0,2%. Em 2024: A 2,2%; B 1,0%; C 0,3%."
+  },
+  "material-E03": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Pares ano/índice simulados: 2018/20, 2020/23, 2022/12, 2024/29, 2026/32."
+  },
+  "material-E04": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Volatilidade anual: cobre 7%, têxtil 3%, transporte 10%, software 6%. Faixas didáticas: baixa abaixo de 5%, média de 5% a 8%, alta acima de 8%."
+  },
+  "material-E05": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Ajustes didáticos da mesma amostra: R² completo 0,86; sem ponto distante em X, R² 0,27; intervalo de X também se reduz."
+  },
+  "material-E06": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Nota fictícia: juros subiram em abril. Inflação anual: março 5%, junho 7%, dezembro 5%. Energia subiu 30% em maio."
+  },
+  "material-E07": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Dados simulados: anos 1–4 têm chuvas 2, 4, 8, 3 e atrasos 1, 1, 5, 2; ano 5, reservado, tem chuva 7 e atraso 2 após abertura de rota."
+  },
+  "material-H01": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Manifesto fictício, parágrafo 2: A assembleia se reúne no porto. Soberania é o direito de deliberar sem tutela externa. A cidade publica suas atas."
+  },
+  "material-H02": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Mapa textual inventado: Luma tem símbolo estrela; Vara círculo; Nilo quadrado. Legenda: estrela = capital administrativa; círculo = porto; quadrado = entreposto."
+  },
+  "material-H03": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Fonte fictícia: A ponte custará menos que três balsas anuais. Nossos filhos lembrarão quem uniu as margens. O conselho vota amanhã."
+  },
+  "material-H04": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Diário fictício: dia 1 Porto Azul; dia 2 Cabo Norte; dia 4 Ilha Clara. Coordenadas locais: Porto (0,0), Cabo (0,2), Ilha (3,2)."
+  },
+  "material-H05": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Fonte fictícia: Os comerciantes prudentes guardam a ordem. Os viajantes errantes ameaçam as ruas. A ata foi assinada pela liga de comércio."
+  },
+  "material-H06": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Mapa fictício: rio delimita distritos A e B. Discurso: cada margem tem costumes exclusivos. Registro de festas: 12 famílias de A e 9 de B na mesma celebração."
+  },
+  "material-H07": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Dossiê fictício: diários registram queda de 20 para 9 comboios; cadastro cai de 500 para 470 pessoas; escavações mostram aumento de depósitos na rota costeira alternativa."
+  },
+  "material-C01": {
+    "origin": "synthetic_text",
+    "representation": "textual",
+    "content": "Registro fictício: entram A, B, C. Saem C, B, A. Na segunda execução entram D, E e saem E, D."
+  }
+}

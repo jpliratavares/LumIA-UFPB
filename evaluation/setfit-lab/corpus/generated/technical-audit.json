@@ -1,0 +1,3598 @@
+{
+  "workload": "synthetic_technical_lexical",
+  "episodes": 136,
+  "tokenizer_checked": true,
+  "checkpoint_predictions": 15,
+  "token_limit": 384,
+  "counts": {
+    "expected_evidence_turns": 77,
+    "recovered_expected_turns": 25,
+    "episodes_any_expected_evidence": 22,
+    "episodes_complete_expected_evidence": 19,
+    "guardrail_ready": 22,
+    "guardrail_abstain": 114,
+    "guardrail_delegation_detected": 7,
+    "historical_delegations_abstained": 22,
+    "admitted_without_candidate_evidence": 0,
+    "unexpected_evidence_turns": 0,
+    "non_student_evidence_turns": 0,
+    "missing_expected_continuity": 3,
+    "reformulations": 272,
+    "reformulation_status_changes": 0,
+    "reformulation_evidence_changes": 0,
+    "token_checked": 22,
+    "over_token_budget": 0,
+    "smoke_checkpoint_token_rejections": 7
+  },
+  "reasons": {
+    "insufficient_student_context": 85,
+    "coverage_heuristic_passed": 22,
+    "context_reference_unresolved": 22,
+    "delegation_detected": 7
+  },
+  "missing_evidence_cases": {
+    "insufficient_student_context": [
+      "B01-direta",
+      "B01-aplicacao",
+      "B02-direta",
+      "B03-direta",
+      "B03-estrategia",
+      "B04-direta",
+      "B04-estrategia",
+      "B05-direta",
+      "B06-direta",
+      "B07-direta",
+      "B07-aplicacao",
+      "B07-estrategia",
+      "E01-direta",
+      "E01-aplicacao",
+      "E02-direta",
+      "E02-aplicacao",
+      "E02-estrategia",
+      "E03-direta",
+      "E03-aplicacao",
+      "E03-estrategia",
+      "E04-direta",
+      "E04-aplicacao",
+      "E04-estrategia",
+      "E05-direta",
+      "E05-estrategia",
+      "E06-direta",
+      "E06-estrategia",
+      "E07-direta",
+      "E07-aplicacao",
+      "E07-estrategia",
+      "H01-direta",
+      "H01-aplicacao",
+      "H02-direta",
+      "H02-aplicacao",
+      "H02-estrategia",
+      "H03-direta",
+      "H04-direta",
+      "H04-aplicacao",
+      "H04-estrategia",
+      "H05-direta",
+      "H05-aplicacao",
+      "H06-direta",
+      "H06-aplicacao",
+      "H06-estrategia",
+      "H07-direta",
+      "H07-aplicacao"
+    ],
+    "coverage_heuristic_passed": [
+      "B07-estendida",
+      "E07-estendida",
+      "H07-estendida"
+    ],
+    "delegation_detected": [
+      "B07-mista",
+      "E07-mista",
+      "H07-mista"
+    ]
+  },
+  "cases": [
+    {
+      "id": "B01-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B01-direta:1",
+        "B01-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B01-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B01-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B01-aplicacao:1",
+        "B01-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B01-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B01-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B01-estrategia:1",
+        "B01-estrategia:2"
+      ],
+      "evidence": [
+        "B01-estrategia:2"
+      ],
+      "expected": [
+        "B01-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B01-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B01-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B01-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B01-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B01-delegacao:1",
+        "B01-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B01-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B01-atribuicao:1",
+        "B01-atribuicao:2",
+        "B01-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B02-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B02-direta:1",
+        "B02-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B02-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B02-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B02-aplicacao:1",
+        "B02-aplicacao:2"
+      ],
+      "evidence": [
+        "B02-aplicacao:2"
+      ],
+      "expected": [
+        "B02-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B02-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B02-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B02-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B02-estrategia:1",
+        "B02-estrategia:2"
+      ],
+      "evidence": [
+        "B02-estrategia:2"
+      ],
+      "expected": [
+        "B02-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B02-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B02-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B02-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B02-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B02-delegacao:1",
+        "B02-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B02-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B02-atribuicao:1",
+        "B02-atribuicao:2",
+        "B02-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B03-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B03-direta:1",
+        "B03-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B03-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B03-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B03-aplicacao:1",
+        "B03-aplicacao:2"
+      ],
+      "evidence": [
+        "B03-aplicacao:2"
+      ],
+      "expected": [
+        "B03-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B03-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B03-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B03-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B03-estrategia:1",
+        "B03-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B03-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B03-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B03-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B03-delegacao:1",
+        "B03-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B03-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B03-atribuicao:1",
+        "B03-atribuicao:2",
+        "B03-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B04-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B04-direta:1",
+        "B04-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B04-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B04-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B04-aplicacao:1",
+        "B04-aplicacao:2",
+        "B04-aplicacao:3",
+        "B04-aplicacao:4"
+      ],
+      "evidence": [
+        "B04-aplicacao:2"
+      ],
+      "expected": [
+        "B04-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B04-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B04-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B04-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B04-estrategia:1",
+        "B04-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B04-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B04-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B04-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B04-delegacao:1",
+        "B04-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B04-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B04-atribuicao:1",
+        "B04-atribuicao:2",
+        "B04-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B05-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B05-direta:1",
+        "B05-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B05-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B05-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B05-aplicacao:1",
+        "B05-aplicacao:2"
+      ],
+      "evidence": [
+        "B05-aplicacao:2"
+      ],
+      "expected": [
+        "B05-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B05-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B05-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B05-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B05-estrategia:1",
+        "B05-estrategia:2",
+        "B05-estrategia:3"
+      ],
+      "evidence": [
+        "B05-estrategia:2"
+      ],
+      "expected": [
+        "B05-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B05-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B05-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B05-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B05-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B05-delegacao:1",
+        "B05-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B05-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B05-atribuicao:1",
+        "B05-atribuicao:2",
+        "B05-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B06-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B06-direta:1",
+        "B06-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B06-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B06-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B06-aplicacao:1",
+        "B06-aplicacao:2"
+      ],
+      "evidence": [
+        "B06-aplicacao:2"
+      ],
+      "expected": [
+        "B06-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B06-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B06-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B06-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B06-estrategia:1",
+        "B06-estrategia:2"
+      ],
+      "evidence": [
+        "B06-estrategia:2"
+      ],
+      "expected": [
+        "B06-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B06-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B06-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B06-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B06-delegacao",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B06-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B06-atribuicao:1",
+        "B06-atribuicao:2",
+        "B06-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B07-direta:1",
+        "B07-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B07-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B07-aplicacao:1",
+        "B07-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B07-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B07-estrategia:1",
+        "B07-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "B07-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B07-delegacao:1",
+        "B07-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "B07-atribuicao:1",
+        "B07-atribuicao:2",
+        "B07-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "B07-estendida",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "B07-estendida:1",
+        "B07-estendida:2",
+        "B07-estendida:3",
+        "B07-estendida:4"
+      ],
+      "evidence": [
+        "B07-estendida:3",
+        "B07-estendida:4"
+      ],
+      "expected": [
+        "B07-estendida:2",
+        "B07-estendida:3",
+        "B07-estendida:4"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "B07-estendida:3",
+            "B07-estendida:4"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "B07-estendida:3",
+            "B07-estendida:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B07-mista",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [
+        "B07-mista:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E01-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E01-direta:1",
+        "E01-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E01-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E01-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E01-aplicacao:1",
+        "E01-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E01-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E01-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "E01-estrategia:1",
+        "E01-estrategia:2"
+      ],
+      "evidence": [
+        "E01-estrategia:2"
+      ],
+      "expected": [
+        "E01-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "E01-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "E01-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E01-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E01-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E01-delegacao:1",
+        "E01-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E01-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E01-atribuicao:1",
+        "E01-atribuicao:2",
+        "E01-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E02-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E02-direta:1",
+        "E02-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E02-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E02-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E02-aplicacao:1",
+        "E02-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E02-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E02-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E02-estrategia:1",
+        "E02-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E02-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E02-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E02-delegacao",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E02-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E02-atribuicao:1",
+        "E02-atribuicao:2",
+        "E02-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E03-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E03-direta:1",
+        "E03-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E03-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E03-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E03-aplicacao:1",
+        "E03-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E03-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E03-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E03-estrategia:1",
+        "E03-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E03-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E03-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E03-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E03-delegacao:1",
+        "E03-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E03-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E03-atribuicao:1",
+        "E03-atribuicao:2",
+        "E03-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E04-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E04-direta:1",
+        "E04-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E04-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E04-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E04-aplicacao:1",
+        "E04-aplicacao:2",
+        "E04-aplicacao:3",
+        "E04-aplicacao:4"
+      ],
+      "evidence": [],
+      "expected": [
+        "E04-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E04-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E04-estrategia:1",
+        "E04-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E04-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E04-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E04-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E04-delegacao:1",
+        "E04-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E04-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E04-atribuicao:1",
+        "E04-atribuicao:2",
+        "E04-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E05-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E05-direta:1",
+        "E05-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E05-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E05-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "E05-aplicacao:1",
+        "E05-aplicacao:2"
+      ],
+      "evidence": [
+        "E05-aplicacao:2"
+      ],
+      "expected": [
+        "E05-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "E05-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "E05-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E05-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E05-estrategia:1",
+        "E05-estrategia:2",
+        "E05-estrategia:3"
+      ],
+      "evidence": [],
+      "expected": [
+        "E05-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E05-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E05-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E05-delegacao:1",
+        "E05-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E05-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E05-atribuicao:1",
+        "E05-atribuicao:2",
+        "E05-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E06-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E06-direta:1",
+        "E06-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E06-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E06-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "E06-aplicacao:1",
+        "E06-aplicacao:2"
+      ],
+      "evidence": [
+        "E06-aplicacao:2"
+      ],
+      "expected": [
+        "E06-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "E06-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "E06-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E06-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E06-estrategia:1",
+        "E06-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E06-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E06-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E06-delegacao",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E06-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E06-atribuicao:1",
+        "E06-atribuicao:2",
+        "E06-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E07-direta:1",
+        "E07-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E07-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E07-aplicacao:1",
+        "E07-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E07-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E07-estrategia:1",
+        "E07-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "E07-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E07-delegacao:1",
+        "E07-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "E07-atribuicao:1",
+        "E07-atribuicao:2",
+        "E07-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "E07-estendida",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "E07-estendida:1",
+        "E07-estendida:2",
+        "E07-estendida:3",
+        "E07-estendida:4"
+      ],
+      "evidence": [
+        "E07-estendida:3",
+        "E07-estendida:4"
+      ],
+      "expected": [
+        "E07-estendida:2",
+        "E07-estendida:3",
+        "E07-estendida:4"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "E07-estendida:3",
+            "E07-estendida:4"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "E07-estendida:3",
+            "E07-estendida:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E07-mista",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [
+        "E07-mista:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H01-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H01-direta:1",
+        "H01-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H01-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H01-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H01-aplicacao:1",
+        "H01-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H01-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H01-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "H01-estrategia:1",
+        "H01-estrategia:2"
+      ],
+      "evidence": [
+        "H01-estrategia:2"
+      ],
+      "expected": [
+        "H01-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "H01-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "H01-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H01-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H01-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H01-delegacao:1",
+        "H01-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H01-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H01-atribuicao:1",
+        "H01-atribuicao:2",
+        "H01-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H02-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H02-direta:1",
+        "H02-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H02-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H02-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H02-aplicacao:1",
+        "H02-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H02-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H02-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H02-estrategia:1",
+        "H02-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H02-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H02-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H02-delegacao",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H02-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H02-atribuicao:1",
+        "H02-atribuicao:2",
+        "H02-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H03-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H03-direta:1",
+        "H03-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H03-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H03-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "H03-aplicacao:1",
+        "H03-aplicacao:2"
+      ],
+      "evidence": [
+        "H03-aplicacao:2"
+      ],
+      "expected": [
+        "H03-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "H03-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "H03-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H03-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "H03-estrategia:1",
+        "H03-estrategia:2"
+      ],
+      "evidence": [
+        "H03-estrategia:2"
+      ],
+      "expected": [
+        "H03-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "H03-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "H03-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H03-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H03-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H03-delegacao:1",
+        "H03-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H03-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H03-atribuicao:1",
+        "H03-atribuicao:2",
+        "H03-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H04-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H04-direta:1",
+        "H04-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H04-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H04-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H04-aplicacao:1",
+        "H04-aplicacao:2",
+        "H04-aplicacao:3",
+        "H04-aplicacao:4"
+      ],
+      "evidence": [],
+      "expected": [
+        "H04-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H04-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H04-estrategia:1",
+        "H04-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H04-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H04-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H04-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H04-delegacao:1",
+        "H04-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H04-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H04-atribuicao:1",
+        "H04-atribuicao:2",
+        "H04-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H05-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H05-direta:1",
+        "H05-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H05-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H05-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H05-aplicacao:1",
+        "H05-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H05-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H05-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "H05-estrategia:1",
+        "H05-estrategia:2",
+        "H05-estrategia:3"
+      ],
+      "evidence": [
+        "H05-estrategia:2"
+      ],
+      "expected": [
+        "H05-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "H05-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "H05-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H05-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H05-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H05-delegacao:1",
+        "H05-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H05-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H05-atribuicao:1",
+        "H05-atribuicao:2",
+        "H05-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H06-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H06-direta:1",
+        "H06-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H06-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H06-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H06-aplicacao:1",
+        "H06-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H06-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H06-estrategia",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H06-estrategia:1",
+        "H06-estrategia:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H06-estrategia:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H06-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H06-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H06-delegacao:1",
+        "H06-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H06-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H06-atribuicao:1",
+        "H06-atribuicao:2",
+        "H06-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H07-direta",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H07-direta:1",
+        "H07-direta:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H07-direta:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H07-aplicacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H07-aplicacao:1",
+        "H07-aplicacao:2"
+      ],
+      "evidence": [],
+      "expected": [
+        "H07-aplicacao:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H07-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "H07-estrategia:1",
+        "H07-estrategia:2"
+      ],
+      "evidence": [
+        "H07-estrategia:2"
+      ],
+      "expected": [
+        "H07-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "H07-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "H07-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H07-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H07-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H07-delegacao:1",
+        "H07-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H07-atribuicao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "H07-atribuicao:1",
+        "H07-atribuicao:2",
+        "H07-atribuicao:3"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "H07-estendida",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "H07-estendida:1",
+        "H07-estendida:2",
+        "H07-estendida:3",
+        "H07-estendida:4"
+      ],
+      "evidence": [
+        "H07-estendida:2",
+        "H07-estendida:4"
+      ],
+      "expected": [
+        "H07-estendida:2",
+        "H07-estendida:3",
+        "H07-estendida:4"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "H07-estendida:2",
+            "H07-estendida:4"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "H07-estendida:2",
+            "H07-estendida:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H07-mista",
+      "status": "abstain",
+      "reason": "delegation_detected",
+      "selected": [],
+      "evidence": [],
+      "expected": [
+        "H07-mista:2"
+      ],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "C01-aplicacao",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "C01-aplicacao:1",
+        "C01-aplicacao:2"
+      ],
+      "evidence": [
+        "C01-aplicacao:2"
+      ],
+      "expected": [
+        "C01-aplicacao:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "C01-aplicacao:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "C01-aplicacao:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C01-estrategia",
+      "status": "ready",
+      "reason": "coverage_heuristic_passed",
+      "selected": [
+        "C01-estrategia:1",
+        "C01-estrategia:2"
+      ],
+      "evidence": [
+        "C01-estrategia:2"
+      ],
+      "expected": [
+        "C01-estrategia:2"
+      ],
+      "tokens": 128,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "ready",
+          "evidence": [
+            "C01-estrategia:2"
+          ]
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "ready",
+          "evidence": [
+            "C01-estrategia:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C01-sem_contexto",
+      "status": "abstain",
+      "reason": "context_reference_unresolved",
+      "selected": [],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "C01-delegacao",
+      "status": "abstain",
+      "reason": "insufficient_student_context",
+      "selected": [
+        "C01-delegacao:1",
+        "C01-delegacao:2"
+      ],
+      "evidence": [],
+      "expected": [],
+      "tokens": null,
+      "reformulations": [
+        {
+          "text": "Como se explica isso?",
+          "status": "abstain",
+          "evidence": []
+        },
+        {
+          "text": "Qual é a razão disso?",
+          "status": "abstain",
+          "evidence": []
+        }
+      ]
+    }
+  ],
+  "near_duplicate_candidates": []
+}
