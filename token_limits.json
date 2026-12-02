@@ -157,5 +157,9 @@
   "admin": {
     "last_reset_date": "2026-08-03",
     "usage_today": 0
+  },
+  "joao.tavares": {
+    "last_reset_date": "2026-11-20",
+    "usage_today": 0
   }
 }

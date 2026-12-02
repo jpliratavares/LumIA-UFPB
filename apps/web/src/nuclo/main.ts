@@ -193,7 +193,7 @@ function navButton(next: View, iconName: string) {
 function sidebarView() {
   return aside({ className: () => 'sidebar' + (sidebar ? ' open' : '') },
     div({ className: 'brand' }, div({ className: 'brand-logo' }, '✦'),
-      div(div({ className: 'brand-name' }, 'LumIA'), div({ className: 'brand-sub' }, 'APRENDIZAGEM INTELIGENTE')),
+      div(div({ className: 'brand-name' }, 'LumIA'), div({ className: 'brand-sub' }, 'A Assistente Virtual Inteligente ')),
       button({ className: 'sidebar-close', 'aria-label': 'Fechar menu', onClick: () => { sidebar = false; update(); } }, '×')),
     nav({ className: 'nav-block', 'aria-label': 'Navegação principal' },
       div({ className: 'nav-caption' }, 'ESPAÇO ACADÊMICO'),
