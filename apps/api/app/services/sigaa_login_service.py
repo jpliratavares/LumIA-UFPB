@@ -49,7 +49,8 @@ def _to_windows_path(path_str: str) -> str:
     if path_str.startswith("/mnt/") and len(path_str) > 6:
         drive = path_str[5]
         rest = path_str[7:]
-        return f"{drive.upper()}:\\{rest.replace('/', '\\\\')}"
+        win_sep = "\\"
+        return f"{drive.upper()}:{win_sep}{rest.replace('/', win_sep)}"
     return path_str
 
 
