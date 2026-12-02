@@ -10,12 +10,25 @@ venv/
 node_modules/
 
 # Dados e logs
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
 data/
 logs/
 *.log
 evaluation/reports/*.sqlite3
 evaluation/reports/*.sqlite3-*
 
+# SetFit lab (artefatos locais; código em evaluation/setfit-lab)
+evaluation/setfit-lab/.venv/
+evaluation/setfit-lab/models/
+evaluation/setfit-lab/runs/
+
 # IDE
 .vscode/
 .idea/
+
+# Docker Compose local (ver docker-compose.override.example.yml)
+docker-compose.override.yml

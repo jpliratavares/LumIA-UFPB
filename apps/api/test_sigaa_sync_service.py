@@ -24,6 +24,18 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def test_format_sigaa_subprocess_failure_prefers_sigaa_sync_lines():
+    stderr = (
+        "[sigaa_sync] ERRO NO LOGIN: SIGAA: Invalid response\n"
+        "[sigaa_sync] Diagnostico do login: {\"finalUrl\":\"https://sigaa.ufpb.br/sigaa/logon.jsf\"}\n"
+        "sigaa sync failed Error: SIGAA: Invalid response after login attempt.\n"
+    )
+    msg = sigaa_login_service.format_sigaa_subprocess_failure("", stderr)
+    assert "[sigaa_sync]" in msg
+    assert "sigaa sync failed" in msg
+    assert "logon.jsf" in msg
+
+
 def test_sigaa_login_passes_password_only_in_environment(monkeypatch):
     captured = {}
 

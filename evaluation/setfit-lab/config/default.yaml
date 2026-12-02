@@ -1,0 +1,24 @@
+# Encoder multilíngue — ajuste conforme experimento (ver README).
+base_model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+
+# Alternativas comuns:
+# base_model: intfloat/multilingual-e5-small
+# base_model: sentence-transformers/distiluse-base-multilingual-cased-v2
+
+labels:
+  - dok1
+  - dok2
+  - dok3
+  - dok4
+
+train:
+  num_iterations: 20
+  batch_size: 16
+  num_epochs: 1
+  max_seq_length: 256
+  seed: 42
+
+paths:
+  benchmark_dataset: ../benchmark/dataset
+  processed_csv: data/processed/train.csv
+  output_dir: models/checkpoints/setfit-dok-webb
