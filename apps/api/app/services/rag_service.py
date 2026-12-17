@@ -497,7 +497,7 @@ def get_all_subjects_in_system() -> List[str]:
     # 2. Matérias nas pastas individuais de usuários
     if DATA_DIR.exists() and DATA_DIR.is_dir():
         for user_folder in DATA_DIR.iterdir():
-            if user_folder.is_dir() and not user_folder.name.startswith("_") and user_folder.name != "shared":
+            if user_folder.is_dir() and not user_folder.name.startswith("_") and user_folder.name not in {"shared", "chroma"}:
                 for p in user_folder.iterdir():
                     if p.is_dir() and not p.name.startswith("_"):
                         subjects.add(p.name)

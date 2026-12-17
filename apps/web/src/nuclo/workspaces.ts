@@ -1,3 +1,4 @@
+import type { GuidedQuestion } from './contracts';
 import { client, download } from './api';
 import { subjectLabel } from './data';
 import { uploadDestinations, type UploadDestination } from './subject-management';
@@ -130,6 +131,45 @@ function barRows(rows: { label: string; count: number; note?: string }[]) {
     row.note ? small(row.note) : span())));
 }
 
+function guidedCatalog(ref: string) {
+  const output = results();
+  let status = '';
+  let busy = false;
+  async function refresh() {
+    try {
+      const data = await client.json<{ questions: GuidedQuestion[] }>('/guided/catalog/' + segment(ref));
+      output.replaceChildren(...data.questions.map(question => div({ className: 'workspace-entry' },
+        strong(question.question), p(question.material), ...(question.follow_up ? [p('Atividade opcional: ' + question.follow_up)] : []),
+        button({ className: 'link-button', onClick: async () => {
+          try {
+            await client.json('/guided/catalog/' + segment(ref) + '/' + segment(question.id), undefined, { method: 'DELETE' });
+            await refresh();
+          } catch (error) { status = String(error); update(); }
+        } }, 'Desativar'))));
+      if (!data.questions.length) output.replaceChildren(p('Nenhuma pergunta publicada nesta turma.'));
+    } catch (error) { status = error instanceof Error ? error.message : String(error); }
+    update();
+  }
+  return div({ onMount: () => void refresh() }, card('Perguntas orientadoras',
+    p('Cadastre perguntas revisadas pelo docente com a referência do material. A atividade de acompanhamento é opcional e não recebe nota automática.'),
+    form({ className: 'workspace-form guided-author', onSubmit: async event => {
+      event.preventDefault();
+      if (busy) return;
+      busy = true; status = ''; update();
+      const element = event.currentTarget;
+      const data = new FormData(element);
+      try {
+        await client.json('/guided/catalog/' + segment(ref), { question: String(data.get('question')), material: String(data.get('material')), follow_up: String(data.get('follow_up')) });
+        element.reset(); status = 'Pergunta publicada.'; await refresh();
+      } catch (error) { status = error instanceof Error ? error.message : String(error); }
+      finally { busy = false; update(); }
+    } }, label('Pergunta', textarea({ name: 'question', required: true, maxLength: 1000 })),
+      label('Referência do material', input({ name: 'material', required: true, maxLength: 500 })),
+      label('Atividade de acompanhamento (opcional)', textarea({ name: 'follow_up', maxLength: 1000 })),
+      button({ type: 'submit', className: 'primary-button', disabled: () => busy }, 'Publicar pergunta')),
+    p({ role: 'status' }, () => status), output.view));
+}
+
 function analytics() {
   const output = results();
   const detail = results();
@@ -152,9 +192,8 @@ function analytics() {
     try {
       const report = await client.json<SubjectAnalytics>('/analytics/subjects/' + segment(ref) + '?period=' + window);
       if (request !== selection || window !== period) return;
-      const entries = report.question_evidence ?? [];
-      const analyzed = entries.filter(item => Boolean(item.evidence_sufficiency));
-      const insufficient = analyzed.filter(item => item.evidence_sufficiency === 'insufficient').length;
+      const evidence = report.evidence_summary;
+      const engagement = report.engagement;
       const levels = [1, 2, 3, 4].map(level => ({ label: `DOK ${level}`, count: report.dok_distribution?.[String(level)] ?? 0 }));
       const themes = [...report.themes].sort((a, b) => b.count - a.count);
       const last = [...report.dok_timeline].slice(-14);
@@ -172,9 +211,28 @@ function analytics() {
         card('Atividade recente', barRows(last.map(item => ({ label: item.date, count: item.academic_interactions }))),
           p({ className: 'workspace-muted' }, 'Até 14 datas com dados no período selecionado.')),
         card('Evidências cognitivas · amostra recente', div({ className: 'metric-grid' },
-          statistic('Interações na amostra', entries.length), statistic('Com análise de evidência', analyzed.length),
-          statistic('Evidência insuficiente', insufficient), statistic('Sem avaliação registrada', entries.length - analyzed.length)),
+          statistic('Interações na amostra', evidence?.entries ?? '—'), statistic('Com análise de evidência', evidence?.analyzed ?? '—'),
+          statistic('Evidência insuficiente', evidence?.insufficient ?? '—'), statistic('Sem avaliação registrada', evidence?.unclassified ?? '—')),
           p({ className: 'workspace-muted' }, 'A API retorna até 30 interações recentes. Estes números não descrevem toda a turma.')),
+        card('Participação na orientação', ...(engagement ? [
+          div({ className: 'metric-grid' }, statistic('Sessões com orientação', engagement.offered),
+            statistic('Perguntas selecionadas', engagement.selected),
+            statistic('Taxa de seleção', engagement.selection_rate == null ? '—' : Math.round(engagement.selection_rate * 100) + '%'),
+            statistic('Estudantes participantes', engagement.participants),
+            statistic('Participantes com 2+ sessões', engagement.returning_participants),
+            statistic('Respostas geradas', engagement.answered),
+            statistic('Dúvidas resolvidas (autorrelato)', engagement.resolved),
+            statistic('Dúvidas não resolvidas', engagement.unresolved),
+            statistic('Chat aberto', engagement.fallback),
+            statistic('Atividades oferecidas', engagement.assessment_offered),
+            statistic('Atividades respondidas', engagement.assessment_completed),
+            statistic('Taxa de resposta à atividade', engagement.assessment_completion_rate == null ? '—' : Math.round(engagement.assessment_completion_rate * 100) + '%'),
+            statistic('Atividades dispensadas', engagement.assessment_skipped),
+            statistic('Sem resposta à atividade', engagement.assessment_no_response),
+            statistic('Evidência insuficiente (atividade sem resposta)', engagement.assessment_insufficient_evidence)),
+          p({ className: 'workspace-muted' }, 'Sessões iniciadas no período. Participação observável, não interesse intrínseco nem proficiência. Respostas às atividades não são avaliadas automaticamente.')
+        ] : [p('Indicadores indisponíveis.') ])),
+        guidedCatalog(ref),
         card('Apoio à próxima aula', ...(themes.length
           ? [p('Revise os temas mais recorrentes e considere retomar ou aprofundar os conteúdos com a turma.'),
              ...themes.slice(0, 3).map(theme => div({ className: 'workspace-entry' }, strong(theme.theme), p(`${theme.count} interações no período`)))]

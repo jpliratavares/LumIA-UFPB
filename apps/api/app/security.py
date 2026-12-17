@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from fastapi import Header, HTTPException, status
 
-from app.config import ADMIN_PASS, ADMIN_USER, ADMIN_UPLOADERS, SECRET_KEY, JWT_ALGORITHM, JWT_EXPIRE_HOURS
+from app.config import APP_ENV, ADMIN_PASS, ADMIN_USER, ADMIN_UPLOADERS, SECRET_KEY, JWT_ALGORITHM, JWT_EXPIRE_HOURS
 
 try:
     from jose import jwt
@@ -16,7 +16,7 @@ except ImportError:
 
 
 def _check_admin(user: str, password: str) -> None:
-    if not (user == ADMIN_USER and password == ADMIN_PASS):
+    if not (ADMIN_PASS and user == ADMIN_USER and password == ADMIN_PASS):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Credenciais inválidas",
@@ -29,7 +29,7 @@ def require_admin(
     x_admin_pass: Optional[str] = Header(None),
 ) -> bool:
     """Valida admin via Basic Auth ou headers X-Admin-User/X-Admin-Pass."""
-    if authorization and authorization.lower().startswith("basic "):
+    if isinstance(authorization, str) and authorization.lower().startswith("basic "):
         try:
             decoded = base64.b64decode(authorization.split(" ", 1)[1]).decode()
             user, pwd = decoded.split(":", 1)
@@ -37,7 +37,7 @@ def require_admin(
             return True
         except Exception:
             pass
-    if x_admin_user and x_admin_pass:
+    if isinstance(x_admin_user, str) and isinstance(x_admin_pass, str):
         _check_admin(x_admin_user, x_admin_pass)
         return True
     raise HTTPException(
@@ -58,15 +58,15 @@ def require_professor_or_admin(
     from app.services.professor_service import is_professor_of
 
     # 1. Admin
-    if authorization and authorization.lower().startswith("basic "):
+    if isinstance(authorization, str) and authorization.lower().startswith("basic "):
         try:
             decoded = base64.b64decode(authorization.split(" ", 1)[1]).decode()
             user, pwd = decoded.split(":", 1)
             _check_admin(user, pwd)
             return "admin"
-        except HTTPException:
+        except Exception:
             pass
-    if x_admin_user and x_admin_pass:
+    if isinstance(x_admin_user, str) and isinstance(x_admin_pass, str):
         try:
             _check_admin(x_admin_user, x_admin_pass)
             return "admin"
@@ -89,55 +89,44 @@ def require_professor_or_admin(
     )
 
 
+def require_verified_user(authorization: Optional[str] = Header(None)) -> str:
+    if isinstance(authorization, str) and authorization.lower().startswith("bearer "):
+        return validate_path_component(decode_token(authorization.split(" ", 1)[1]))
+    raise HTTPException(401, "Login necessário.")
+
+
+def require_material_manager(
+    authorization: Optional[str] = Header(None),
+    x_admin_user: Optional[str] = Header(None),
+    x_admin_pass: Optional[str] = Header(None),
+) -> str:
+    from app.services.professor_service import is_professor_of
+
+    authorization = authorization if isinstance(authorization, str) else None
+    try:
+        if ADMIN_PASS and ((authorization and authorization.lower().startswith("basic "))
+                           or (isinstance(x_admin_user, str) and isinstance(x_admin_pass, str))):
+            require_admin(authorization, x_admin_user, x_admin_pass)
+            return "admin"
+    except HTTPException:
+        pass
+    try:
+        uid = require_verified_user(authorization)
+        if uid.lower() in ADMIN_UPLOADERS or is_professor_of(uid):
+            return uid
+    except HTTPException:
+        pass
+    raise HTTPException(403, "Acesso restrito à gestão de materiais.")
+
+
 def require_admin_or_uploader(
     authorization: Optional[str] = Header(None),
     x_admin_user: Optional[str] = Header(None),
     x_admin_pass: Optional[str] = Header(None),
     x_user_id: Optional[str] = Header(None),
 ) -> bool:
-    """
-    Permite acesso se: (a) credenciais admin válidas OU (b) usuário logado está em ADMIN_UPLOADERS.
-    Usado nas rotas de upload para que joao.tavares etc. possam subir documentos sem senha admin.
-    """
-    from app.services.professor_service import is_professor_of
-
-    # 1. Tentar credenciais admin
-    if authorization and authorization.lower().startswith("basic "):
-        try:
-            decoded = base64.b64decode(authorization.split(" ", 1)[1]).decode()
-            user, pwd = decoded.split(":", 1)
-            _check_admin(user, pwd)
-            return True
-        except HTTPException:
-            pass
-    if x_admin_user and x_admin_pass:
-        try:
-            _check_admin(x_admin_user, x_admin_pass)
-            return True
-        except HTTPException:
-            pass
-
-    # 2. Verificar se usuário logado está na lista de uploaders
-    user_id = None
-    if authorization and authorization.lower().startswith("bearer "):
-        try:
-            token = authorization.split(" ", 1)[1]
-            user_id = decode_token(token)
-        except HTTPException:
-            pass
-    elif x_user_id:
-        try:
-            user_id = validate_path_component(x_user_id)
-        except HTTPException:
-            pass
-
-    if user_id and (user_id.lower() in ADMIN_UPLOADERS or is_professor_of(user_id)):
-        return True
-
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Credenciais inválidas. Faça login ou use credenciais de admin.",
-    )
+    require_material_manager(authorization, x_admin_user, x_admin_pass)
+    return True
 
 
 def create_token(user_id: str) -> str:
@@ -184,7 +173,7 @@ def require_user_id(
         except HTTPException:
             # Compatibilidade: se token falhar, tenta X-User-Id (ambientes dev)
             pass
-    if x_user_id:
+    if APP_ENV not in ("prod", "production") and x_user_id:
         # Valida formato para evitar path traversal
         user_id = validate_path_component(x_user_id)
         if user_id:

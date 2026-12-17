@@ -2,8 +2,7 @@ import type { SubjectAnalytics } from './contracts';
 
 // Explicit allowlist: never serialize an entire API payload to a teacher's download.
 export function aggregateReport(report: SubjectAnalytics) {
-  const evidence = report.question_evidence ?? [];
-  const analyzed = evidence.filter(item => Boolean(item.evidence_sufficiency));
+  const evidence = report.evidence_summary;
   return {
     analytics_version: report.analytics_version,
     period_days: report.period_days,
@@ -15,11 +14,11 @@ export function aggregateReport(report: SubjectAnalytics) {
     classified_task_demand: { ...report.dok_distribution },
     themes: report.themes.map(theme => ({ theme: theme.theme, count: theme.count })),
     activity: report.dok_timeline.map(item => ({ date: item.date, academic_interactions: item.academic_interactions })),
-    recent_evidence_sample: { entries: evidence.length, analyzed: analyzed.length,
-      insufficient: analyzed.filter(item => item.evidence_sufficiency === 'insufficient').length,
-      unclassified: evidence.length - analyzed.length },
+    recent_evidence_sample: evidence ? { entries: evidence.entries, analyzed: evidence.analyzed, insufficient: evidence.insufficient, unclassified: evidence.unclassified } : null,
+    engagement: report.engagement ? Object.fromEntries(['attempts', 'offered', 'participants', 'returning_participants', 'selected', 'answered', 'resolved', 'unresolved', 'fallback', 'assessment_offered', 'assessment_skipped', 'assessment_completed', 'assessment_no_response', 'assessment_insufficient_evidence', 'selection_rate', 'assessment_completion_rate'].map(key => [key, report.engagement![key as keyof typeof report.engagement]])) : null,
     limitations: ['DOK classification describes task demand, not student proficiency.',
-      'Evidence counts cover only the recent API sample, not the whole class.'],
+      'Evidence counts cover only the recent API sample, not the whole class.',
+      'Engagement is observed participation, not interest or proficiency.'],
   };
 }
 

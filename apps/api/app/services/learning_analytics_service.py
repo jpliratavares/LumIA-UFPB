@@ -28,8 +28,9 @@ class LearningAnalyticsService:
         return user_id == "admin" or user_id.lower() == (ADMIN_USER or "").lower()
 
     def get_authorized_subjects(self, user_id: str) -> list[dict]:
-        if self._is_admin(user_id):
-            subjects = []
+        if self._is_admin(user_id) or user_id.lower() in professor_service.PROFESSOR_DEV_IDS:
+            from app.services.rag_service import get_all_subjects_in_system
+            subjects = get_all_subjects_in_system()
             for interaction in learning_store.list_academic_interactions(limit=None):
                 resolved = resolve_subject(interaction.get("subject") or "")
                 if resolved.subject_key:
@@ -83,17 +84,11 @@ class LearningAnalyticsService:
                 subject.get("raw_subject") or subject["subject_key"],
             ):
                 continue
-            if (
-                respect_sigaa_scope
-                and sigaa_code
-                and class_section
-                and interaction_resolution.sigaa_code
-                and interaction_resolution.class_section
-                and (
-                    interaction_resolution.sigaa_code != sigaa_code
-                    or interaction_resolution.class_section != class_section
-                )
+            if respect_sigaa_scope and (
+                interaction_resolution.sigaa_code != sigaa_code
+                or interaction_resolution.class_section != class_section
             ):
+                # Unqualified legacy rows cannot be attributed to a specific class.
                 continue
             timestamp = float(interaction.get("timestamp") or 0)
             if period_start <= timestamp <= period_end:
@@ -116,7 +111,7 @@ class LearningAnalyticsService:
             interactions = self._subject_interactions(
                 subject,
                 period_days,
-                respect_sigaa_scope=not self._is_admin(user_id),
+                respect_sigaa_scope=True,
             )
             all_interactions.extend(interactions)
             total_interactions += len(interactions)
@@ -153,6 +148,8 @@ class LearningAnalyticsService:
             "subject_key": subject["subject_key"],
             "subject_ref": subject.get("subject_ref", subject["subject_key"]),
             "display_name": subject["display_name"],
+            "sigaa_code": subject.get("sigaa_code"),
+            "class_section": subject.get("class_section"),
             "academic_interactions": len(interactions),
             "students": len(profiles),
             "dok_distribution": dok_counts,
@@ -171,7 +168,7 @@ class LearningAnalyticsService:
         interactions = self._subject_interactions(
             subject,
             period_days,
-            respect_sigaa_scope=not self._is_admin(user_id),
+            respect_sigaa_scope=True,
         )
         return {
             "analytics_version": ANALYTICS_VERSION,
@@ -200,7 +197,7 @@ class LearningAnalyticsService:
         interactions = self._subject_interactions(
             subject,
             period_days,
-            respect_sigaa_scope=not self._is_admin(user_id),
+            respect_sigaa_scope=True,
         )
         students = self._student_rows_by_profile()
         by_profile: dict[str, list[dict]] = defaultdict(list)
@@ -238,7 +235,7 @@ class LearningAnalyticsService:
             for row in self._subject_interactions(
                 subject,
                 period_days,
-                respect_sigaa_scope=not self._is_admin(user_id),
+                respect_sigaa_scope=True,
                 period_bounds=period_bounds,
             )
             if row["profile_id"] == profile_id

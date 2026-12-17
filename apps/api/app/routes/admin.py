@@ -9,11 +9,12 @@ from bs4 import BeautifulSoup
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
-from app.config import PROFESSOR_DEV_IDS
+from app.config import PROFESSOR_DEV_IDS, ADMIN_UPLOADERS, ADMIN_USER
 from app.services.materials_service import list_subject_files
 from app.schemas import UploadRequest, UrlUploadRequest, SetTokenLimitRequest, InnovationDecisionRequest
-from app.security import require_admin_or_uploader, require_professor_or_admin, require_user_id, sanitize_filename, validate_path_component, validate_url
-from app.services.professor_service import get_professor_subjects, is_professor_of
+from app.security import require_material_manager, require_professor_or_admin, sanitize_filename, validate_path_component, validate_url
+from app.services.subject_resolver import resolve_subject
+from app.services.professor_service import get_professor_subjects
 from app.services.questions_service import get_subjects_with_questions
 from app.services.analytics_service import get_analytics_by_subject
 from app.services.innovation_service import build_subject_innovation_suggestions, save_intervention_feedback
@@ -37,20 +38,54 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-def _admin_deps():
-    return Depends(require_admin_or_uploader)
+def _global_manager(uid: str) -> bool:
+    return uid == "admin" or uid.lower() in {ADMIN_USER.lower(), *ADMIN_UPLOADERS, *PROFESSOR_DEV_IDS}
 
 
-@router.get("/backoffice", dependencies=[Depends(require_admin_or_uploader)])
-def get_backoffice():
-    """Métricas gerais do LumIA: documentos indexados, chunks, usuários, perguntas, tokens."""
-    return get_backoffice_stats()
+def _has_analytics_scope(uid: str, subject: str) -> bool:
+    return uid == "admin" or uid.lower() in {ADMIN_USER.lower(), *PROFESSOR_DEV_IDS} or any(
+        resolve_subject(raw).subject_ref == resolve_subject(subject).subject_ref
+        for raw in get_professor_subjects(uid)
+    )
 
 
-@router.get("/subjects", dependencies=[Depends(require_admin_or_uploader)])
-def admin_list_subjects():
-    """Lista todas as matérias do sistema (shared + usuários). Uso exclusivo do painel admin."""
-    return {"subjects": get_all_subjects_in_system()}
+def _material_subjects(uid: str) -> list[str]:
+    assigned = get_professor_subjects(uid)
+    subjects = set(get_all_subjects_in_system()) | set(assigned)
+    if _global_manager(uid):
+        return sorted(subjects)
+    refs = [resolve_subject(raw) for raw in assigned]
+    return sorted(raw for raw in subjects if any(
+        target.subject_ref == ref.subject_ref or (
+            not target.sigaa_code and not target.class_section and target.subject_key == ref.subject_key
+        )
+        for target in [resolve_subject(raw)] for ref in refs
+    ))
+
+
+def _require_destination(uid: str, raw: str) -> str:
+    requested = _normalize_subject_for_folder(validate_path_component(raw))
+    allowed = {_normalize_subject_for_folder(item) for item in _material_subjects(uid)}
+    if requested not in allowed or requested.startswith("_") or requested == ".":
+        raise HTTPException(403, "Disciplina não autorizada ou inexistente.")
+    return requested
+
+
+@router.get("/backoffice")
+def get_backoffice(user_id: str = Depends(require_material_manager)):
+    if not _global_manager(user_id):
+        raise HTTPException(403, "Acesso à gestão global restrito.")
+    report = get_backoffice_stats()
+    report.get("users", {}).pop("list", None)
+    report.get("documents", {}).get("users", {}).pop("by_user", None)
+    # Collection names may include individual account IDs.
+    report.get("indexing", {}).pop("chromadb_collections", None)
+    return report
+
+
+@router.get("/subjects")
+def admin_list_subjects(user_id: str = Depends(require_material_manager)):
+    return {"subjects": _material_subjects(user_id), "global_management": _global_manager(user_id)}
 
 
 @router.get("/analytics")
@@ -72,10 +107,10 @@ def get_analytics(
         subjects = available
     else:
         prof_subjects = get_professor_subjects(user_id)
-        subjects = prof_subjects if prof_subjects else available
+        subjects = available if user_id.lower() in PROFESSOR_DEV_IDS else prof_subjects
 
     if subject:
-        if user_id != "admin" and not is_professor_of(user_id, subject):
+        if not _has_analytics_scope(user_id, subject):
             raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
         subjects = [subject] if subject in available else []
 
@@ -89,11 +124,11 @@ def get_analytics(
             "subject": data["subject"],
             "total_questions": data["total_questions"],
             "unique_users": data["unique_users"],
-            "top_questions": data["top_questions"],
+            "top_questions": [],
             "by_category": data["by_category"],
-            "by_period": data["by_period"],
-            "by_week": data["by_week"],
-            "questions_sample": data["questions_sample"],
+            "by_period": [{"date": item["date"], "count": item["count"]} for item in data["by_period"]],
+            "by_week": [{k: item[k] for k in ("week_start", "week_end", "label", "count") if k in item} for item in data["by_week"]],
+            "questions_sample": [],
             "period_days": data.get("period_days", days),
         })
     return {"subjects": result}
@@ -122,7 +157,7 @@ def get_innovation_analytics(
             subjects = prof_subjects if prof_subjects else []
 
     if subject:
-        if user_id != "admin" and not is_professor_of(user_id, subject):
+        if not _has_analytics_scope(user_id, subject):
             raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
         subjects = [subject] if subject in available else []
 
@@ -152,7 +187,7 @@ def post_innovation_decision(
 ):
     """Registra se o professor vai aplicar (ou não) a intervenção sugerida."""
     subject = validate_path_component(body.subject)
-    if user_id != "admin" and not is_professor_of(user_id, subject):
+    if not _has_analytics_scope(user_id, subject):
         raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
 
     try:
@@ -168,15 +203,17 @@ def post_innovation_decision(
     return {"status": "ok", "feedback": saved}
 
 
-@router.post("/material", dependencies=[Depends(require_admin_or_uploader)])
+@router.post("/material")
 def upload_material(
     background_tasks: BackgroundTasks,
     body: UploadRequest,
-    user_id: str = Depends(require_user_id),
+    user_id: str = Depends(require_material_manager),
 ):
     user_id = validate_path_component(user_id)
-    subject = validate_path_component(body.subject)
+    subject = _require_destination(user_id, body.subject)
     filename = sanitize_filename(body.filename) or "sem_nome"
+    if filename in {".", ".."}:
+        raise HTTPException(400, "Nome de arquivo inválido.")
 
     target_dir = DATA_DIR / user_id / subject
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -197,25 +234,24 @@ def _normalize_subject_for_folder(name: str) -> str:
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
 
 
-@router.get("/subjects/{subject}/files", dependencies=[Depends(require_admin_or_uploader)])
-def admin_list_subject_files(subject: str, user_id: str = Depends(require_user_id)):
+@router.get("/subjects/{subject}/files")
+def admin_list_subject_files(subject: str, user_id: str = Depends(require_material_manager)):
     """Lista arquivos de uma matéria (shared + pasta do usuário). Acesso admin/uploader."""
     user_id = validate_path_component(user_id)
-    subject = validate_path_component(subject)
+    subject = _require_destination(user_id, subject)
     return {"files": list_subject_files(user_id, subject)}
 
 
-@router.post("/upload-file", dependencies=[Depends(require_admin_or_uploader)])
+@router.post("/upload-file")
 async def upload_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     course_id: str = Form(...),
     course_name: str = Form(...),
-    user_id: str = Depends(require_user_id),
+    user_id: str = Depends(require_material_manager),
 ):
     user_id = validate_path_component(user_id)
-    course_name = validate_path_component(course_name)
-    course_name = _normalize_subject_for_folder(course_name)
+    course_name = _require_destination(user_id, course_name)
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="Nome do arquivo é obrigatório")
@@ -257,15 +293,14 @@ async def upload_file(
     }
 
 
-@router.post("/upload-url", dependencies=[Depends(require_admin_or_uploader)])
+@router.post("/upload-url")
 async def upload_from_url(
     background_tasks: BackgroundTasks,
     body: UrlUploadRequest,
-    user_id: str = Depends(require_user_id),
+    user_id: str = Depends(require_material_manager),
 ):
     user_id = validate_path_component(user_id)
-    course_name = validate_path_component(body.course_name)
-    course_name = _normalize_subject_for_folder(course_name)
+    course_name = _require_destination(user_id, body.course_name)
     validate_url(body.url)
 
     parsed = __import__("urllib.parse", fromlist=["urlparse"]).urlparse(body.url)

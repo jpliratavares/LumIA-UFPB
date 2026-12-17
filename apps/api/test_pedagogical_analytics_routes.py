@@ -78,7 +78,7 @@ def test_teacher_dashboard_is_restricted_to_canonical_subject(monkeypatch, tmp_p
     assert response.status_code == 200
     body = response.json()
     assert body["subjects"][0]["subject_key"] == "MODELAGEM_DE_DADOS"
-    assert body["totals"]["academic_interactions"] == 1
+    assert body["totals"]["academic_interactions"] == 0
 
 
 def test_teacher_routes_expose_confidence_and_dok_metadata(monkeypatch, tmp_path):
@@ -119,7 +119,7 @@ def test_teacher_routes_expose_confidence_and_dok_metadata(monkeypatch, tmp_path
     assert subject["dominant_dok_description"] == "Lembranca e reconhecimento"
 
 
-def test_subject_route_exposes_question_evidence_with_rationale(monkeypatch, tmp_path):
+def test_subject_route_exposes_aggregate_evidence_without_private_details(monkeypatch, tmp_path):
     _seed(tmp_path)
     monkeypatch.setattr(
         "app.services.professor_service.is_professor_of",
@@ -144,25 +144,10 @@ def test_subject_route_exposes_question_evidence_with_rationale(monkeypatch, tmp
     )
 
     assert response.status_code == 200
-    evidence = response.json()["question_evidence"]
-    assert len(evidence) == 1
-    item = evidence[0]
-    assert item["timestamp"] == 1000.0
-    assert item["student_id"] == "lucasllira87"
-    assert item["student_name"] == "Lucas"
-    assert item["question"] == "O que e entidade?"
-    assert item["discipline"] == "MODELAGEM_DE_DADOS"
-    assert item["course_topic"] == "Entidades"
-    assert item["theme"] == "Entidades"
-    assert item["dok_level"] == 1
-    assert item["dok_confidence"] == 0.8
-    assert item["dok_source"] == "groq"
-    assert item["dok_methodology_version"] == "test_methodology"
-    assert item["dok_classifier_model"] == "llama-test"
-    assert item["dok_prompt_version"] == "dok_prompt_v1"
-    assert item["dok_rationale"] == "Pergunta pede definicao direta, sem etapas de aplicacao."
-    assert item["lumia_version"] == "test-version"
-    assert item["trace_id"] == "trace-1"
+    report = response.json()
+    assert report["evidence_summary"] == {"entries": 1, "analyzed": 0, "insufficient": 0, "unclassified": 1}
+    assert "question_evidence" not in report and "student_dok_history" not in report
+    assert "lucasllira87" not in response.text and "O que e entidade?" not in response.text
 
 
 def test_subject_export_route_returns_attachment(monkeypatch, tmp_path):
@@ -193,7 +178,8 @@ def test_subject_export_route_returns_attachment(monkeypatch, tmp_path):
     assert response.headers["content-type"].startswith("application/json")
     assert "attachment" in response.headers["content-disposition"]
     assert response.json()["subject"]["subject_key"] == "MODELAGEM_DE_DADOS"
-    assert response.json()["question_evidence"][0]["dok_rationale"]
+    assert response.json()["evidence_summary"]["entries"] == 1
+    assert "question_evidence" not in response.json() and "student_dok_history" not in response.json()
 
 
 def test_teacher_cannot_access_student_report_endpoint(monkeypatch, tmp_path):
@@ -281,4 +267,4 @@ def test_persisted_teacher_role_and_enrollment_allow_jwt_analytics_access(monkey
     response = TestClient(app).get("/analytics/dashboard", headers=_bearer("docente"))
 
     assert response.status_code == 200
-    assert response.json()["totals"]["academic_interactions"] == 1
+    assert response.json()["totals"]["academic_interactions"] == 0

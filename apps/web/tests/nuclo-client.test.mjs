@@ -53,7 +53,7 @@ test('teacher export contains only aggregate metrics, never student histories or
   const source = { analytics_version: 'v1', period_days: 30, generated_at: 1, subject: { display_name: 'Modelagem', subject_ref: 'modelagem' },
     academic_interactions: 3, students: 2, dok_distribution: { '1': 1, '2': 2 }, themes: [{ theme: 'Chaves', count: 3, hidden: 'PRIVATE' }],
     dok_timeline: [{ date: '2026-12-01', academic_interactions: 3, student_id: 'PRIVATE' }],
-    question_evidence: [{ question: 'PRIVATE', evidence_sufficiency: 'insufficient', trace_id: 'PRIVATE' }, { question: 'PRIVATE' }],
+    evidence_summary: { entries: 2, analyzed: 1, insufficient: 1, unclassified: 1 }, question_evidence: [{ question: 'PRIVATE', evidence_sufficiency: 'insufficient', trace_id: 'PRIVATE' }, { question: 'PRIVATE' }],
     student_dok_history: [{ student_name: 'PRIVATE', student_id: 'PRIVATE' }] };
   const result = aggregateReport(source);
   assert.equal(result.students_with_interactions, 2);
