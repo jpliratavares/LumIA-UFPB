@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 const target = process.env.VITE_API_TARGET ?? 'http://localhost:8000';
-const apiPaths = ['/admin/', '/analytics/', '/api/', '/chat', '/chats', '/preindex', '/sigaa/', '/subjects'];
+const apiPaths = ['/admin/', '/analytics/', '/guided/', '/api/', '/chat', '/chats', '/preindex', '/sigaa/', '/subjects'];
 
 const usePolling = process.env.VITE_DEV_POLLING === '1';
 const pollingInterval = Number(process.env.VITE_DEV_POLLING_INTERVAL ?? 1000);
