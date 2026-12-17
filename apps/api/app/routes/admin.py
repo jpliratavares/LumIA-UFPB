@@ -1,5 +1,6 @@
 """Rotas de admin: upload de materiais, limites de tokens."""
 import logging
+import ssl
 import uuid
 from pathlib import Path
 from urllib.parse import unquote
@@ -12,8 +13,9 @@ from app.config import DATA_DIR, SHARED_DIR_NAME
 from app.config import PROFESSOR_DEV_IDS, ADMIN_UPLOADERS, ADMIN_USER
 from app.services.materials_service import list_subject_files
 from app.schemas import UploadRequest, UrlUploadRequest, SetTokenLimitRequest, InnovationDecisionRequest
-from app.security import require_material_manager, require_professor_or_admin, sanitize_filename, validate_path_component, validate_url
+from app.security import require_material_manager, require_professor_or_admin, sanitize_filename, validate_path_component, validate_subject_component, validate_url
 from app.services.subject_resolver import resolve_subject
+from app.services.subject_aliases import SubjectAliases, folder_name
 from app.services.professor_service import get_professor_subjects
 from app.services.questions_service import get_subjects_with_questions
 from app.services.analytics_service import get_analytics_by_subject
@@ -49,26 +51,36 @@ def _has_analytics_scope(uid: str, subject: str) -> bool:
     )
 
 
-def _material_subjects(uid: str) -> list[str]:
+def _material_catalog(uid: str) -> tuple[SubjectAliases, list[str]]:
     assigned = get_professor_subjects(uid)
-    subjects = set(get_all_subjects_in_system()) | set(assigned)
+    aliases = SubjectAliases(set(get_all_subjects_in_system()) | set(assigned))
+    subjects = aliases.representatives()
     if _global_manager(uid):
-        return sorted(subjects)
-    refs = [resolve_subject(raw) for raw in assigned]
-    return sorted(raw for raw in subjects if any(
+        return aliases, subjects
+    refs = [resolve_subject(aliases.preferred(raw)) for raw in assigned]
+    return aliases, [raw for raw in subjects if any(
         target.subject_ref == ref.subject_ref or (
             not target.sigaa_code and not target.class_section and target.subject_key == ref.subject_key
         )
         for target in [resolve_subject(raw)] for ref in refs
-    ))
+    )]
+
+
+def _material_subjects(uid: str) -> list[str]:
+    return _material_catalog(uid)[1]
 
 
 def _require_destination(uid: str, raw: str) -> str:
-    requested = _normalize_subject_for_folder(validate_path_component(raw))
-    allowed = {_normalize_subject_for_folder(item) for item in _material_subjects(uid)}
-    if requested not in allowed or requested.startswith("_") or requested == ".":
+    requested = validate_subject_component(raw)
+    aliases, allowed = _material_catalog(uid)
+    # Resolve only names actually present in the catalog, or their exact normalized spellings.
+    known = {folder_name(item).casefold() for item in aliases.names}
+    if folder_name(requested).casefold() not in known:
         raise HTTPException(403, "Disciplina não autorizada ou inexistente.")
-    return requested
+    for item in allowed:
+        if aliases.key(item) == aliases.key(requested):
+            return folder_name(item)
+    raise HTTPException(403, "Disciplina não autorizada ou inexistente.")
 
 
 @router.get("/backoffice")
@@ -186,7 +198,7 @@ def post_innovation_decision(
     user_id: str = Depends(require_professor_or_admin),
 ):
     """Registra se o professor vai aplicar (ou não) a intervenção sugerida."""
-    subject = validate_path_component(body.subject)
+    subject = validate_subject_component(body.subject)
     if not _has_analytics_scope(user_id, subject):
         raise HTTPException(status_code=403, detail="Sem acesso a esta matéria")
 
@@ -224,11 +236,6 @@ def upload_material(
     background_tasks.add_task(trigger_index_user_subject, user_id, subject)
     logger.info("Material salvo em %s", target_path)
     return {"status": "ok", "indexing_status": "in_progress", "subject": subject, "file": str(target_path)}
-
-
-def _normalize_subject_for_folder(name: str) -> str:
-    """Normaliza nome para corresponder às pastas do SIGAA (ex: CALCULO I -> CALCULO_I)."""
-    return name.replace(" ", "_").strip("_")
 
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
@@ -310,7 +317,7 @@ async def upload_from_url(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True, verify=ssl.create_default_context()) as client:
             response = await client.get(body.url)
             response.raise_for_status()
             content_type = response.headers.get("content-type", "").lower()
@@ -349,6 +356,8 @@ async def upload_from_url(
                 raise ValueError(f"Tipo não suportado: {content_type}")
 
     except httpx.HTTPError as e:
+        if "CERTIFICATE_VERIFY_FAILED" in str(e):
+            raise HTTPException(400, "Não foi possível verificar o certificado TLS do site. Use um endereço com certificado válido ou envie o arquivo diretamente.")
         raise HTTPException(status_code=400, detail=f"Erro ao baixar: {e}")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

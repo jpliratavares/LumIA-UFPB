@@ -13,7 +13,7 @@ from app.schemas import (
     MessageResponse,
     Hit,
 )
-from app.security import require_user_id, validate_path_component
+from app.security import require_user_id, validate_path_component, validate_subject_component
 from app.services.chat_pipeline import ChatPipelineCommand, process_chat_message
 from app.services.materials_service import list_subject_files as get_subject_files
 from app.services.rag_service import (
@@ -84,7 +84,7 @@ def list_user_chats(
     user_id: str = Depends(require_user_id),
 ):
     user_id = validate_path_component(user_id)
-    subject = validate_path_component(subject) if subject else None
+    subject = validate_subject_component(subject) if subject else None
     return list_chat_summaries(user_id, subject=subject)
 
 
@@ -106,7 +106,7 @@ def get_user_chat(chat_id: str, user_id: str = Depends(require_user_id)):
 def get_subject_materials(subject: str, user_id: str = Depends(require_user_id)):
     """Lista materiais upados (shared + usuário) para uma matéria. Acesso restrito a usuários autorizados."""
     user_id = validate_path_component(user_id)
-    subject = validate_path_component(subject)
+    subject = validate_subject_component(subject)
 
     allowed_subjects = list_subjects(user_id)
 

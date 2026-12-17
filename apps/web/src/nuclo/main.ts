@@ -59,7 +59,7 @@ let materialRequest = 0;
 let materialStatus = '';
 const emptyChat = (subject: string, id: string | null = null) => ({
   subject, id, messages: [] as ChatMessage[], draft: '', loading: false, sending: false, error: '',
-  guided: null as GuidedOffer | null, guiding: !id && Boolean(subject), guideLoading: false,
+  guided: null as GuidedOffer | null, guiding: !id && Boolean(subject), guideLoading: false, guideLoadError: '',
   chosen: false, followUp: '', assessmentDraft: '', assessmentStatus: '', feedback: '', openMode: Boolean(id),
   telemetryBusy: false, telemetryError: '',
 });
@@ -67,6 +67,7 @@ let chat = emptyChat('');
 const name = () => sessionStorage.getItem('user_name') || 'Estudante';
 const teacher = () => sessionStorage.getItem('user_role') === 'teacher';
 let management = false;
+let analyticsAccess = false;
 let globalManagement = false;
 let loginSyncWasRunning = false;
 
@@ -112,9 +113,9 @@ function newChat(subject: Subject) {
 }
 
 async function startGuidance(current: typeof chat) {
-  current.guideLoading = true; update();
+  current.guideLoading = true; current.guideLoadError = ''; current.guided = null; update();
   try { current.guided = await api.client.json<GuidedOffer>('/guided/offer/' + encodeURIComponent(current.subject), {}); }
-  catch (error) { current.telemetryError = 'Orientação indisponível. Você ainda pode acessar o chat aberto.'; }
+  catch (error) { current.guideLoadError = error instanceof Error ? error.message : 'Não foi possível carregar as perguntas.'; }
   finally { current.guideLoading = false; update(); }
 }
 async function chooseGuidance(question: GuidedQuestion) {
@@ -272,7 +273,7 @@ function sidebarView() {
       div({ className: 'nav-caption' }, 'ESPAÇO ACADÊMICO'),
       navButton('inicio', 'home'), navButton('disciplinas', 'book'), navButton('conversas', 'chat'),
       navButton('materiais', 'materials'), navButton('sigaa-sync', 'clock'),
-      when(teacher, div({ className: 'nav-block extra-nav' }, div({ className: 'nav-caption spaced' }, 'DOCÊNCIA'),
+      when(() => teacher() || analyticsAccess, div({ className: 'nav-block extra-nav' }, div({ className: 'nav-caption spaced' }, 'DOCÊNCIA'),
         navButton('analytics', 'layers'), navButton('suggestions', 'sparkle'), navButton('benchmark', 'check'))),
       when(() => management || teacher(), div({ className: 'nav-block extra-nav' }, div({ className: 'nav-caption spaced' }, 'GESTÃO'),
         navButton('admin', 'folder'), when(() => globalManagement, navButton('backoffice', 'layers')))),
@@ -369,19 +370,27 @@ function chatView() {
   return section({ className: 'view chat-page' },
     div({ className: 'chat-top' }, button({ className: 'back-button', onClick: () => go('conversas') }, icon('back'), 'Conversas'),
       h1(() => subjectLabel(chat.subject) || 'Conversa'), p('Tutoria contextualizada por disciplina')),
-    div({ className: 'chat-panel' },
-      div({ className: 'chat-messages', 'aria-live': 'polite' },
+    div({ className: () => 'chat-panel' + (chat.guiding ? ' guided-entry-panel' : '') },
+      when(() => !chat.guiding, div({ className: 'chat-messages', 'aria-live': 'polite' },
         when(() => chat.loading, p({ className: 'empty-small' }, 'Carregando conversa…')),
         when(() => !chat.guiding && !chat.loading && !chat.messages.length, div({ className: 'chat-empty' }, h2('O que vamos aprender hoje?'))),
         list(() => chat.messages, message => article({ className: 'bubble ' + message.role },
-          small(message.role === 'user' ? 'Você' : 'LumIA'), message.role === 'user' ? p(message.content) : assistantMessage(message.content)))),
-      when(() => chat.guiding, div({ className: 'guided-content' },
-        h2('Selecione uma dúvida para começar'),
-        p({ className: 'workspace-muted' }, 'Perguntas revisadas pelo docente, com base nos materiais da disciplina.'),
-        when(() => chat.guideLoading, p({ role: 'status' }, 'Carregando perguntas…')),
-        when(() => !chat.guideLoading && !chat.guided?.questions.length, p('Nenhuma pergunta orientadora disponível.')),
-        list(() => chat.guided?.questions ?? [], question => button({ className: 'analytics-subject', disabled: () => chat.sending, onClick: () => void chooseGuidance(question) }, strong(question.question), small(question.material))),
-        button({ className: 'link-button', disabled: () => chat.sending || chat.guideLoading || chat.telemetryBusy, onClick: () => void openFreeChat() }, 'Minha dúvida é outra · abrir chat'))),
+          small(message.role === 'user' ? 'Você' : 'LumIA'), message.role === 'user' ? p(message.content) : assistantMessage(message.content))))),
+      when(() => chat.guiding, div({ className: 'guided-content guided-entry' },
+        h2('Como você prefere começar?'),
+        when(() => chat.guideLoading, p({ role: 'status' }, 'Carregando perguntas orientadoras…')),
+        when(() => !chat.guideLoading && Boolean(chat.guideLoadError), div({ className: 'guided-error', role: 'alert' },
+          strong('Não foi possível carregar a orientação.'),
+          p(() => chat.guideLoadError),
+          button({ className: 'link-button', onClick: () => void startGuidance(chat) }, 'Tentar novamente'))),
+        when(() => !chat.guideLoading && !chat.guideLoadError && Boolean(chat.guided?.questions.length),
+          p({ className: 'workspace-muted' }, 'Selecione uma pergunta revisada pelo docente para estudar com os materiais da disciplina.')),
+        when(() => !chat.guideLoading && !chat.guideLoadError && chat.guided?.questions.length === 0,
+          p('Ainda não há perguntas orientadoras publicadas para esta disciplina. Você pode iniciar uma conversa normalmente.')),
+        list(() => chat.guided?.questions ?? [], question => button({ className: 'analytics-subject', disabled: () => chat.sending,
+          onClick: () => void chooseGuidance(question) }, strong(question.question), small(question.material))),
+        button({ className: 'primary-button guided-open-chat', disabled: () => chat.sending || chat.guideLoading || chat.telemetryBusy,
+          onClick: () => void openFreeChat() }, () => chat.guided?.questions.length ? 'Minha dúvida é outra' : 'Iniciar conversa'))),
       when(() => !chat.guiding && chat.chosen, div({ className: 'guided-content' },
         h3('Sua dúvida foi resolvida?'),
         when(() => !chat.feedback, div({ className: 'workspace-toolbar' },
@@ -483,6 +492,7 @@ if (api.isConnected()) {
   });
   void refreshDashboard();
   void watchLoginSync();
+  void api.client.json('/analytics/subjects').then(() => { analyticsAccess = true; update(); }).catch(() => {});
   void api.client.json<{ global_management?: boolean }>('/admin/subjects').then(result => { management = true; globalManagement = Boolean(result.global_management); update(); }).catch(() => {});
 } else if (location.pathname === paths.benchmark) {
   render(() => main({ className: 'main-content' }, a({ href: '/' }, 'Entrar na LumIA'), workspace('benchmark', () => {})), root);

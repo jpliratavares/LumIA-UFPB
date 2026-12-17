@@ -1,5 +1,6 @@
 """Serviço RAG: stores compartilhados + por usuário, com persistência."""
 import json
+import hashlib
 import logging
 import shutil
 from pathlib import Path
@@ -22,6 +23,7 @@ from app.core.chunking import chunk_documents
 from app.core.document_loader import load_documents, SUPPORTED_EXTENSIONS
 from app.core.vectorstore import ChromaVectorStore, LazyVectorStore, VectorStore
 from app.services.materials_service import _normalize_subject_for_folder
+from app.services.subject_aliases import SubjectAliases
 
 logger = logging.getLogger(__name__)
 
@@ -90,37 +92,56 @@ def _index_path(scope: str, subject: str, user_id: str | None = None) -> Path:
     return INDEX_DIR / "user" / user_id / subject
 
 
+def _storage_aliases(subject: str) -> list[str]:
+    catalog = SubjectAliases([subject, *get_all_subjects_in_system()])
+    return catalog.aliases(subject) or [subject]
+
+
 def _subject_folder_candidates(subject: str) -> List[str]:
-    """Gera variações de nome de pasta para a matéria (CALCULO_I vs CALCULO I)."""
-    normalized = _normalize_subject_for_folder(subject)
-    candidates = [normalized, subject, subject.replace("_", " "), subject.replace(" ", "_")]
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for cand in candidates:
-        if cand and cand not in seen:
-            seen.add(cand)
-            ordered.append(cand)
-    return ordered
+    return list(dict.fromkeys([*_storage_aliases(subject), subject,
+                               _normalize_subject_for_folder(subject), subject.replace("_", " ")]))
+
+
+def _subject_dirs(base: Path, subject: str) -> list[Path]:
+    result = []
+    seen = set()
+    for candidate in _subject_folder_candidates(subject):
+        path = base / candidate
+        if path.is_dir() and path.resolve() not in seen:
+            seen.add(path.resolve())
+            result.append(path)
+    return result
+
+
+def _subject_index_key(subject: str) -> str:
+    names = _storage_aliases(subject)
+    if len(names) == 1 and subject.isascii():
+        return subject
+    # New cache namespace for merged aliases and Unicode: no accidental Chroma
+    # collection collisions, and no reuse of the old single-folder index.
+    fingerprint = hashlib.sha256("\0".join(sorted(names)).encode("utf-8")).hexdigest()[:32]
+    return "subject_alias_v1_" + fingerprint
 
 
 def _resolve_shared_dir(subject: str) -> Path | None:
-    """Resolve o diretório shared para a matéria, tentando variações (CALCULO_I vs CALCULO I)."""
-    shared_base = DATA_DIR / SHARED_DIR_NAME
-    for cand in _subject_folder_candidates(subject):
-        path = shared_base / cand
-        if path.exists() and path.is_dir():
-            return path
-    return None
+    return next(iter(_subject_dirs(DATA_DIR / SHARED_DIR_NAME, subject)), None)
 
 
 def _resolve_user_subject_dir(user_id: str, subject: str) -> Path | None:
-    """Resolve o diretório do usuário para a matéria."""
-    user_base = DATA_DIR / user_id
-    for cand in _subject_folder_candidates(subject):
-        path = user_base / cand
-        if path.exists() and path.is_dir():
-            return path
-    return None
+    return next(iter(_subject_dirs(DATA_DIR / user_id, subject)), None)
+
+
+def _load_subject_dirs(dirs: list[Path]) -> list[dict]:
+    docs = []
+    seen = set()
+    for directory in dirs:
+        for doc in load_documents(directory, directory.name, include_shared=False, base_dir=DATA_DIR):
+            # Identical copies of a file should not multiply retrieval weight.
+            signature = (Path(doc["source"]).name, doc["text"])
+            if signature not in seen:
+                docs.append(doc)
+                seen.add(signature)
+    return docs
 
 
 def _list_supported_files(base_dir: Path | None) -> List[str]:
@@ -135,10 +156,12 @@ def _list_supported_files(base_dir: Path | None) -> List[str]:
 
 def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
     """Retorna store compartilhado para a matéria (documentos em data/shared/<subject>/)."""
-    if subject in _shared_stores:
-        return _shared_stores[subject], _store_meta.setdefault("shared", {}).get(subject, {})
+    cache_key = _subject_index_key(subject)
+    shared_dirs = _subject_dirs(DATA_DIR / SHARED_DIR_NAME, subject)
+    if cache_key in _shared_stores:
+        return _shared_stores[cache_key], _store_meta.setdefault("shared", {}).get(cache_key, {})
 
-    index_path = _index_path("shared", subject)
+    index_path = _index_path("shared", cache_key)
     use_chroma = False
     store = None
     force_reindex = False
@@ -147,7 +170,7 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
     if USE_CHROMADB:
         try:
             store = ChromaVectorStore(
-                collection_name=f"rag_shared_{subject}",
+                collection_name=f"rag_shared_{cache_key}",
                 model_name=EMBEDDING_MODEL,
                 chunk_size=CHUNK_SIZE,
                 chunk_overlap=CHUNK_OVERLAP,
@@ -155,8 +178,7 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
             loaded = store.load(index_path)
             if loaded and store.chunks:
                 # Validar: índice compatível com arquivos atuais? (sem extrair PDF)
-                shared_dir = _resolve_shared_dir(subject)
-                shared_files = [Path(f).name for f in _list_supported_files(shared_dir)]
+                shared_files = [Path(f).name for directory in shared_dirs for f in _list_supported_files(directory)]
                 current_files = list(dict.fromkeys(shared_files))
                 if current_files:
                     indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
@@ -165,8 +187,8 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
                     if len(store.chunks) >= min_chunks and not missing_files:
                         logger.info("Índice shared/%s carregado do ChromaDB: %d chunks (sem extrair PDF)", subject, len(store.chunks))
                         meta = {"docs": 0, "chunks": len(store.chunks)}
-                        _shared_stores[subject] = store
-                        _store_meta.setdefault("shared", {})[subject] = meta
+                        _shared_stores[cache_key] = store
+                        _store_meta.setdefault("shared", {})[cache_key] = meta
                         return store, meta
                     logger.info(
                         "Índice shared/%s incompleto ou desatualizado (%d chunks, %d arquivos, faltam %s) -> reindexando",
@@ -177,22 +199,16 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
                     # shared_dir não existe - usar cache (não há como validar)
                     logger.info("Índice shared/%s carregado do ChromaDB: %d chunks", subject, len(store.chunks))
                     meta = {"docs": 0, "chunks": len(store.chunks)}
-                    _shared_stores[subject] = store
-                    _store_meta.setdefault("shared", {})[subject] = meta
+                    _shared_stores[cache_key] = store
+                    _store_meta.setdefault("shared", {})[cache_key] = meta
                     return store, meta
             use_chroma = True
         except Exception as e:
             logger.warning("ChromaDB indisponível, usando FAISS: %s", e)
 
     # Índice não existe ou não é ChromaDB: carregar docs e indexar
-    shared_dir = _resolve_shared_dir(subject)
     logger.info("RAG: carregando shared/%s...", subject)
-    docs = load_documents(
-        shared_dir or (DATA_DIR / SHARED_DIR_NAME / subject),
-        subject,
-        include_shared=False,
-        base_dir=DATA_DIR,
-    )
+    docs = _load_subject_dirs(shared_dirs)
 
     chunks_preview = chunk_documents(docs, CHUNK_SIZE, CHUNK_OVERLAP) if docs else []
     use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD and not USE_CHROMADB
@@ -218,8 +234,8 @@ def _get_shared_store(subject: str) -> Tuple[VectorStore, Dict[str, int]]:
         logger.info("Índice shared/%s carregado do cache: %d chunks", subject, len(store.chunks))
 
     meta = {"docs": len(docs), "chunks": len(store.chunks)}
-    _shared_stores[subject] = store
-    _store_meta.setdefault("shared", {})[subject] = meta
+    _shared_stores[cache_key] = store
+    _store_meta.setdefault("shared", {})[cache_key] = meta
     return store, meta
 
 
@@ -228,14 +244,16 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
     user_stores = _user_stores.setdefault(user_id, {})
     user_metas = _store_meta.setdefault(user_id, {})
 
-    if subject in user_stores:
-        return user_stores[subject], user_metas.get(subject, {})
+    cache_key = _subject_index_key(subject)
+    if cache_key in user_stores:
+        return user_stores[cache_key], user_metas.get(cache_key, {})
 
-    subject_dir = _resolve_user_subject_dir(user_id, subject)
-    if not subject_dir:
+    user_dirs = _subject_dirs(DATA_DIR / user_id, subject)
+    shared_dirs = _subject_dirs(DATA_DIR / SHARED_DIR_NAME, subject)
+    if not user_dirs:
         raise FileNotFoundError(f"Materia não encontrada: {subject}")
 
-    index_path = _index_path("user", subject, user_id)
+    index_path = _index_path("user", cache_key, user_id)
     use_chroma = False
     store = None
     force_reindex = False
@@ -244,7 +262,7 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
     if USE_CHROMADB:
         try:
             store = ChromaVectorStore(
-                collection_name=f"rag_user_{user_id}_{subject}",
+                collection_name=f"rag_user_{user_id}_{cache_key}",
                 model_name=EMBEDDING_MODEL,
                 chunk_size=CHUNK_SIZE,
                 chunk_overlap=CHUNK_OVERLAP,
@@ -252,9 +270,8 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
             loaded = store.load(index_path)
             if loaded and store.chunks:
                 # Validar: índice compatível com arquivos atuais? (user + shared)
-                user_files = [Path(f).name for f in _list_supported_files(subject_dir)]
-                shared_dir = _resolve_shared_dir(subject)
-                shared_files = [Path(f).name for f in _list_supported_files(shared_dir)]
+                user_files = [Path(f).name for directory in user_dirs for f in _list_supported_files(directory)]
+                shared_files = [Path(f).name for directory in shared_dirs for f in _list_supported_files(directory)]
                 current_files = list(dict.fromkeys(user_files + shared_files))
                 indexed_sources = {c.get("source", "").split("/")[-1] for c in store.chunks}
                 min_chunks = max(1, len(current_files) * 3)  # 3 chunks/file (arquivos pequenos podem ter 1-2)
@@ -262,8 +279,8 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
                 if len(store.chunks) >= min_chunks and not missing_files:
                     logger.info("Índice %s/%s carregado do ChromaDB: %d chunks (sem extrair PDF)", user_id, subject, len(store.chunks))
                     meta = {"docs": 0, "chunks": len(store.chunks)}
-                    user_stores[subject] = store
-                    user_metas[subject] = meta
+                    user_stores[cache_key] = store
+                    user_metas[cache_key] = meta
                     return store, meta
                 logger.info(
                     "Índice %s/%s incompleto (%d chunks, %d arquivos, faltam %s) -> reindexando",
@@ -276,7 +293,7 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
 
     # Índice não existe: carregar docs e indexar
     logger.info("RAG: carregando documentos de %s/%s...", user_id, subject)
-    docs = load_documents(subject_dir, subject, include_shared=True, base_dir=DATA_DIR)
+    docs = _load_subject_dirs([*user_dirs, *shared_dirs])
     chunks_preview = chunk_documents(docs, CHUNK_SIZE, CHUNK_OVERLAP) if docs else []
     use_lazy = len(chunks_preview) > LAZY_INDEX_THRESHOLD and not USE_CHROMADB
 
@@ -301,8 +318,8 @@ def _get_user_store(user_id: str, subject: str) -> Tuple[VectorStore, Dict[str, 
         logger.info("Índice %s/%s carregado do cache: %d chunks", user_id, subject, len(store.chunks))
 
     meta = {"docs": len(docs), "chunks": len(store.chunks)}
-    user_stores[subject] = store
-    user_metas[subject] = meta
+    user_stores[cache_key] = store
+    user_metas[cache_key] = meta
     return store, meta
 
 
@@ -386,6 +403,12 @@ def _clear_chromadb_collection(collection_name: str) -> None:
 
 
 def invalidate_shared(subject: str) -> None:
+    # Invalidate the unified index plus old direct-name caches for every alias.
+    for key in set([_subject_index_key(subject), *_storage_aliases(subject)]):
+        _invalidate_shared_key(key)
+
+
+def _invalidate_shared_key(subject: str) -> None:
     """Invalida cache compartilhado após upload e remove índice em disco para forçar reindexação."""
     _shared_stores.pop(subject, None)
     _store_meta.get("shared", {}).pop(subject, None)
@@ -421,8 +444,9 @@ def invalidate_shared(subject: str) -> None:
 def invalidate_user(user_id: str, subject: str | None = None) -> None:
     """Invalida cache do usuário."""
     if subject:
-        _user_stores.get(user_id, {}).pop(subject, None)
-        _store_meta.get(user_id, {}).pop(subject, None)
+        for key in set([_subject_index_key(subject), *_storage_aliases(subject)]):
+            _user_stores.get(user_id, {}).pop(key, None)
+            _store_meta.get(user_id, {}).pop(key, None)
     else:
         _user_stores.pop(user_id, None)
         _store_meta.pop(user_id, None)

@@ -1,7 +1,7 @@
 import type { GuidedQuestion } from './contracts';
 import { client, download } from './api';
 import { subjectLabel } from './data';
-import { uploadDestinations, type UploadDestination } from './subject-management';
+import { uploadDestinations, foldSearch, type UploadDestination } from './subject-management';
 import { downloadAggregateReport } from './aggregate-report';
 import { appendUploadFiles, clearUploadFields, missingRequiredUpload, upload } from './upload';
 import type { AnalyticsDashboard, AnalyticsSubject, SubjectAnalytics, BenchmarkReport, BenchmarkRunList, BenchmarkComparison } from './contracts';
@@ -433,7 +433,7 @@ function admin() {
       if (request === catalogGeneration) catalogStatus = error instanceof Error ? error.message : 'Não foi possível listar as disciplinas.';
     } finally { if (request === catalogGeneration) { catalogBusy = false; update(); } }
   }
-  const visible = () => destinations.filter(destination => `${destination.label} ${destination.courseName} ${destination.courseId}`.toLowerCase().includes(search.toLowerCase()));
+  const visible = () => destinations.filter(destination => foldSearch(`${destination.label} ${destination.courseName} ${destination.courseId}`).includes(foldSearch(search)));
   return div({ onMount: () => { void loadCatalog(); }, onDestroy: () => { ++selection; ++catalogGeneration; } },
     card('Materiais compartilhados', p('Escolha uma disciplina existente antes de enviar ou consultar documentos.'),
       div({ className: 'workspace-toolbar' }, label('Buscar disciplina', input({ type: 'search', 'aria-label': 'Buscar disciplina', placeholder: 'Nome ou código', value: () => search, onInput: event => { search = event.currentTarget.value; update(); } })),

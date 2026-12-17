@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.security import require_verified_user, require_professor_or_admin, validate_path_component
+from app.security import require_verified_user, require_professor_or_admin, validate_path_component, validate_subject_component
 from app.services import guided_service as service, rag_service
 from app.services.learning_analytics_service import LearningAnalyticsService
 from app.services.subject_resolver import resolve_subject
@@ -54,7 +54,7 @@ def retire(ref: str, question_id: str, uid: str = Depends(require_professor_or_a
 
 @router.post("/offer/{subject}")
 def offer(subject: str, uid: str = Depends(require_verified_user)):
-    validate_path_component(subject)
+    validate_subject_component(subject)
     if subject not in rag_service.list_subjects(uid):
         raise HTTPException(403, "Disciplina não autorizada.")
     return service.start(uid, resolve_subject(subject).subject_ref, subject)

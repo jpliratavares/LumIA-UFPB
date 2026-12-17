@@ -61,3 +61,15 @@ test('teacher export contains only aggregate metrics, never student histories or
   assert.ok(!JSON.stringify(result).includes('PRIVATE'));
   assert.ok(!('student_dok_history' in result));
 });
+
+test('material destinations match accented names without losing scope or display spelling', async () => {
+  const { uploadDestinations, foldSearch } = await import('../src/nuclo/subject-management.ts');
+  const name = 'CÁLCULO_VETORIAL_E_GEOMETRIA_ANALÍTICA';
+  const ascii = 'CALCULO_VETORIAL_E_GEOMETRIA_ANALITICA';
+  const allowed = [{raw_subject: name, subject_key: ascii, subject_ref: ascii, display_name: 'Cálculo Vetorial e Geometria Analítica'}];
+  const choices = uploadDestinations([ascii, name], [], allowed);
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].courseName, name);
+  assert.equal(foldSearch('CÁLCULO'), 'calculo');
+  assert.equal(uploadDestinations(['AVÓ', 'AVÔ', 'AVO'], []).length, 3);
+});

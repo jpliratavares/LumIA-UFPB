@@ -616,7 +616,7 @@ async function main() {
     console.log(`[sigaa_sync] 🔗 Course form action:`, course.form.action?.href);
     console.log(`[sigaa_sync] Course form postValues:`, course.form.postValues);
     
-    const courseName = sanitize(course.title);
+    const courseName = normalizeSigaaCourseTitle(course.title).normalize("NFC").replace(/[^\p{L}\p{M}\p{N}_.-]+/gu, "_").replace(/\.{2,}/g, "_").replace(/^_+|_+$/g, "") || "sem_nome";
     const courseDir = path.join(dataDir, userId, courseName);
     console.log(`[sigaa_sync] 📁 Criando diretório: ${courseDir}`);
     fs.mkdirSync(courseDir, { recursive: true });

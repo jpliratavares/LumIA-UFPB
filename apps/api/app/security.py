@@ -201,6 +201,14 @@ def validate_path_component(name: str) -> str:
     return name
 
 
+def validate_subject_component(name: str) -> str:
+    """Allow Unicode letters and accents in discipline names, not arbitrary paths."""
+    from app.services.subject_aliases import safe_subject_name
+    if not isinstance(name, str) or not safe_subject_name(name.strip()):
+        raise HTTPException(400, "Nome de disciplina contém caracteres inválidos.")
+    return name.strip()
+
+
 def sanitize_filename(name: str) -> str:
     """Sanitiza nome de arquivo para uso seguro."""
     return "".join(
