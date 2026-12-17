@@ -73,3 +73,47 @@ test('material destinations match accented names without losing scope or display
   assert.equal(foldSearch('CÁLCULO'), 'calculo');
   assert.equal(uploadDestinations(['AVÓ', 'AVÔ', 'AVO'], []).length, 3);
 });
+
+
+test('Vite development proxy forwards every guided API operation with its method and encoded path', async () => {
+  const { createServer: createHttpServer } = await import('node:http');
+  const { createServer: createViteServer } = await import('vite');
+  const { fileURLToPath } = await import('node:url');
+  const backend = createHttpServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ method: req.method, url: req.url, authorization: req.headers.authorization }));
+  });
+  await new Promise(resolve => backend.listen(0, '127.0.0.1', resolve));
+  const previousTarget = process.env.VITE_API_TARGET;
+  process.env.VITE_API_TARGET = 'http://127.0.0.1:' + backend.address().port;
+  let vite;
+  try {
+    vite = await createViteServer({
+      configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
+      server: { host: '127.0.0.1', port: 0, strictPort: true, hmr: false },
+      logLevel: 'silent',
+    });
+    await vite.listen();
+    const base = 'http://127.0.0.1:' + vite.httpServer.address().port;
+    const api = createApi(() => 'test-jwt', (path, init) => fetch(base + path, init));
+    const subject = encodeURIComponent('CÁLCULO_VETORIAL_E_GEOMETRIA_ANALÍTICA');
+    for (const [method, url] of [
+      ['POST', '/guided/offer/' + subject],
+      ['POST', '/guided/attempt/test/select'],
+      ['POST', '/guided/attempt/test/event'],
+      ['GET', '/guided/chat/test'],
+      ['GET', '/guided/catalog/test'],
+      ['POST', '/guided/catalog/test'],
+      ['DELETE', '/guided/catalog/test/question'],
+    ]) {
+      assert.deepEqual(await api.json(url, method === 'POST' ? {} : undefined, { method }),
+        { method, url, authorization: 'Bearer test-jwt' });
+    }
+  } finally {
+    if (vite) await vite.close();
+    if (previousTarget === undefined) delete process.env.VITE_API_TARGET;
+    else process.env.VITE_API_TARGET = previousTarget;
+    backend.closeAllConnections();
+    await new Promise(resolve => backend.close(resolve));
+  }
+});
