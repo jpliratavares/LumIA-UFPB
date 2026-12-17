@@ -1,15 +1,17 @@
 """Serviço de listagem de materiais por matéria (shared + usuário)."""
 import uuid
+import hashlib
 from pathlib import Path
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
+from app.services.subject_aliases import SubjectAliases, folder_name
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".text", ".md", ".markdown", ".html", ".htm", ".docx", ".rtf"}
 
 
 def _normalize_subject_for_folder(name: str) -> str:
     """Normaliza nome para corresponder às pastas (ex: CALCULO I -> CALCULO_I)."""
-    return name.replace(" ", "_").strip("_")
+    return folder_name(name)
 
 
 def list_subject_files(user_id: str, subject: str) -> list[dict]:
@@ -18,10 +20,15 @@ def list_subject_files(user_id: str, subject: str) -> list[dict]:
     Retorna lista de dicts com id, nome, tipo, compartilhado.
     """
     subject_norm = _normalize_subject_for_folder(subject)
-    candidates = [subject_norm, subject_norm.replace("_", " "), subject.replace(" ", "_")]
+    # Use the same catalog as RAG. The import is local to avoid a module cycle.
+    from app.services.rag_service import get_all_subjects_in_system
+    aliases = SubjectAliases([subject, *get_all_subjects_in_system()])
+    candidates = aliases.aliases(subject)
+    # Preserve direct space/underscore variants for callers and tests.
+    candidates = list(dict.fromkeys([*candidates, subject_norm, subject_norm.replace("_", " "), subject]))
 
     files: list[dict] = []
-    seen_names: set[str] = set()
+    paths_by_name: dict[str, list[Path]] = {}
     seen_dirs: set[str] = set()
 
     def add_from_dir(base_dir: Path, subject_folder: str) -> None:
@@ -34,9 +41,23 @@ def list_subject_files(user_id: str, subject: str) -> list[dict]:
         for path in sorted(target.glob("**/*")):
             if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS:
                 name = path.name
-                if name in seen_names:
+                # Identical names may represent distinct materials in the old/new folders.
+                prior = paths_by_name.setdefault(name, [])
+                duplicate = False
+                for existing in prior:
+                    try:
+                        if existing.resolve() == path.resolve():
+                            duplicate = True
+                        elif existing.stat().st_size == path.stat().st_size:
+                            with existing.open("rb") as left, path.open("rb") as right:
+                                duplicate = hashlib.file_digest(left, "sha256").digest() == hashlib.file_digest(right, "sha256").digest()
+                    except OSError:
+                        pass
+                    if duplicate:
+                        break
+                if duplicate:
                     continue
-                seen_names.add(name)
+                prior.append(path)
                 ext = path.suffix.lower()
                 tipo = ext[1:].upper() if len(ext) > 1 else "TXT"
                 files.append({

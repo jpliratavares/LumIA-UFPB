@@ -68,3 +68,10 @@
 .guided-author label:first-child, .guided-author label:nth-child(3) { grid-column: 1 / -1; }
 .guided-author .primary-button { justify-self: start; }
 @media(max-width: 580px) { .guided-author { grid-template-columns: minmax(0, 1fr); } }
+
+.chat-panel.guided-entry-panel { min-height: 0; height: auto; overflow: visible; }
+.guided-entry { border-top: 0; min-height: 0; gap: 16px; padding: clamp(20px, 3vw, 36px); }
+.guided-entry .guided-open-chat { justify-self: start; }
+.guided-error { display: grid; gap: 8px; border-radius: 10px; padding: 14px; background: #fff1ef; color: #93463b; }
+.guided-error .link-button { justify-self: start; }
+@media(max-width: 600px) { .guided-entry .guided-open-chat { width: 100%; } }
