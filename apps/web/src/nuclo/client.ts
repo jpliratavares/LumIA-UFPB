@@ -28,7 +28,7 @@ export function createApi(token: () => string | null, fetcher: typeof fetch = fe
     json,
     login(username: string, password: string) {
       username = username.trim();
-      return json<{ token: string; user_id: string; user_name: string; role: 'student' | 'teacher'; subjects: string[] }>(
+      return json<{ token: string; user_id: string; user_name: string; role: 'student' | 'teacher' | 'developer'; subjects: string[] }>(
         '/sigaa/login', { user_id: username, username, password }, {}, false,
       );
     },

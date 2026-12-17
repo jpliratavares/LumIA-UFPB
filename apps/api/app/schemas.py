@@ -90,7 +90,7 @@ class LoginResponse(BaseModel):
     user_id: str
     profile_id: str | None = None
     user_name: str
-    role: Literal["student", "teacher"] = "student"
+    role: Literal["student", "teacher", "developer"] = "student"
     subjects: List[str]
 
 

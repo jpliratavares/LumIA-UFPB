@@ -242,7 +242,7 @@ function loginScreen() {
         sessionStorage.setItem('user_name', session.user_name);
         sessionStorage.setItem('user_role', session.role);
         sessionStorage.setItem('subjects', JSON.stringify(session.subjects));
-        window.location.replace(location.pathname === '/' ? paths.inicio : location.pathname);
+        window.location.replace(session.role === 'developer' ? '/laboratorio' : (location.pathname === '/' || location.pathname === '/laboratorio' ? paths.inicio : location.pathname));
       } catch (error) {
         feedback = error instanceof Error ? error.message : 'Não foi possível entrar.';
       } finally {
@@ -483,7 +483,10 @@ function app() {
 }
 
 const root = document.querySelector('#root')!;
-if (api.isConnected()) {
+if (api.isConnected() && sessionStorage.getItem('user_role') === 'developer') {
+  // UI is only mounted after backend capability validation; sessionStorage is not authorization.
+  void import('./dev-lab').then(module => module.mountDevLab(root, logout));
+} else if (api.isConnected()) {
   render(app, root);
   readLocation();
   addEventListener('popstate', readLocation);
