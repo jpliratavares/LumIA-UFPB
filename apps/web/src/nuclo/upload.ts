@@ -86,6 +86,7 @@ export function upload(name: string, title: string, accept: string, options: Upl
       button({
         type: 'button',
         className: 'primary-button workspace-upload-button',
+        'aria-label': buttonLabel,
         onClick: openFileSelector,
       }, buttonLabel),
       span({ className: 'workspace-upload-name', 'aria-live': 'polite' }, () => fileLabel),

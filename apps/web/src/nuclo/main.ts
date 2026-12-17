@@ -5,6 +5,7 @@ import './refinement.css';
 import './workspace.css';
 import { subjectLabel, type Subject, type Conversation, type ChatMessage } from './data';
 import * as api from './api';
+import type { GuidedOffer, GuidedAnswer, GuidedQuestion } from './contracts';
 import { files, workspace, workspaces, type Workspace } from './workspaces';
 
 const ICON_PATHS:Record<string,string>={
@@ -58,11 +59,15 @@ let materialRequest = 0;
 let materialStatus = '';
 const emptyChat = (subject: string, id: string | null = null) => ({
   subject, id, messages: [] as ChatMessage[], draft: '', loading: false, sending: false, error: '',
+  guided: null as GuidedOffer | null, guiding: !id && Boolean(subject), guideLoading: false,
+  chosen: false, followUp: '', assessmentDraft: '', assessmentStatus: '', feedback: '', openMode: Boolean(id),
+  telemetryBusy: false, telemetryError: '',
 });
 let chat = emptyChat('');
 const name = () => sessionStorage.getItem('user_name') || 'Estudante';
 const teacher = () => sessionStorage.getItem('user_role') === 'teacher';
 let management = false;
+let globalManagement = false;
 let loginSyncWasRunning = false;
 
 function go(next: View, path = paths[next]) {
@@ -103,6 +108,63 @@ async function watchLoginSync() {
 function newChat(subject: Subject) {
   chat = emptyChat(subject.name);
   go('chat');
+  void startGuidance(chat);
+}
+
+async function startGuidance(current: typeof chat) {
+  current.guideLoading = true; update();
+  try { current.guided = await api.client.json<GuidedOffer>('/guided/offer/' + encodeURIComponent(current.subject), {}); }
+  catch (error) { current.telemetryError = 'Orientação indisponível. Você ainda pode acessar o chat aberto.'; }
+  finally { current.guideLoading = false; update(); }
+}
+async function chooseGuidance(question: GuidedQuestion) {
+  const current = chat;
+  if (!current.guided || current.sending) return;
+  current.sending = true; current.error = ''; update();
+  try {
+    const data = await api.client.json<GuidedAnswer>('/guided/attempt/' + encodeURIComponent(current.guided.attempt_id) + '/select', { question_id: question.id });
+    current.id = data.chat_id;
+    current.messages = [{ role: 'user', content: data.question }, { role: 'assistant', content: data.answer }];
+    current.chosen = true;
+    current.followUp = data.follow_up;
+    current.guiding = false;
+    if (current === chat && view === 'chat') history.replaceState(null, '', '/conversas/' + encodeURIComponent(data.chat_id));
+    void refreshDashboard();
+  } catch (error) { current.error = error instanceof Error ? error.message : String(error); }
+  finally { current.sending = false; update(); }
+}
+async function guideEvent(current: typeof chat, event: string, response?: string) {
+  if (current.telemetryBusy) return false;
+  if (!current.guided) return event === 'fallback';
+  current.telemetryBusy = true; current.telemetryError = ''; update();
+  try {
+    await api.client.json('/guided/attempt/' + encodeURIComponent(current.guided.attempt_id) + '/event', { event, response });
+    return true;
+  } catch (error) {
+    current.telemetryError = error instanceof Error ? error.message : 'Não foi possível registrar a participação.';
+    return false;
+  } finally { current.telemetryBusy = false; update(); }
+}
+async function openFreeChat() {
+  const current = chat;
+  // Fallback remains available even if the telemetry service is offline.
+  await guideEvent(current, 'fallback');
+  current.guiding = false; current.openMode = true; update();
+}
+async function feedback(value: 'resolved' | 'unresolved') {
+  const current = chat;
+  if (await guideEvent(current, value)) current.feedback = value;
+  if (value === 'unresolved' && current === chat) await openFreeChat();
+  update();
+}
+async function finishAssessment(skip: boolean) {
+  const current = chat;
+  if (!skip && !current.assessmentDraft.trim()) return;
+  if (await guideEvent(current, skip ? 'assessment_skipped' : 'assessment_completed', skip ? undefined : current.assessmentDraft.trim())) {
+    current.assessmentStatus = skip ? 'Atividade dispensada. Nenhuma evidência adicional registrada.' : 'Resposta registrada, ainda não avaliada.';
+    current.assessmentDraft = '';
+  }
+  update();
 }
 
 async function openChat(id: string, subject = '') {
@@ -114,6 +176,17 @@ async function openChat(id: string, subject = '') {
     const data = await api.getChat(id);
     selected.subject = data.subject;
     selected.messages = data.messages;
+    try {
+      const { guidance } = await api.client.json<{ guidance: null | { attempt_id: string; follow_up: string; open_mode: boolean; feedback: string; assessment: string } }>('/guided/chat/' + encodeURIComponent(id));
+      if (guidance) {
+        selected.guided = { attempt_id: guidance.attempt_id, questions: [] };
+        selected.chosen = true;
+        selected.followUp = guidance.follow_up;
+        selected.openMode = guidance.open_mode;
+        selected.feedback = guidance.feedback;
+        selected.assessmentStatus = guidance.assessment === 'completed' ? 'Resposta registrada, ainda não avaliada.' : guidance.assessment === 'skipped' ? 'Atividade dispensada. Nenhuma evidência adicional registrada.' : '';
+      }
+    } catch { /* Existing conversations remain usable if guidance is offline. */ }
   } catch (error) {
     selected.error = error instanceof Error ? error.message : 'Não foi possível carregar a conversa.';
   } finally {
@@ -202,7 +275,7 @@ function sidebarView() {
       when(teacher, div({ className: 'nav-block extra-nav' }, div({ className: 'nav-caption spaced' }, 'DOCÊNCIA'),
         navButton('analytics', 'layers'), navButton('suggestions', 'sparkle'), navButton('benchmark', 'check'))),
       when(() => management || teacher(), div({ className: 'nav-block extra-nav' }, div({ className: 'nav-caption spaced' }, 'GESTÃO'),
-        navButton('admin', 'folder'), navButton('backoffice', 'layers'))),
+        navButton('admin', 'folder'), when(() => globalManagement, navButton('backoffice', 'layers')))),
       navButton('ajuda', 'help')));
 }
 
@@ -299,18 +372,41 @@ function chatView() {
     div({ className: 'chat-panel' },
       div({ className: 'chat-messages', 'aria-live': 'polite' },
         when(() => chat.loading, p({ className: 'empty-small' }, 'Carregando conversa…')),
-        when(() => !chat.loading && !chat.messages.length, div({ className: 'chat-empty' }, h2('O que vamos aprender hoje?'))),
+        when(() => !chat.guiding && !chat.loading && !chat.messages.length, div({ className: 'chat-empty' }, h2('O que vamos aprender hoje?'))),
         list(() => chat.messages, message => article({ className: 'bubble ' + message.role },
           small(message.role === 'user' ? 'Você' : 'LumIA'), message.role === 'user' ? p(message.content) : assistantMessage(message.content)))),
+      when(() => chat.guiding, div({ className: 'guided-content' },
+        h2('Selecione uma dúvida para começar'),
+        p({ className: 'workspace-muted' }, 'Perguntas revisadas pelo docente, com base nos materiais da disciplina.'),
+        when(() => chat.guideLoading, p({ role: 'status' }, 'Carregando perguntas…')),
+        when(() => !chat.guideLoading && !chat.guided?.questions.length, p('Nenhuma pergunta orientadora disponível.')),
+        list(() => chat.guided?.questions ?? [], question => button({ className: 'analytics-subject', disabled: () => chat.sending, onClick: () => void chooseGuidance(question) }, strong(question.question), small(question.material))),
+        button({ className: 'link-button', disabled: () => chat.sending || chat.guideLoading || chat.telemetryBusy, onClick: () => void openFreeChat() }, 'Minha dúvida é outra · abrir chat'))),
+      when(() => !chat.guiding && chat.chosen, div({ className: 'guided-content' },
+        h3('Sua dúvida foi resolvida?'),
+        when(() => !chat.feedback, div({ className: 'workspace-toolbar' },
+          button({ className: 'primary-button', disabled: () => chat.telemetryBusy, onClick: () => void feedback('resolved') }, 'Sim'),
+          button({ className: 'link-button', disabled: () => chat.telemetryBusy, onClick: () => void feedback('unresolved') }, 'Ainda não'))),
+        when(() => Boolean(chat.feedback), p(() => chat.feedback === 'resolved' ? 'Feedback registrado: resolvida.' : 'Feedback registrado: ainda não resolvida.')),
+        when(() => Boolean(chat.followUp), div({ className: 'workspace-card' }, h3('Atividade opcional'), p(() => chat.followUp),
+          p({ className: 'workspace-muted' }, 'Responda se desejar. Sua resposta não receberá DOK ou nota automaticamente.'),
+          when(() => !chat.assessmentStatus, div({ className: 'workspace-form' },
+            textarea({ 'aria-label': 'Resposta à atividade', maxLength: 6000, value: () => chat.assessmentDraft, onInput: event => { chat.assessmentDraft = event.currentTarget.value; update(); } }),
+            div({ className: 'workspace-toolbar' },
+              button({ className: 'primary-button', disabled: () => chat.telemetryBusy || !chat.assessmentDraft.trim(), onClick: () => void finishAssessment(false) }, 'Registrar resposta'),
+              button({ className: 'link-button', disabled: () => chat.telemetryBusy, onClick: () => void finishAssessment(true) }, 'Pular atividade')))),
+          when(() => Boolean(chat.assessmentStatus), p({ role: 'status' }, () => chat.assessmentStatus)))),
+        when(() => !chat.openMode, button({ className: 'link-button', disabled: () => chat.telemetryBusy, onClick: () => void openFreeChat() }, 'Continuar no chat aberto')))),
+      when(() => Boolean(chat.telemetryError), p({ role: 'status', className: 'notice error' }, () => chat.telemetryError)),
       when(() => Boolean(chat.error), div({ className: 'notice error', role: 'alert' }, () => chat.error)),
-      div({ className: 'composer' },
+      when(() => chat.openMode, div({ className: 'composer' },
         textarea({ placeholder: 'Escreva sua dúvida…', 'aria-label': 'Escreva sua dúvida', value: () => chat.draft,
           disabled: () => !chat.subject || chat.loading || chat.sending,
           onInput: event => { chat.draft = event.currentTarget.value; },
           onKeyDown: event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void sendMessage(); } } }),
         button({ className: 'primary-button', disabled: () => !chat.subject || chat.loading || chat.sending, onClick: () => void sendMessage() },
-          () => chat.sending ? 'Enviando…' : 'Enviar')),
-      small({ className: 'composer-help' }, 'Enter para enviar · Shift + Enter para nova linha')));
+          () => chat.sending ? 'Enviando…' : 'Enviar'))),
+      when(() => chat.openMode, small({ className: 'composer-help' }, 'Enter para enviar · Shift + Enter para nova linha'))));
 }
 
 function readLocation() {
@@ -324,6 +420,7 @@ function readLocation() {
       else {
         chat = emptyChat(subject);
         go('chat');
+        void startGuidance(chat);
       }
     } catch {
       go('inicio');
@@ -386,7 +483,7 @@ if (api.isConnected()) {
   });
   void refreshDashboard();
   void watchLoginSync();
-  void api.client.request('/admin/subjects').then(() => { management = true; update(); }).catch(() => {});
+  void api.client.json<{ global_management?: boolean }>('/admin/subjects').then(result => { management = true; globalManagement = Boolean(result.global_management); update(); }).catch(() => {});
 } else if (location.pathname === paths.benchmark) {
   render(() => main({ className: 'main-content' }, a({ href: '/' }, 'Entrar na LumIA'), workspace('benchmark', () => {})), root);
 } else {

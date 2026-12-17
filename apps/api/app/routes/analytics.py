@@ -6,6 +6,7 @@ from fastapi.responses import Response
 
 from app.security import require_professor_or_admin, validate_path_component
 from app.services.learning_analytics_service import LearningAnalyticsService
+from app.services.guided_service import aggregate
 
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -27,6 +28,20 @@ def _translate_error(exc: Exception) -> HTTPException:
     if isinstance(exc, LookupError):
         return HTTPException(status_code=404, detail=str(exc))
     return HTTPException(status_code=500, detail="Erro ao gerar analytics pedagogico")
+
+
+def _collective_report(report: dict) -> dict:
+    # Individual evidence stays in the internal research store. No raw evidence on teacher routes.
+    evidence = report.pop("question_evidence", [])
+    report.pop("student_dok_history", None)
+    analyzed = [row for row in evidence if row.get("evidence_sufficiency")]
+    report["evidence_summary"] = {
+        "entries": len(evidence), "analyzed": len(analyzed),
+        "insufficient": sum(row.get("evidence_sufficiency") == "insufficient" for row in analyzed),
+        "unclassified": len(evidence) - len(analyzed),
+    }
+    report["engagement"] = aggregate(report["subject"].get("subject_ref", report["subject"]["subject_key"]), report["period_days"])
+    return report
 
 
 @router.get("/dashboard")
@@ -64,7 +79,7 @@ def export_subject_analytics(
         )
         filename = f"analytics-{subject_ref}-{report['period_days']}d.json"
         return Response(
-            content=json.dumps(report, ensure_ascii=False, indent=2),
+            content=json.dumps(_collective_report(report), ensure_ascii=False, indent=2),
             media_type="application/json",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
@@ -79,10 +94,10 @@ def get_subject_analytics(
     user_id: str = Depends(require_professor_or_admin),
 ):
     try:
-        return _service().build_subject_analytics(
+        return _collective_report(_service().build_subject_analytics(
             user_id,
             validate_path_component(subject_ref),
             period_days=_period_days(period),
-        )
+        ))
     except Exception as exc:
         raise _translate_error(exc)

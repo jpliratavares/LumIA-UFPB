@@ -151,9 +151,9 @@ export interface SubjectAnalytics {
   activity: SubjectActivityPoint[];
   activity_metrics: ActivityMetrics;
   dok_timeline: SubjectDOKTimelinePoint[];
-  student_dok_history: StudentDOKHistory[];
   alerts: Array<{ type: string; severity: string; message: string }>;
-  question_evidence: QuestionEvidence[];
+  evidence_summary: { entries: number; analyzed: number; insufficient: number; unclassified: number };
+  engagement?: Engagement;
   generated_at: number;
 }
 
@@ -252,4 +252,14 @@ export interface BenchmarkComparison {
     base_correct: boolean;
     candidate_correct: boolean;
   }>;
+}
+
+export interface GuidedQuestion { id: string; question: string; material: string; follow_up: string }
+export interface GuidedOffer { attempt_id: string; questions: GuidedQuestion[] }
+export interface GuidedAnswer { chat_id: string; question: string; answer: string; follow_up: string }
+export interface Engagement {
+  attempts: number; offered: number; participants: number; returning_participants: number; selected: number; answered: number;
+  resolved: number; unresolved: number; fallback: number; assessment_offered: number;
+  assessment_skipped: number; assessment_completed: number; assessment_no_response: number; assessment_insufficient_evidence: number;
+  selection_rate: number | null; assessment_completion_rate: number | null;
 }

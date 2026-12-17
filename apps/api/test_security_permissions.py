@@ -123,7 +123,7 @@ def test_chat_message_endpoint_enforces_permissions(monkeypatch, tmp_path):
     async def fake_classify(msg, subject=None):
         return "quick", ""
 
-    async def fake_classify_dok(msg, subject=None):
+    async def fake_classify_dok(msg, subject=None, history=None):
         return DOKClassification(
             level=1,
             confidence=0.8,

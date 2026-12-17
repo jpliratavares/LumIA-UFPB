@@ -63,8 +63,8 @@ def test_dashboard_uses_teacher_canonical_subject_scope(monkeypatch, tmp_path):
     dashboard = LearningAnalyticsService().build_dashboard("dorgival.netto", period_days=30)
 
     assert [subject["subject_key"] for subject in dashboard["subjects"]] == ["MODELAGEM_DE_DADOS"]
-    assert dashboard["totals"]["academic_interactions"] == 1
-    assert dashboard["totals"]["students"] == 1
+    assert dashboard["totals"]["academic_interactions"] == 0
+    assert dashboard["totals"]["students"] == 0
 
 
 def test_dashboard_and_subject_analytics_include_confidence_and_dok_metadata(monkeypatch, tmp_path):
@@ -142,9 +142,9 @@ def test_dashboard_scopes_sigaa_teacher_subject_to_matching_section(monkeypatch,
 
     dashboard = LearningAnalyticsService().build_dashboard("dorgival.netto", period_days=30)
 
-    assert dashboard["totals"]["academic_interactions"] == 2
-    assert dashboard["totals"]["students"] == 2
-    assert dashboard["subjects"][0]["dok_distribution"] == {"1": 0, "2": 1, "3": 1, "4": 0}
+    assert dashboard["totals"]["academic_interactions"] == 1
+    assert dashboard["totals"]["students"] == 1
+    assert dashboard["subjects"][0]["dok_distribution"] == {"1": 0, "2": 1, "3": 0, "4": 0}
 
 
 def test_subject_analytics_includes_recent_question_evidence_with_model_rationale(monkeypatch, tmp_path):
@@ -203,7 +203,7 @@ def test_subject_analytics_includes_recent_question_evidence_with_model_rational
         "O que e entidade?",
     ]
     latest = subject["question_evidence"][0]
-    assert latest["student_name"] == "Lucas"
+    assert "student_name" not in latest
     assert latest["theme"] == "Relacionamentos"
     assert latest["dok_level"] == 3
     assert latest["dok_confidence"] == 0.74

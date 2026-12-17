@@ -5,7 +5,7 @@ from app.services.question_analysis_service import analyze_question
 
 
 def test_question_analysis_returns_dok_semantics_and_stage_metadata(monkeypatch):
-    async def fake_dok(message, subject=None):
+    async def fake_dok(message, subject=None, history=None):
         return DOKClassification(
             level=1,
             confidence=0.6,

@@ -34,3 +34,30 @@ test('discipline labels display spaces without changing the source name', async 
   assert.equal(subjectLabel('Cálculo I'), 'Cálculo I');
   assert.equal(subject, 'ARQUITETURA_DE_COMPUTADORES_I');
 });
+
+test('material selection preserves real storage destinations and respects the teacher subject list', async () => {
+  const { uploadDestinations } = await import('../src/nuclo/subject-management.ts');
+  const authorized = [{ raw_subject: '8103169_-_MODELAGEM_DE_DADOS_-_T02', subject_key: 'MODELAGEM_DE_DADOS', subject_ref: 'ref', display_name: 'Modelagem de Dados', class_section: 'T02', sigaa_code: '8103169' }];
+  const known = ['MODELAGEM_DE_DADOS', '8103169_-_MODELAGEM_DE_DADOS_-_T02', '8103169_-_MODELAGEM_DE_DADOS_-_T03', 'CALCULO_I'];
+  const courses = [{ course_id: '8103169', course_name: 'MODELAGEM DE DADOS' }];
+  const destinations = uploadDestinations(known, courses, authorized);
+  assert.deepEqual(destinations.map(x => x.courseName).sort(), known.slice(0, 2).sort());
+  assert.equal(destinations.find(x => x.courseName === 'MODELAGEM_DE_DADOS').courseId, '8103169');
+  assert.match(destinations.find(x => x.courseName.endsWith('T02')).scope, /T02/);
+  assert.deepEqual(uploadDestinations(known, courses, []), []);
+  assert.equal(uploadDestinations(['CALCULO_I'], [])[0].courseId, 'local_calculo_i');
+});
+
+test('teacher export contains only aggregate metrics, never student histories or raw evidence', async () => {
+  const { aggregateReport } = await import('../src/nuclo/aggregate-report.ts');
+  const source = { analytics_version: 'v1', period_days: 30, generated_at: 1, subject: { display_name: 'Modelagem', subject_ref: 'modelagem' },
+    academic_interactions: 3, students: 2, dok_distribution: { '1': 1, '2': 2 }, themes: [{ theme: 'Chaves', count: 3, hidden: 'PRIVATE' }],
+    dok_timeline: [{ date: '2026-12-01', academic_interactions: 3, student_id: 'PRIVATE' }],
+    evidence_summary: { entries: 2, analyzed: 1, insufficient: 1, unclassified: 1 }, question_evidence: [{ question: 'PRIVATE', evidence_sufficiency: 'insufficient', trace_id: 'PRIVATE' }, { question: 'PRIVATE' }],
+    student_dok_history: [{ student_name: 'PRIVATE', student_id: 'PRIVATE' }] };
+  const result = aggregateReport(source);
+  assert.equal(result.students_with_interactions, 2);
+  assert.deepEqual(result.recent_evidence_sample, { entries: 2, analyzed: 1, insufficient: 1, unclassified: 1 });
+  assert.ok(!JSON.stringify(result).includes('PRIVATE'));
+  assert.ok(!('student_dok_history' in result));
+});

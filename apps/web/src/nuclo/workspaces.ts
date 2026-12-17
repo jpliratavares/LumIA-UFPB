@@ -1,7 +1,10 @@
+import type { GuidedQuestion } from './contracts';
 import { client, download } from './api';
 import { subjectLabel } from './data';
+import { uploadDestinations, type UploadDestination } from './subject-management';
+import { downloadAggregateReport } from './aggregate-report';
 import { appendUploadFiles, clearUploadFields, missingRequiredUpload, upload } from './upload';
-import type { AnalyticsDashboard, SubjectAnalytics, BenchmarkReport, BenchmarkRunList, BenchmarkComparison } from './contracts';
+import type { AnalyticsDashboard, AnalyticsSubject, SubjectAnalytics, BenchmarkReport, BenchmarkRunList, BenchmarkComparison } from './contracts';
 
 export type Workspace = 'analytics' | 'suggestions' | 'benchmark' | 'admin' | 'backoffice' | 'sigaa-sync';
 
@@ -111,69 +114,177 @@ function results() {
   };
 }
 
+function subjectCaption(subject: AnalyticsSubject) {
+  return [subject.sigaa_code, subject.class_section ? `Turma ${subject.class_section}` : null].filter(Boolean).join(' · ');
+}
+
+function statistic(label: string, value: unknown, note?: string) {
+  return div({ className: 'metric-card' }, span(label), strong(show(value)), note ? small(note) : span());
+}
+
+function barRows(rows: { label: string; count: number; note?: string }[]) {
+  const max = Math.max(1, ...rows.map(row => row.count));
+  if (!rows.length) return p({ className: 'empty-small' }, 'Ainda não há dados para este período.');
+  return div({ className: 'analytics-bars' }, ...rows.map(row => div({ className: 'analytics-bar-row' },
+    div({ className: 'analytics-bar-label' }, span(row.label), strong(show(row.count))),
+    div({ className: 'analytics-bar-track', 'aria-hidden': 'true' }, div({ className: 'analytics-bar-fill', style: { width: `${Math.max(0, row.count / max * 100)}%` } })),
+    row.note ? small(row.note) : span())));
+}
+
+function guidedCatalog(ref: string) {
+  const output = results();
+  let status = '';
+  let busy = false;
+  async function refresh() {
+    try {
+      const data = await client.json<{ questions: GuidedQuestion[] }>('/guided/catalog/' + segment(ref));
+      output.replaceChildren(...data.questions.map(question => div({ className: 'workspace-entry' },
+        strong(question.question), p(question.material), ...(question.follow_up ? [p('Atividade opcional: ' + question.follow_up)] : []),
+        button({ className: 'link-button', onClick: async () => {
+          try {
+            await client.json('/guided/catalog/' + segment(ref) + '/' + segment(question.id), undefined, { method: 'DELETE' });
+            await refresh();
+          } catch (error) { status = String(error); update(); }
+        } }, 'Desativar'))));
+      if (!data.questions.length) output.replaceChildren(p('Nenhuma pergunta publicada nesta turma.'));
+    } catch (error) { status = error instanceof Error ? error.message : String(error); }
+    update();
+  }
+  return div({ onMount: () => void refresh() }, card('Perguntas orientadoras',
+    p('Cadastre perguntas revisadas pelo docente com a referência do material. A atividade de acompanhamento é opcional e não recebe nota automática.'),
+    form({ className: 'workspace-form guided-author', onSubmit: async event => {
+      event.preventDefault();
+      if (busy) return;
+      busy = true; status = ''; update();
+      const element = event.currentTarget;
+      const data = new FormData(element);
+      try {
+        await client.json('/guided/catalog/' + segment(ref), { question: String(data.get('question')), material: String(data.get('material')), follow_up: String(data.get('follow_up')) });
+        element.reset(); status = 'Pergunta publicada.'; await refresh();
+      } catch (error) { status = error instanceof Error ? error.message : String(error); }
+      finally { busy = false; update(); }
+    } }, label('Pergunta', textarea({ name: 'question', required: true, maxLength: 1000 })),
+      label('Referência do material', input({ name: 'material', required: true, maxLength: 500 })),
+      label('Atividade de acompanhamento (opcional)', textarea({ name: 'follow_up', maxLength: 1000 })),
+      button({ type: 'submit', className: 'primary-button', disabled: () => busy }, 'Publicar pergunta')),
+    p({ role: 'status' }, () => status), output.view));
+}
+
 function analytics() {
   const output = results();
   const detail = results();
-  const evidenceResults = results();
-  async function load(period: string) {
-    const data = await client.json<AnalyticsDashboard>('/analytics/dashboard?period=' + period);
-    output.replaceChildren(card('Visão geral', facts({
-      Disciplinas: data.totals.subjects, Estudantes: data.totals.students,
-      Interações: data.totals.academic_interactions, 'DOK dominante': data.totals.dominant_dok_level,
-    })));
-    detail.replaceChildren();
-    if (!data.subjects.length) return;
-    const subjects: [string, string][] = data.subjects.map(row => [row.subject_ref, subjectLabel(row.display_name)]);
-    output.append(action('Consultar disciplina', [selectField('subject', 'Disciplina', subjects)], async values => {
-      const ref = string(values, 'subject');
-      const path = '/analytics/subjects/' + segment(ref);
-      const report = await client.json<SubjectAnalytics>(path + '?period=' + period);
-      const entries = report.question_evidence;
-      const analyzed = entries.filter(item => Boolean(item.evidence_sufficiency));
-      const insufficient = analyzed.filter(item => item.evidence_sufficiency === 'insufficient').length;
-      detail.replaceChildren(
-        card(subjectLabel(report.subject.display_name), facts({
-          Interações: report.academic_interactions, Estudantes: report.students,
-          'Distribuição DOK': report.dok_distribution, 'Progressão cognitiva': report.cognitive_progression,
-        }), action('Exportar relatório', [], () => download(path + '/export?period=' + period, 'analytics-' + period + 'd.json'))),
-        card('Temas', tableRows([['Tema', row => row.theme], ['Ocorrências', row => row.count], ['DOK médio', row => row.average_dok]], report.themes)),
-        card('Evolução por data', tableRows([['Data', row => row.date], ['Interações', row => row.academic_interactions], ['DOK médio', row => row.average_dok]], report.dok_timeline)),
-        card('Alertas', div(...report.alerts.map(alert => p(alert.message)))),
-        card('Classificação de evidências (amostra recente)', facts({
-          'Interações exibidas': entries.length,
-          'Com análise de evidência': analyzed.length,
-          'Pedidos sem evidência suficiente': insufficient,
-          'Registros anteriores sem análise': entries.length - analyzed.length,
-        }), p('Estes números descrevem apenas as interações recentes retornadas pela API, não toda a turma.')),
-        card('Evidências e metadados',
-          action('Filtrar evidências', [selectField('evidence_filter', 'Suficiência', [
-            ['all', 'Todas'], ['insufficient', 'Insuficiente'], ['partial_evidence', 'Tentativa observada'],
-            ['declared_difficulty', 'Dificuldade declarada'], ['context_dependent', 'Depende do contexto'],
-            ['undetermined', 'Indeterminada'], ['unclassified', 'Legado / não classificada'],
-          ])], async values => {
-            const filter = string(values, 'evidence_filter');
-            const filtered = entries.filter(item => filter === 'all' ||
-              (filter === 'unclassified' ? !item.evidence_sufficiency : item.evidence_sufficiency === filter));
-            evidenceResults.replaceChildren(...filtered.map(item =>
-              details(summary(item.question), facts({
-                Tema: item.theme, DOK: item.dok_level, Confiança: item.dok_confidence,
-                Justificativa: item.dok_rationale, Intenção: item.evidence_intent,
-                'Suficiência de evidência': item.evidence_sufficiency,
-                'Justificativa da evidência': item.evidence_rationale,
-                'Estratégia pedagógica': item.pedagogical_strategy,
-                'Versão da avaliação': item.evidence_version,
-                'Seletor de contexto': item.dok_context_source,
-                'Mensagens de contexto': item.dok_context_messages,
-                Fontes: item.rag_sources, 'Modelo classificador': item.dok_classifier_model,
-                'Metodologia DOK': item.dok_methodology_version, Rastreio: item.trace_id,
-              }))));
-            if (!filtered.length) evidenceResults.append(p('Nenhuma interação para este filtro.'));
-          }), evidenceResults.view),
+  let dashboard: AnalyticsDashboard | null = null;
+  let period = '30';
+  let selected = '';
+  let dashboardBusy = false;
+  let detailBusy = false;
+  let dashboardError = '';
+  let detailError = '';
+  let generation = 0;
+  let selection = 0;
 
+  async function loadSubject(ref: string) {
+    if (!ref || !dashboard?.subjects.some(subject => subject.subject_ref === ref)) return;
+    selected = ref;
+    const request = ++selection;
+    const window = period;
+    detailBusy = true; detailError = ''; detail.replaceChildren(); update();
+    try {
+      const report = await client.json<SubjectAnalytics>('/analytics/subjects/' + segment(ref) + '?period=' + window);
+      if (request !== selection || window !== period) return;
+      const evidence = report.evidence_summary;
+      const engagement = report.engagement;
+      const levels = [1, 2, 3, 4].map(level => ({ label: `DOK ${level}`, count: report.dok_distribution?.[String(level)] ?? 0 }));
+      const themes = [...report.themes].sort((a, b) => b.count - a.count);
+      const last = [...report.dok_timeline].slice(-14);
+      detail.replaceChildren(
+        card(subjectLabel(report.subject.display_name), p({ className: 'workspace-muted' }, subjectCaption(report.subject) || 'Resumo coletivo da disciplina'),
+          div({ className: 'metric-grid' }, statistic('Interações acadêmicas', report.academic_interactions),
+            statistic('Estudantes com interações', report.students),
+            statistic('DOK mais frequente', report.dominant_dok_level ?? '—', 'Demanda classificada, não domínio individual')),
+          button({ type: 'button', className: 'link-button', onClick: () => downloadAggregateReport(report) }, 'Baixar relatório agregado')),
+        div({ className: 'analytics-columns' },
+          card('Temas com maior incidência', barRows(themes.slice(0, 8).map(theme => ({ label: theme.theme, count: theme.count }))),
+            p({ className: 'workspace-muted' }, 'Ocorrências de interações, não quantidade de estudantes com dificuldade.')),
+          card('Distribuição da demanda cognitiva', barRows(levels),
+            p({ className: 'workspace-muted' }, 'As classificações atuais incluem solicitações sem demonstração de raciocínio; não representam proficiência.'))),
+        card('Atividade recente', barRows(last.map(item => ({ label: item.date, count: item.academic_interactions }))),
+          p({ className: 'workspace-muted' }, 'Até 14 datas com dados no período selecionado.')),
+        card('Evidências cognitivas · amostra recente', div({ className: 'metric-grid' },
+          statistic('Interações na amostra', evidence?.entries ?? '—'), statistic('Com análise de evidência', evidence?.analyzed ?? '—'),
+          statistic('Evidência insuficiente', evidence?.insufficient ?? '—'), statistic('Sem avaliação registrada', evidence?.unclassified ?? '—')),
+          p({ className: 'workspace-muted' }, 'A API retorna até 30 interações recentes. Estes números não descrevem toda a turma.')),
+        card('Participação na orientação', ...(engagement ? [
+          div({ className: 'metric-grid' }, statistic('Sessões com orientação', engagement.offered),
+            statistic('Perguntas selecionadas', engagement.selected),
+            statistic('Taxa de seleção', engagement.selection_rate == null ? '—' : Math.round(engagement.selection_rate * 100) + '%'),
+            statistic('Estudantes participantes', engagement.participants),
+            statistic('Participantes com 2+ sessões', engagement.returning_participants),
+            statistic('Respostas geradas', engagement.answered),
+            statistic('Dúvidas resolvidas (autorrelato)', engagement.resolved),
+            statistic('Dúvidas não resolvidas', engagement.unresolved),
+            statistic('Chat aberto', engagement.fallback),
+            statistic('Atividades oferecidas', engagement.assessment_offered),
+            statistic('Atividades respondidas', engagement.assessment_completed),
+            statistic('Taxa de resposta à atividade', engagement.assessment_completion_rate == null ? '—' : Math.round(engagement.assessment_completion_rate * 100) + '%'),
+            statistic('Atividades dispensadas', engagement.assessment_skipped),
+            statistic('Sem resposta à atividade', engagement.assessment_no_response),
+            statistic('Evidência insuficiente (atividade sem resposta)', engagement.assessment_insufficient_evidence)),
+          p({ className: 'workspace-muted' }, 'Sessões iniciadas no período. Participação observável, não interesse intrínseco nem proficiência. Respostas às atividades não são avaliadas automaticamente.')
+        ] : [p('Indicadores indisponíveis.') ])),
+        guidedCatalog(ref),
+        card('Apoio à próxima aula', ...(themes.length
+          ? [p('Revise os temas mais recorrentes e considere retomar ou aprofundar os conteúdos com a turma.'),
+             ...themes.slice(0, 3).map(theme => div({ className: 'workspace-entry' }, strong(theme.theme), p(`${theme.count} interações no período`)))]
+          : [p('Ainda não há interações suficientes para identificar temas recorrentes.')]),
+          a({ href: '/suggestions', className: 'link-button' }, 'Consultar intervenções pedagógicas')),
       );
-    }));
+    } catch (error) {
+      if (request === selection) detailError = error instanceof Error ? error.message : 'Não foi possível consultar a disciplina.';
+    } finally {
+      if (request === selection) { detailBusy = false; update(); }
+    }
   }
-  return div(action('Consultar período', [selectField('period', 'Período', periods, '30')], data => load(string(data, 'period'))), output.view, detail.view);
+
+  async function loadDashboard() {
+    const request = ++generation;
+    ++selection;
+    const window = period;
+    dashboardBusy = true; detailBusy = false; dashboardError = ''; detailError = '';
+    dashboard = null; detail.replaceChildren(); output.replaceChildren(); update();
+    try {
+      const data = await client.json<AnalyticsDashboard>('/analytics/dashboard?period=' + window);
+      if (request !== generation) return;
+      dashboard = data;
+      if (!data.subjects.some(subject => subject.subject_ref === selected)) selected = '';
+      output.replaceChildren(
+        div({ className: 'metric-grid' }, statistic('Disciplinas', data.totals.subjects),
+          statistic('Estudantes com interações', data.totals.students), statistic('Interações acadêmicas', data.totals.academic_interactions)),
+        card('Disciplinas', ...(data.subjects.length ? [div({ className: 'analytics-subjects' },
+          ...data.subjects.map(subject => button({ type: 'button', className: () => 'analytics-subject' + (selected === subject.subject_ref ? ' selected' : ''),
+            'aria-pressed': () => selected === subject.subject_ref ? 'true' : 'false', onClick: () => void loadSubject(subject.subject_ref) },
+            strong(subjectLabel(subject.display_name)), small(subjectCaption(subject) || 'Disciplina'),
+            span(`${show(subject.academic_interactions ?? 0)} interações · ${show(subject.students ?? 0)} estudantes`))))]
+          : [p('Nenhuma disciplina autorizada disponível.')])));
+      if (data.subjects.length) void loadSubject(selected || data.subjects[0].subject_ref);
+    } catch (error) {
+      if (request === generation) dashboardError = error instanceof Error ? error.message : 'Não foi possível carregar os indicadores.';
+    } finally {
+      if (request === generation) { dashboardBusy = false; update(); }
+    }
+  }
+
+  return div({ onMount: () => { void loadDashboard(); }, onDestroy: () => { ++generation; ++selection; } },
+    div({ className: 'workspace-toolbar' }, label('Período', select({ 'aria-label': 'Período', value: () => period, onChange: event => {
+      period = event.currentTarget.value; void loadDashboard();
+    } }, ...periods.map(([value, text]) => option({ value }, text)))),
+      button({ className: 'primary-button', disabled: () => dashboardBusy, onClick: () => void loadDashboard() }, 'Atualizar indicadores')),
+    when(() => dashboardBusy, p({ role: 'status', className: 'empty-small' }, 'Carregando indicadores…')),
+    when(() => Boolean(dashboardError), p({ role: 'alert', className: 'notice error' }, () => dashboardError)),
+    output.view,
+    when(() => detailBusy, p({ role: 'status', className: 'empty-small' }, 'Carregando disciplina…')),
+    when(() => Boolean(detailError), div({ role: 'alert', className: 'notice error' }, p(() => detailError),
+      button({ className: 'link-button', onClick: () => void loadSubject(selected) }, 'Tentar novamente'))), detail.view);
 }
 
 interface Suggestion {
@@ -244,41 +355,95 @@ function benchmark() {
   }), action('Baixar relatório mais recente', [], () => download('/api/benchmark/reports/latest', 'benchmark_report.json')), choices.view, output.view);
 }
 
-interface FileEntry { name?: string; nome?: string; file_type?: string; tipo?: string; url?: string }
+interface FileEntry { name?: string; nome?: string; file_type?: string; tipo?: string; url?: string; compartilhado?: boolean }
 interface Course { course_id: string; course_name: string; files: FileEntry[] }
 interface TokenLimit { user_id: string; daily_limit: number; usage_today: number }
 export function files(entries: FileEntry[]) {
-  return tableRows([['Arquivo', row => row.nome ?? row.name], ['Tipo', row => row.tipo ?? row.file_type]], entries);
+  return tableRows([['Arquivo', row => row.nome ?? row.name], ['Tipo', row => row.tipo ?? row.file_type], ['Origem', row => row.compartilhado == null ? '—' : row.compartilhado ? 'Compartilhado' : 'Individual']], entries);
 }
 
 function admin() {
   const materialOutput = results();
+  const materialActions = results();
   const tokenOutput = results();
-  const courseFields = () => [field('course_id', 'Código da disciplina'), field('course_name', 'Nome da disciplina')];
+  let destinations: UploadDestination[] = [];
+  let selected: UploadDestination | undefined;
+  let catalogStatus = '';
+  let catalogBusy = false;
+  let search = '';
+  let filesStatus = '';
+  let selection = 0;
+  let catalogGeneration = 0;
+  let fileGeneration = 0;
+  let savedNotice = '';
   const credentials = () => [field('admin_user', 'Usuário administrativo'), field('admin_pass', 'Senha administrativa', 'password')];
   function adminHeaders(values: FormData) {
     return { 'X-Admin-User': string(values, 'admin_user'), 'X-Admin-Pass': string(values, 'admin_pass') };
   }
-  return div(card('Materiais compartilhados',
-    action('Listar disciplinas', [], async () => {
-      const [all, sigaa] = await Promise.all([
-        client.json<{ subjects: string[] }>('/admin/subjects'),
-        client.json<{ courses: Course[] }>('/api/sigaa/courses'),
-      ]);
-      materialOutput.replaceChildren(p(all.subjects.map(subjectLabel).join(' · ') || 'Nenhuma disciplina cadastrada.'),
-        tableRows([['Código SIGAA', row => row.course_id], ['Disciplina', row => subjectLabel(row.course_name)]], sigaa.courses));
-    }),
-    action('Consultar arquivos', [field('subject', 'Disciplina')], async data => {
-      const result = await client.json<{ files: FileEntry[] }>('/admin/subjects/' + segment(string(data, 'subject')) + '/files');
+  async function refreshFiles(destination: UploadDestination, request: number) {
+    const fileRequest = ++fileGeneration;
+    filesStatus = 'Carregando materiais…'; update();
+    try {
+      const result = await client.json<{ files: FileEntry[] }>('/admin/subjects/' + segment(destination.courseName) + '/files');
+      if (request !== selection || fileRequest !== fileGeneration) return;
       materialOutput.replaceChildren(files(result.files));
-    }), materialOutput.view,
-    action('Enviar arquivo', [...courseFields(), upload('file', 'Arquivo PDF ou TXT', '.pdf,.txt', { hint: 'PDF ou TXT' })], async data => {
-      await client.json('/admin/upload-file', undefined, { method: 'POST', body: data });
-    }),
-    action('Importar por URL', [...courseFields(), field('url', 'URL do arquivo', 'url')], async data => {
-      await client.json('/admin/upload-url', { url: string(data, 'url'), course_id: string(data, 'course_id'), course_name: string(data, 'course_name') });
-    })),
-    card('Limites de uso', action('Consultar limites', credentials(), async data => {
+      filesStatus = result.files.length === 1 ? '1 arquivo encontrado.' : `${result.files.length} arquivos encontrados.`;
+    } catch (error) {
+      if (request === selection && fileRequest === fileGeneration) filesStatus = error instanceof Error ? error.message : 'Não foi possível listar os materiais.';
+    } finally { if (request === selection && fileRequest === fileGeneration) update(); }
+  }
+  function choose(destination: UploadDestination) {
+    selected = destination;
+    const request = ++selection;
+    savedNotice = ''; materialOutput.replaceChildren();
+    const registerSaved = async () => {
+      if (request !== selection) return;
+      savedNotice = 'Material salvo. A indexação foi solicitada; sua conclusão ainda não foi confirmada.';
+      await refreshFiles(destination, request);
+    };
+    materialActions.replaceChildren(
+      card('Adicionar material', p({ className: 'workspace-muted' }, 'Destino: ' + destination.courseName + '. O upload é compartilhado no corpus desta disciplina.'),
+        action('Enviar arquivo', [upload('file', 'Arquivo PDF ou TXT', '.pdf,.txt', { hint: 'PDF ou TXT' })], async data => {
+          data.set('course_id', destination.courseId); data.set('course_name', destination.courseName);
+          await client.json('/admin/upload-file', undefined, { method: 'POST', body: data }); await registerSaved();
+        }),
+        action('Importar por URL', [field('url', 'URL do material', 'url')], async data => {
+          await client.json('/admin/upload-url', { url: string(data, 'url'), course_id: destination.courseId, course_name: destination.courseName }); await registerSaved();
+        }), p({ role: 'status', className: 'workspace-feedback' }, () => savedNotice)),
+      card('Materiais existentes', button({ className: 'link-button', onClick: () => void refreshFiles(destination, request) }, 'Atualizar lista'),
+        p({ role: 'status', className: 'workspace-muted' }, () => filesStatus), materialOutput.view));
+    void refreshFiles(destination, request);
+    update();
+  }
+  async function loadCatalog() {
+    const request = ++catalogGeneration;
+    ++selection; selected = undefined; destinations = []; materialActions.replaceChildren();
+    catalogBusy = true; catalogStatus = 'Carregando disciplinas…'; update();
+    try {
+      const teacher = sessionStorage.getItem('user_role') === 'teacher';
+      const [all, sigaa, authorized] = await Promise.all([
+        client.json<{ subjects: string[] }>('/admin/subjects'),
+        client.json<{ courses: Course[] }>('/api/sigaa/courses').catch(() => ({ courses: [] })),
+        teacher ? client.json<{ subjects: AnalyticsSubject[] }>('/analytics/subjects') : Promise.resolve(undefined),
+      ]);
+      if (request !== catalogGeneration) return;
+      destinations = uploadDestinations(all.subjects, sigaa.courses, authorized?.subjects);
+      catalogStatus = destinations.length ? '' : 'Nenhum corpus existente corresponde às disciplinas disponíveis. Verifique o vínculo e a sincronização com o SIGAA.';
+    } catch (error) {
+      if (request === catalogGeneration) catalogStatus = error instanceof Error ? error.message : 'Não foi possível listar as disciplinas.';
+    } finally { if (request === catalogGeneration) { catalogBusy = false; update(); } }
+  }
+  const visible = () => destinations.filter(destination => `${destination.label} ${destination.courseName} ${destination.courseId}`.toLowerCase().includes(search.toLowerCase()));
+  return div({ onMount: () => { void loadCatalog(); }, onDestroy: () => { ++selection; ++catalogGeneration; } },
+    card('Materiais compartilhados', p('Escolha uma disciplina existente antes de enviar ou consultar documentos.'),
+      div({ className: 'workspace-toolbar' }, label('Buscar disciplina', input({ type: 'search', 'aria-label': 'Buscar disciplina', placeholder: 'Nome ou código', value: () => search, onInput: event => { search = event.currentTarget.value; update(); } })),
+        button({ className: 'primary-button', disabled: () => catalogBusy, onClick: () => void loadCatalog() }, 'Atualizar disciplinas')),
+      p({ role: 'status', className: 'workspace-feedback' }, () => catalogStatus),
+      div({ className: 'analytics-subjects' }, list(visible, destination => button({ type: 'button', className: () => 'analytics-subject' + (selected?.courseName === destination.courseName ? ' selected' : ''),
+        'aria-pressed': () => selected?.courseName === destination.courseName ? 'true' : 'false', onClick: () => choose(destination) },
+        strong(destination.label), small(destination.scope), span(destination.courseName)))),
+      div(when(() => !catalogBusy && destinations.length > 0 && !visible().length, p('Nenhuma disciplina encontrada para essa busca.')))), materialActions.view,
+    card('Administração de limites', div(details(summary('Gerenciar limites de uso'), action('Consultar limites', credentials(), async data => {
       const result = await client.json<{ users: TokenLimit[] }>('/api/admin/users/token-limits', undefined, { headers: adminHeaders(data) });
       tokenOutput.replaceChildren(tableRows([['Usuário', row => row.user_id], ['Limite diário', row => row.daily_limit], ['Uso hoje', row => row.usage_today]], result.users));
     }), tokenOutput.view,
@@ -289,7 +454,7 @@ function admin() {
     action('Zerar uso diário', [...credentials(), field('user_id', 'Conta')], async data => {
       await client.json('/api/admin/users/' + segment(string(data, 'user_id')) + '/reset-usage',
         {}, { headers: adminHeaders(data) });
-    })));
+    })))));
 }
 
 function backoffice() {

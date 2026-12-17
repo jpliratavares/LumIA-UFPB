@@ -10,7 +10,6 @@ from typing import Any, Dict, List, Tuple
 from app.config import DATA_DIR
 from app.core.document_loader import load_article_documents
 import faiss
-from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 EMBEDDING_SIZE = 384
@@ -24,6 +23,7 @@ _article_docs_cache: List[Dict[str, str]] | None = None
 def _get_model() -> SentenceTransformer:
     global _model
     if _model is None:
+        from sentence_transformers import SentenceTransformer
         _model = SentenceTransformer(MODEL_NAME)
     return _model
 

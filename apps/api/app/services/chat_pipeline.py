@@ -37,6 +37,7 @@ class ChatPipelineCommand:
     user_id: str
     chat_id: str
     message: str
+    guided_question: bool = False
 
 
 def _get_or_create_student(user_id: str, subjects: list[str]) -> dict:
@@ -187,6 +188,7 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
     processing_times.update(analysis.processing_times)
     stage_statuses = dict(analysis.stage_statuses)
     classifier_metadata = dict(analysis.classifier_metadata)
+    classifier_metadata["question_origin"] = "curated_selection" if command.guided_question else "student_authored"
 
     try:
         student = _get_or_create_student(command.user_id, allowed_subjects)
@@ -280,7 +282,7 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
             "trace_id": trace_id,
         }
 
-    if prompt_tipo != "quick" and interaction_semantics.learning_eligible:
+    if not command.guided_question and prompt_tipo != "quick" and interaction_semantics.learning_eligible:
         try:
             save_question(command.user_id, subject, command.message, command.chat_id, answer)
         except Exception as exc:
@@ -295,36 +297,37 @@ async def process_chat_message(command: ChatPipelineCommand) -> dict:
     profile_status = "skipped"
     interaction_status = "skipped"
     try:
-        if student is None:
-            student = _get_or_create_student(command.user_id, allowed_subjects)
-        record_result = record_learning_interaction(
-            profile_id=student["profile_id"],
-            user_id=command.user_id,
-            chat_id=command.chat_id,
-            question=command.message,
-            answer=answer,
-            dok_level=dok.level,
-            dok_confidence=dok.confidence,
-            dok_source=dok.source,
-            dok_methodology_version=dok.methodology_version,
-            dok_prompt_version=dok.prompt_version,
-            dok_classifier_model=dok.classifier_model,
-            dok_rationale=dok.rationale,
-            theme=theme,
-            subject=subject,
-            answer_model=model_used,
-            lumia_version=LUMIA_VERSION,
-            trace_id=trace_id,
-            interaction_type=interaction_semantics.kind,
-            interaction_type_confidence=interaction_semantics.confidence,
-            interaction_type_reason=interaction_semantics.reason,
-            learning_eligible=interaction_semantics.learning_eligible,
-        )
-        interaction_id = record_result.interaction_id
-        interaction_status = record_result.interaction_status
-        profile_status = record_result.profile_status
-        if interaction_status != "success" or profile_status == "error":
-            persistence_status = "persistence_error"
+        if not command.guided_question:
+            if student is None:
+                student = _get_or_create_student(command.user_id, allowed_subjects)
+            record_result = record_learning_interaction(
+                profile_id=student["profile_id"],
+                user_id=command.user_id,
+                chat_id=command.chat_id,
+                question=command.message,
+                answer=answer,
+                dok_level=dok.level,
+                dok_confidence=dok.confidence,
+                dok_source=dok.source,
+                dok_methodology_version=dok.methodology_version,
+                dok_prompt_version=dok.prompt_version,
+                dok_classifier_model=dok.classifier_model,
+                dok_rationale=dok.rationale,
+                theme=theme,
+                subject=subject,
+                answer_model=model_used,
+                lumia_version=LUMIA_VERSION,
+                trace_id=trace_id,
+                interaction_type=interaction_semantics.kind,
+                interaction_type_confidence=interaction_semantics.confidence,
+                interaction_type_reason=interaction_semantics.reason,
+                learning_eligible=interaction_semantics.learning_eligible,
+            )
+            interaction_id = record_result.interaction_id
+            interaction_status = record_result.interaction_status
+            profile_status = record_result.profile_status
+            if interaction_status != "success" or profile_status == "error":
+                persistence_status = "persistence_error"
     except Exception as exc:
         persistence_status = "persistence_error"
         logger.warning("Falha ao persistir aprendizagem do chat: %s", exc)

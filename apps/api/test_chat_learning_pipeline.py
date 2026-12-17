@@ -30,7 +30,7 @@ def _prepare_chat(monkeypatch, tmp_path, create_student=True):
     async def fake_classify_prompt(message, subject=None):
         return "quick", message
 
-    async def fake_classify_dok(message, subject=None):
+    async def fake_classify_dok(message, subject=None, history=None):
         return DOKClassification(
             level=1,
             confidence=0.8,
@@ -415,3 +415,15 @@ def test_chat_message_records_metrics_when_rag_retrieval_fails(monkeypatch, tmp_
     assert row[1] is None
     assert json.loads(row[2])["total_tokens"] > 0
     assert "retrieval" in json.loads(row[3])
+
+def test_curated_selection_does_not_become_student_dok_evidence(monkeypatch, tmp_path):
+    import asyncio
+    from app.services.chat_pipeline import ChatPipelineCommand, process_chat_message
+    _prepare_chat(monkeypatch, tmp_path)
+    async def answer(*args, **kwargs):
+        return "Resposta teste", None, "test-model"
+    monkeypatch.setattr("app.services.chat_pipeline.answer_with_groq", answer)
+    result = asyncio.run(process_chat_message(ChatPipelineCommand("alice", "chat-1", "O que e derivada?", guided_question=True)))
+    assert result["answer"] == "Resposta teste"
+    assert learning_store.list_student_interactions("alice") == []
+    assert learning_store.get_student_learning_profile("alice") is None
