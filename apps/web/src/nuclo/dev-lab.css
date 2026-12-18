@@ -20,4 +20,7 @@
 .lab-fixture{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.lab-fixture small{flex-basis:100%;color:#65798b}
 .lab-evidence details{font-size:14px}.lab-evidence summary{cursor:pointer;font-weight:600}.lab-evidence blockquote{margin:8px 0;padding-left:10px;border-left:2px solid #d4dfef;overflow-wrap:anywhere}
 .lab-shell .primary-button{white-space:normal}
+.lab-mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lab-mode-switch button{text-align:center;min-height:44px}
+@media(max-width:420px){.lab-mode-switch{grid-template-columns:1fr}}
 @media(max-width:760px){.lab-layout{grid-template-columns:1fr}.lab-card{padding:15px}.lab-header span{display:block}.lab-composer{align-items:stretch;flex-direction:column}.lab-bubble{max-width:100%}}

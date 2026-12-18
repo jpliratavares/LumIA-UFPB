@@ -7,13 +7,15 @@ With the existing Docker images, use PowerShell in the repository:
 ```powershell
 $env:LUMIA_LAB_ENABLED = "1"
 $env:LUMIA_LAB_PASSWORD = Read-Host "Local developer password"
-# Optional: exact shared subject directory names, separated by semicolons.
+# Optional: override the default shared Cálculo Vetorial corpus names.
 # $env:LUMIA_LAB_SUBJECTS = "CÁLCULO_VETORIAL_E_GEOMETRIA_ANALÍTICA"
 docker compose up -d --no-build
 ```
 Sign in using `developer.lumia` and the configured password. Do not use a real SIGAA password. The branch binds Docker ports to loopback by default; do not set LUMIA_BIND_ADDRESS to a public interface or publish via ngrok. Disable the flag and recreate the API to close access. If the compose stack exists, changed environment/port configuration requires container recreation (not image rebuilding).
 
 ## Access
+The setup screen has separate **Demonstração (sem IA)** and **Modo ao vivo (IA real)** controls. Live mode preselects the first existing configured shared subject; by default this is Cálculo Vetorial e Geometria Analítica (accented/unaccented, full/short directory names). An explicit blank `LUMIA_LAB_SUBJECTS` disables live corpus access. Other shared corpora require an explicit exact directory name, separated by semicolons. A Groq API key is required; switching the mode does not call the model until the developer starts a live session.
+
 The lab is opt-in, only in APP_ENV=development, and requires a password supplied by the operator. Reserved login is not sent to SIGAA; a separately signed, audience-scoped JWT expires after 8 hours or API restart. Normal SIGAA JWTs, professor/admin auth and X-User-Id headers cannot authorize any lab endpoint. The developer laboratory token confers no normal professor/student/admin permissions. UI controls render only after a successful capability request. Normal users continue to use their previous UI. No credentials are checked into Git.
 
 The lab writes exclusively to `DATA_DIR/_dev_lab/sessions.sqlite3`; only the developer can retrieve experimental sessions. No changes to production chat, student profile, guided or analytics data. Only explicitly configured shared corpora are reachable in live mode; no private student folders. Demo mode uses synthetic material and canned turns, so no API key or inference cost. A real Groq key and allowlisted shared corpus enable live mode. There is no automated DOK calibration or student-level scoring: intended DOK is an unvalidated hypothesis, and extracted gaps/achievements are observations pending review. Insufficient evidence remains an explicit status. Source passages are recorded with offered question and evidence quotes are checked against actual student messages.

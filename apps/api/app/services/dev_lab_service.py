@@ -18,6 +18,11 @@ from app.services.subject_aliases import safe_subject_name
 
 DB_PATH = DATA_DIR / "_dev_lab" / "sessions.sqlite3"
 DEMO = "DEMONSTRAÇÃO — PRODUTO ESCALAR"
+DEFAULT_LIVE_SUBJECTS = (
+    "CÁLCULO_VETORIAL_E_GEOMETRIA_ANALÍTICA;"
+    "CALCULO_VETORIAL_E_GEOMETRIA_ANALITICA;"
+    "CÁLCULO_VETORIAL;CALCULO_VETORIAL"
+)
 DEMO_MATERIAL = ("O produto escalar de vetores u e v é a soma dos produtos das componentes correspondentes. "
                  "Para vetores não nulos, u·v = |u||v| cos θ. Vetores não nulos ortogonais têm produto escalar zero.")
 PROTOCOL = "experimental-v1"
@@ -63,7 +68,8 @@ def db():
 def allowed_subjects():
     # Explicit opt-in of shared corpora. Never enumerate an individual student's files.
     root = DATA_DIR / SHARED_DIR_NAME
-    configured = os.getenv("LUMIA_LAB_SUBJECTS", "").split(";")
+    # An explicitly empty override disables live corpora.
+    configured = os.getenv("LUMIA_LAB_SUBJECTS", DEFAULT_LIVE_SUBJECTS).split(";")
     allowed = []
     for raw in configured:
         name = raw.strip()
@@ -72,7 +78,7 @@ def allowed_subjects():
         path = root / name
         if path.is_dir() and path.resolve().is_relative_to(root.resolve()):
             allowed.append(name)
-    return sorted(set(allowed))
+    return list(dict.fromkeys(allowed))
 
 
 def capabilities():

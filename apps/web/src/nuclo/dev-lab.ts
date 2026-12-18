@@ -42,7 +42,8 @@ export async function mountDevLab(root: Element, logout: () => void) {
   }
   let session: LabSession | null = null;
   let saved: Saved[] = [];
-  let subject = capability.demo_subject;
+  let mode: Mode = 'demo';
+  let liveSubject = capability.live_subjects[0] ?? '';
   let objective = '';
   let draft = '';
   let error = '';
@@ -78,27 +79,45 @@ export async function mountDevLab(root: Element, logout: () => void) {
       action('Sair', logout));
   }
   function setup() {
+    const modePicker = el('div', undefined, 'lab-mode-switch');
+    modePicker.setAttribute('role', 'group');
+    modePicker.setAttribute('aria-label', 'Modo de avaliação');
+    for (const [value, title] of [['demo', 'Demonstração (sem IA)'], ['live', 'Modo ao vivo (IA real)']] as const) {
+      const button = action(title, () => { mode = value; error = ''; draw(); }, mode === value);
+      button.setAttribute('aria-pressed', String(mode === value));
+      modePicker.append(button);
+    }
+    const subject = mode === 'demo' ? capability.demo_subject : liveSubject;
     const options = el('select');
     options.id = 'lab-subject';
-    for (const name of [capability.demo_subject, ...capability.live_subjects]) {
+    for (const name of mode === 'demo' ? [capability.demo_subject] : capability.live_subjects) {
       const o = el('option', words(name)); o.value = name; options.append(o);
     }
+    if (mode === 'live' && !capability.live_subjects.length) {
+      const o = el('option', 'Nenhum corpus compartilhado disponível'); o.value = ''; options.append(o);
+    }
     options.value = subject;
-    options.addEventListener('change', () => { subject = options.value; draw(); });
+    options.disabled = mode === 'demo' || !capability.live_subjects.length;
+    options.addEventListener('change', () => { liveSubject = options.value; draw(); });
     const goal = el('textarea');
     goal.id = 'lab-objective'; goal.value = objective; goal.rows = 3;
     goal.placeholder = 'Ex.: compreender a interpretação geométrica do produto escalar';
     goal.addEventListener('input', () => { objective = goal.value; });
     const subjectLabel = el('label', 'Disciplina'); subjectLabel.htmlFor = options.id;
     const goalLabel = el('label', 'Objetivo de aprendizagem (opcional)'); goalLabel.htmlFor = goal.id;
-    const start = action(busy ? 'Gerando perguntas…' : 'Gerar sugestões', () => {
-      void run(() => api.json<LabSession>(endpoint + '/sessions', { subject, objective, mode: subject === capability.demo_subject ? 'demo' : 'live' }));
+    const start = action(busy ? 'Gerando perguntas…' : mode === 'live' ? 'Gerar sugestões com IA' : 'Gerar sugestões de demonstração', () => {
+      void run(() => api.json<LabSession>(endpoint + '/sessions', { subject, objective, mode }));
     }, true);
-    start.disabled = busy || (subject !== capability.demo_subject && !capability.live_available);
+    start.disabled = busy || (mode === 'live' && (!capability.live_available || !liveSubject));
+    const status = mode === 'demo' ? 'Demonstração com dados sintéticos — não usa o modelo e não mede aprendizagem.'
+      : !capability.live_subjects.length ? 'Nenhum corpus compartilhado disponível. Verifique os materiais de Cálculo Vetorial e LUMIA_LAB_SUBJECTS.'
+      : !capability.live_available ? 'Configure GROQ_API_KEY na API para testar o modelo real.'
+      : 'Ao gerar sugestões, a LumIA usará o corpus compartilhado e o modelo Groq, consumindo tokens de inferência. Propostas experimentais, não validadas.';
     const panel = append(el('section', undefined, 'lab-card lab-setup'), el('h1', 'Avaliação categorial'),
-      el('p', 'Escolha o corpus para gerar perguntas iniciais. Apenas materiais compartilhados autorizados são usados.'),
+      el('p', 'Escolha o modo e o corpus para gerar perguntas iniciais.'),
+      modePicker,
       subjectLabel, options, goalLabel, goal,
-      el('p', subject === capability.demo_subject ? 'Demonstração com dados sintéticos — não mede aprendizagem.' : capability.live_available ? 'Modelo real: propostas experimentais, não validadas.' : 'Configure a chave Groq para testar o modelo real.', 'lab-muted'), start);
+      el('p', status, 'lab-muted'), start);
     if (saved.length) {
       const recent = append(el('section', undefined, 'lab-card'), el('h2', 'Sessões anteriores'));
       for (const item of saved) recent.append(action(words(item.subject) + ' · ' + new Date(item.updated * 1000).toLocaleString('pt-BR'), () => {
@@ -186,7 +205,7 @@ export async function mountDevLab(root: Element, logout: () => void) {
     if (!session) screen.append(setup());
     else {
       const s = session;
-      const reset = action('Nova sessão', () => { session = null; error = ''; draft = ''; draw(); });
+      const reset = action('Nova sessão', () => { session = null; mode = 'demo'; error = ''; draft = ''; draw(); });
       reset.disabled = busy;
       screen.append(append(el('div', undefined, 'lab-title'), append(el('div'), el('h1', words(s.subject)),
         el('p', s.mode === 'demo' ? 'Modo demonstração · sem IA' : 'Modo experimental · ' + s.model)), reset));

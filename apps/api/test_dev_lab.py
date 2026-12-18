@@ -1,5 +1,6 @@
 """RBAC, isolation, and deterministic experimental conversation checks."""
 import sqlite3
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -140,6 +141,53 @@ def test_scope_revocation_blocks_stored_live_session(client, monkeypatch, tmp_pa
     monkeypatch.setattr(lab, "_sources", sources)
     monkeypatch.setattr(lab, "_structured", generate)
     s = client.post(PREFIX+"/sessions", headers=dev, json={"subject":subject, "mode":"live"}).json()
-    monkeypatch.delenv("LUMIA_LAB_SUBJECTS")
+    monkeypatch.setenv("LUMIA_LAB_SUBJECTS", "")
     assert client.get(PREFIX+"/sessions/"+s["id"], headers=dev).status_code == 403
     assert client.get(PREFIX+"/sessions", headers=dev).json() == []
+
+
+def test_default_live_corpus_is_scoped_and_calls_model_only_in_live_mode(client, monkeypatch, tmp_path):
+    dev = developer(client)
+    subject = "CÁLCULO_VETORIAL_E_GEOMETRIA_ANALÍTICA"
+    (tmp_path / "shared" / subject).mkdir(parents=True)
+    (tmp_path / "shared" / "OUTRA_DISCIPLINA").mkdir()
+    (tmp_path / "_" / "CALCULO_VETORIAL").mkdir(parents=True)
+    monkeypatch.setattr(lab.llm_service, "GROQ_API_KEY", None)
+    cap = client.get(PREFIX + "/capabilities", headers=dev).json()
+    assert cap["live_subjects"] == [subject]
+    assert not cap["live_available"]
+    assert client.post(PREFIX + "/sessions", headers=dev, json={"subject": subject, "mode": "live"}).status_code == 503
+    monkeypatch.setattr(lab.llm_service, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(lab.llm_service, "_get_groq_client", lambda: object())
+    calls = []
+    original_sources = lab._sources
+    async def retrieve(s, query, mode):
+        if mode == "demo":
+            return await original_sources(s, query, mode)
+        assert s == subject and mode == "live"
+        return [{"source": "vetores.pdf", "text": "O produto escalar relaciona vetores."}]
+    monkeypatch.setattr(lab, "_sources", retrieve)
+    async def groq(client, messages, **kwargs):
+        payload = json.loads(messages[-1]["content"])
+        calls.append(payload)
+        if len(calls) == 1:
+            return json.dumps({"questions": [{"question": "O que é produto escalar?", "objective": "Compreender vetores", "source_index": 1}]})
+        return json.dumps({"answer": "Explique sua interpretação.", "closure": False, "evidence": []})
+    monkeypatch.setattr(lab.llm_service, "_call_groq", groq)
+    demo = start(client, dev)
+    demo_key = PREFIX + "/sessions/" + demo["id"]
+    assert client.post(demo_key + "/free", headers=dev, json={}).status_code == 200
+    assert client.post(demo_key + "/message", headers=dev, json={"text": "Teste"}).status_code == 200
+    assert calls == []
+    assert client.post(PREFIX + "/sessions", headers=dev, json={"subject": "OUTRA_DISCIPLINA", "mode": "live"}).status_code == 403
+    response = client.post(PREFIX + "/sessions", headers=dev, json={"subject": subject, "mode": "live"})
+    assert response.status_code == 200, response.text
+    s = response.json()
+    assert s["model"] == lab.GROQ_MODEL
+    assert len(calls) == 1 and calls[0]["sources"][0]["source"] == "vetores.pdf"
+    key = PREFIX + "/sessions/" + s["id"]
+    assert client.post(key + "/select", headers=dev, json={"question_id": s["questions"][0]["id"]}).status_code == 200
+    assert client.post(key + "/message", headers=dev, json={"text": "Minha interpretação"}).status_code == 200
+    assert len(calls) == 3 and calls[-1]["student_message"] == "Minha interpretação"
+    monkeypatch.setenv("LUMIA_LAB_SUBJECTS", "")
+    assert client.get(PREFIX + "/capabilities", headers=dev).json()["live_subjects"] == []
