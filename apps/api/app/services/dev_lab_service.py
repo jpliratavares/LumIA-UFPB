@@ -1,7 +1,6 @@
 """Experimental tutoring only. No writes to production learning, guided or analytics stores."""
 import asyncio
 import json
-import os
 import sqlite3
 import time
 import uuid
@@ -12,17 +11,13 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from app.config import DATA_DIR, SHARED_DIR_NAME, GROQ_MODEL, TOP_K_FINAL, MIN_SCORE_THRESHOLD
+from app.config import DATA_DIR, GROQ_MODEL, TOP_K_FINAL, MIN_SCORE_THRESHOLD
 from app.services import llm_service, rag_service
-from app.services.subject_aliases import safe_subject_name
+from app.services.subject_aliases import SubjectAliases
+from app.services.materials_service import shared_corpus_files
 
 DB_PATH = DATA_DIR / "_dev_lab" / "sessions.sqlite3"
 DEMO = "DEMONSTRAÇÃO — PRODUTO ESCALAR"
-DEFAULT_LIVE_SUBJECTS = (
-    "CÁLCULO_VETORIAL_E_GEOMETRIA_ANALÍTICA;"
-    "CALCULO_VETORIAL_E_GEOMETRIA_ANALITICA;"
-    "CÁLCULO_VETORIAL;CALCULO_VETORIAL"
-)
 DEMO_MATERIAL = ("O produto escalar de vetores u e v é a soma dos produtos das componentes correspondentes. "
                  "Para vetores não nulos, u·v = |u||v| cos θ. Vetores não nulos ortogonais têm produto escalar zero.")
 PROTOCOL = "experimental-v1"
@@ -66,19 +61,18 @@ def db():
 
 
 def allowed_subjects():
-    # Explicit opt-in of shared corpora. Never enumerate an individual student's files.
-    root = DATA_DIR / SHARED_DIR_NAME
-    # An explicitly empty override disables live corpora.
-    configured = os.getenv("LUMIA_LAB_SUBJECTS", DEFAULT_LIVE_SUBJECTS).split(";")
-    allowed = []
-    for raw in configured:
-        name = raw.strip()
-        if not safe_subject_name(name):
-            continue
-        path = root / name
-        if path.is_dir() and path.resolve().is_relative_to(root.resolve()):
-            allowed.append(name)
-    return list(dict.fromkeys(allowed))
+    return SubjectAliases(shared_corpus_files(DATA_DIR)).representatives()
+
+
+def _eligible_sources(subject, corpora=None):
+    if corpora is None:
+        corpora = shared_corpus_files(DATA_DIR)
+    if subject not in corpora:
+        return set()
+    # Accept an existing alias when resuming an older session. Only actual
+    # eligible shared directories can contribute source IDs.
+    aliases = SubjectAliases(corpora).aliases(subject)
+    return set().union(*(corpora[name] for name in aliases))
 
 
 def capabilities():
@@ -89,7 +83,7 @@ def capabilities():
 def _scope(subject, mode):
     if mode == "demo" and subject == DEMO:
         return
-    if mode == "live" and subject in allowed_subjects():
+    if mode == "live" and _eligible_sources(subject):
         if not llm_service.GROQ_API_KEY:
             raise HTTPException(503, "Configure GROQ_API_KEY para testar o modelo real.")
         return
@@ -100,8 +94,14 @@ async def _sources(subject, query, mode):
     if mode == "demo":
         return [{"source": "material-demonstracao.txt", "text": DEMO_MATERIAL}]
     def retrieve():
+        eligible = _eligible_sources(subject)
+        if not eligible:
+            return []
         store, _ = rag_service._get_shared_store(subject)
-        return store.search(query, top_k=TOP_K_FINAL, min_score=MIN_SCORE_THRESHOLD)
+        hits = store.search(query, top_k=TOP_K_FINAL, min_score=MIN_SCORE_THRESHOLD,
+                            source_filter=eligible)
+        # Fail closed even if an older index contains removed/internal sources.
+        return [h for h in hits if h.get("source") in eligible]
     try:
         hits = await asyncio.to_thread(retrieve)
     except Exception:
@@ -186,9 +186,10 @@ def list_sessions(owner):
     with db() as conn:
         rows = conn.execute("SELECT payload,updated FROM sessions WHERE owner=? ORDER BY updated DESC LIMIT 30", (owner,)).fetchall()
     items = []
+    corpora = shared_corpus_files(DATA_DIR)
     for row in rows:
         data = json.loads(row["payload"])
-        if data["mode"] == "demo" or data["subject"] in allowed_subjects():
+        if data["mode"] == "demo" or _eligible_sources(data["subject"], corpora):
             items.append({"id": data["id"], "subject": data["subject"], "mode": data["mode"], "updated": row["updated"]})
     return items
 

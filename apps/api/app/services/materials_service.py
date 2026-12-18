@@ -4,9 +4,43 @@ import hashlib
 from pathlib import Path
 
 from app.config import DATA_DIR, SHARED_DIR_NAME
-from app.services.subject_aliases import SubjectAliases, folder_name
+from app.services.subject_aliases import SubjectAliases, folder_name, safe_subject_name
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".text", ".md", ".markdown", ".html", ".htm", ".docx", ".rtf"}
+
+
+def shared_corpus_files(data_dir: Path) -> dict[str, set[str]]:
+    """Discover nonempty shared course material files and their exact RAG source IDs.
+
+    Do not enumerate individual folders, accept symlinks, or surface generated
+    SIGAA debug/placeholder files. Discovery does not parse documents or embed them.
+    """
+    root = data_dir / SHARED_DIR_NAME
+    if not root.is_dir() or root.is_symlink():
+        return {}
+    result = {}
+    for directory in sorted(root.iterdir()):
+        if not safe_subject_name(directory.name) or directory.is_symlink() or not directory.is_dir():
+            continue
+        sources = set()
+        for path in directory.rglob("*"):
+            relative = path.relative_to(directory)
+            if any(part.startswith(("_", ".")) or part.casefold().startswith(("debug_", "debug-"))
+                   or part.casefold() == "debug" for part in relative.parts):
+                continue
+            if path.suffix.lower() not in SUPPORTED_EXTENSIONS or not path.is_file() or path.is_symlink():
+                continue
+            try:
+                if (not path.resolve().is_relative_to(directory.resolve()) or
+                        any(parent.is_symlink() for parent in path.parents if parent != root and parent.is_relative_to(directory))
+                        or path.stat().st_size == 0):
+                    continue
+            except OSError:
+                continue
+            sources.add(f"{directory.name}/{relative.as_posix()}")
+        if sources:
+            result[directory.name] = sources
+    return result
 
 
 def _normalize_subject_for_folder(name: str) -> str:

@@ -152,9 +152,10 @@ class VectorStore:
         query: str,
         top_k: int,
         min_score: float = MIN_SCORE_THRESHOLD,
+        source_filter: set[str] | None = None,
     ) -> List[Dict[str, str]]:
         """Busca top-k chunks com score acima do threshold."""
-        if self.index is None or not self.chunks:
+        if self.index is None or not self.chunks or source_filter == set():
             return []
 
         import numpy as np
@@ -164,13 +165,20 @@ class VectorStore:
             convert_to_numpy=True,
             normalize_embeddings=True,
         ).astype("float32")
-        scores, idxs = self.index.search(query_vec, top_k)
+        # Fetch enough candidates that excluded sources cannot displace eligible
+        # top-k hits. The unfiltered search remains unchanged.
+        search_k = top_k
+        if source_filter is not None:
+            search_k = min(len(self.chunks), top_k + sum(c["source"] not in source_filter for c in self.chunks))
+        scores, idxs = self.index.search(query_vec, search_k)
 
         results: List[Dict[str, str]] = []
         for score, idx in zip(scores[0], idxs[0]):
             if idx == -1 or score < min_score:
                 continue
             chunk = self.chunks[idx]
+            if source_filter is not None and chunk["source"] not in source_filter:
+                continue
             results.append(
                 {
                     "text": chunk["text"],
@@ -178,6 +186,8 @@ class VectorStore:
                     "score": float(score),
                 }
             )
+            if len(results) >= top_k:
+                break
         return results
 
     def save(self, path: Path) -> None:
@@ -316,8 +326,11 @@ class ChromaVectorStore:
         query: str,
         top_k: int,
         min_score: float = MIN_SCORE_THRESHOLD,
+        source_filter: set[str] | None = None,
     ) -> List[Dict[str, str]]:
         """Busca top-k chunks com score acima do threshold."""
+        if source_filter == set():
+            return []
         coll = self._get_collection()
         if coll.count() == 0:
             return []
@@ -325,6 +338,7 @@ class ChromaVectorStore:
             query_texts=[query],
             n_results=top_k,
             include=["documents", "metadatas", "distances"],
+            **({"where": {"source": {"$in": sorted(source_filter)}}} if source_filter is not None else {}),
         )
         # ChromaDB retorna distances (menor = mais similar para cosine)
         # Converter para score: 1 - (distance / 2) para cosine L2
@@ -335,6 +349,8 @@ class ChromaVectorStore:
                 score = max(0, 1 - (dist / 2)) if dist else 1.0
                 if score >= min_score:
                     meta = (results["metadatas"][0] or [{}])[i] or {}
+                    if source_filter is not None and meta.get("source") not in source_filter:
+                        continue
                     out.append({
                         "text": doc,
                         "source": meta.get("source", "?"),
@@ -405,19 +421,21 @@ class LazyVectorStore:
         query: str,
         top_k: int,
         min_score: float = MIN_SCORE_THRESHOLD,
+        source_filter: set[str] | None = None,
     ) -> List[Dict[str, str]]:
         """BM25 → top K chunks → embed só esses → busca semântica."""
-        if not self.chunks:
+        chunks = self.chunks if source_filter is None else [c for c in self.chunks if c["source"] in source_filter]
+        if not chunks:
             return []
 
         try:
             from rank_bm25 import BM25Okapi
         except ImportError:
             logger.warning("rank_bm25 não instalado. Usando fallback sem BM25.")
-            return self._search_fallback(query, top_k, min_score)
+            return self._search_fallback(query, top_k, min_score, chunks)
 
         # BM25: encontra chunks mais relevantes para a pergunta
-        tokenized_corpus = [_tokenize(c["text"]) for c in self.chunks]
+        tokenized_corpus = [_tokenize(c["text"]) for c in chunks]
         bm25 = BM25Okapi(tokenized_corpus)
         tokenized_query = _tokenize(query)
         if not tokenized_query:
@@ -425,7 +443,7 @@ class LazyVectorStore:
 
         scores = bm25.get_scores(tokenized_query)
         top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:LAZY_TOP_K]
-        candidate_chunks = [self.chunks[i] for i in top_indices if scores[i] > 0]
+        candidate_chunks = [chunks[i] for i in top_indices if scores[i] > 0]
 
         if not candidate_chunks:
             return []
@@ -460,17 +478,18 @@ class LazyVectorStore:
                 results.append({"text": chunk["text"], "source": chunk["source"], "score": score})
         return results
 
-    def _search_fallback(self, query: str, top_k: int, min_score: float) -> List[Dict[str, str]]:
+    def _search_fallback(self, query: str, top_k: int, min_score: float, chunks: list | None = None) -> List[Dict[str, str]]:
         """Fallback: embeda todos os chunks (lento, use só se BM25 indisponível)."""
         model = self._get_model()
-        texts = [c["text"] for c in self.chunks[:LAZY_TOP_K]]
+        candidates = (self.chunks if chunks is None else chunks)[:LAZY_TOP_K]
+        texts = [c["text"] for c in candidates]
         embeddings = model.encode(texts, convert_to_numpy=True, normalize_embeddings=True).astype("float32")
         query_vec = model.encode([query], convert_to_numpy=True, normalize_embeddings=True).astype("float32")
         import numpy as np
         scores = np.dot(embeddings, query_vec.T).flatten()
         ranked = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
         return [
-            {"text": self.chunks[i]["text"], "source": self.chunks[i]["source"], "score": float(scores[i])}
+            {"text": candidates[i]["text"], "source": candidates[i]["source"], "score": float(scores[i])}
             for i in ranked[:top_k]
             if scores[i] >= min_score
         ]

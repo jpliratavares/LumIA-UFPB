@@ -52,6 +52,18 @@ export async function mountDevLab(root: Element, logout: () => void) {
     try { saved = await api.json<Saved[]>(endpoint + '/sessions'); }
     catch { saved = []; }
   }
+  async function refreshCorpora() {
+    if (busy) return;
+    busy = true; error = ''; draw();
+    try {
+      capability = await api.json<Capability>(endpoint + '/capabilities');
+      if (!capability.live_subjects.includes(liveSubject)) liveSubject = capability.live_subjects[0] ?? '';
+    } catch (e) {
+      capability = { ...capability, live_subjects: [], live_available: false };
+      liveSubject = '';
+      error = e instanceof Error ? e.message : String(e);
+    } finally { busy = false; draw(); }
+  }
   async function run(operation: () => Promise<LabSession>) {
     if (busy) return;
     busy = true; error = ''; draw();
@@ -83,7 +95,11 @@ export async function mountDevLab(root: Element, logout: () => void) {
     modePicker.setAttribute('role', 'group');
     modePicker.setAttribute('aria-label', 'Modo de avaliação');
     for (const [value, title] of [['demo', 'Demonstração (sem IA)'], ['live', 'Modo ao vivo (IA real)']] as const) {
-      const button = action(title, () => { mode = value; error = ''; draw(); }, mode === value);
+      const button = action(title, () => {
+        mode = value; error = '';
+        if (mode === 'live') void refreshCorpora();
+        else draw();
+      }, mode === value);
       button.setAttribute('aria-pressed', String(mode === value));
       modePicker.append(button);
     }
@@ -110,13 +126,15 @@ export async function mountDevLab(root: Element, logout: () => void) {
     }, true);
     start.disabled = busy || (mode === 'live' && (!capability.live_available || !liveSubject));
     const status = mode === 'demo' ? 'Demonstração com dados sintéticos — não usa o modelo e não mede aprendizagem.'
-      : !capability.live_subjects.length ? 'Nenhum corpus compartilhado disponível. Verifique os materiais de Cálculo Vetorial e LUMIA_LAB_SUBJECTS.'
+      : !capability.live_subjects.length ? 'Nenhuma disciplina com materiais compartilhados válidos foi encontrada.'
       : !capability.live_available ? 'Configure GROQ_API_KEY na API para testar o modelo real.'
       : 'Ao gerar sugestões, a LumIA usará o corpus compartilhado e o modelo Groq, consumindo tokens de inferência. Propostas experimentais, não validadas.';
     const panel = append(el('section', undefined, 'lab-card lab-setup'), el('h1', 'Avaliação categorial'),
       el('p', 'Escolha o modo e o corpus para gerar perguntas iniciais.'),
       modePicker,
-      subjectLabel, options, goalLabel, goal,
+      subjectLabel, options);
+    if (mode === 'live') panel.append(action('Atualizar disciplinas', () => { void refreshCorpora(); }));
+    panel.append(goalLabel, goal,
       el('p', status, 'lab-muted'), start);
     if (saved.length) {
       const recent = append(el('section', undefined, 'lab-card'), el('h2', 'Sessões anteriores'));

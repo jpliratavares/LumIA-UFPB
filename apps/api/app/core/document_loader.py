@@ -128,11 +128,13 @@ def _extract_text_from_file(path: Path) -> str:
 
 def _load_from_dir(data_dir: Path, source_prefix: str = "") -> List[Dict[str, str]]:
     docs: List[Dict[str, str]] = []
-    if not data_dir.exists():
+    if not data_dir.exists() or data_dir.is_symlink():
         return docs
 
     for path in sorted(data_dir.glob("**/*")):
-        if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS:
+        if (path.is_file() and not path.is_symlink()
+                and path.resolve().is_relative_to(data_dir.resolve())
+                and path.suffix.lower() in SUPPORTED_EXTENSIONS):
             text = _extract_text_from_file(path)
             if text:
                 relative = path.relative_to(data_dir).as_posix()
