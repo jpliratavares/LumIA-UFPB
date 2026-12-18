@@ -38,3 +38,15 @@ python -m pytest -q test_dev_lab.py
 npm test
 npm run build
 ```
+
+### Live pedagogical-scope regression (baseline)
+
+`test_lab_objective_live.py` reproduces the observed function/method question with a controlled synthetic passage that explicitly supports both the direct definition and the method–function relationship. Under the introductory objective, only the definition question should pass. Under an objective explicitly asking for the relationship, the original compound question should pass. The human-labelled expectations are held constant for before/after comparison; this evaluates the real reviewer, not retrieval, generation or DOK classification. No student records, corpus uploads or sessions are written. A failure on the baseline is diagnostic rather than an infrastructure error. The opt-in test uses the configured Groq model (two review requests in the usual case; structured-output retries may add calls).
+
+From the repository root, with the API container already running:
+
+```sh
+docker compose exec -w /app/apps/api -e LUMIA_RUN_LIVE_GROQ_TEST=1 api python -m unittest -v test_lab_objective_live
+```
+
+Run this exact test before changing the reviewer and repeat it afterwards. A passing single run is not evidence of general model reliability; repeat with the same model and compare observed pass/fail rates. The original PDF and UI flow remain a separate end-to-end test.
