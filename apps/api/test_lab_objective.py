@@ -1,5 +1,6 @@
 """Objective-specific RAG and abstention tests; no live inference required."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,6 +88,7 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.detail["code"], code)
         self.assertFalse(self.db.exists(), "Abstention must not create a lab session")
 
+    @patch.dict(os.environ, {"LUMIA_LAB_LOG_EVIDENCE": "0"})
     async def test_trace_distinguishes_review_variation_without_exposing_text(self):
         self.semantic_hits = [self.hit(self.cross)]
         prompt = "Qual é a definição de produto vetorial?"
@@ -120,6 +122,36 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         logs = "\n".join(captured.output)
         for reason in ("empty_retrieval", "no_generated_questions", "no_verified_quotes"):
             self.assertIn("reason=" + reason, logs)
+
+    async def test_opt_in_evidence_trace_identifies_wrong_source_without_reassigning(self):
+        sources = [self.hit(self.cross), self.hit(self.generic)]
+        self.plan_terms = ["vetores"]
+        self.responses = [{"questions": [self.question("Q1?", self.generic, 1),
+                                          self.question("Q2?", "invented\nquote", 2),
+                                          self.question("Q3?", "", 1),
+                                          self.question("Q4?", self.cross, 9)]}]
+        env = dict(APP_ENV="development", LUMIA_LAB_ENABLED="1", LUMIA_LAB_LOG_EVIDENCE="1")
+        with patch.dict(os.environ, env), patch.object(lab, "_sources", return_value=sources), self.assertLogs(lab.logger, "INFO") as captured:
+            await self.assert_abstention("objective_unverified")
+        rows = [json.loads(line.split(" data=", 1)[1]) for line in captured.output if " data=" in line]
+        self.assertEqual(rows[0]["terms"], ["vetores"])
+        self.assertEqual([r["text"] for r in rows if "text" in r], [self.cross, self.generic])
+        quotes = [r for r in rows if "quote" in r]
+        self.assertEqual([r["result"] for r in quotes],
+                         ["wrong_source", "no_literal_match", "empty_quote", "invalid_index"])
+        self.assertEqual(quotes[0]["matching_indices"], [2])
+        self.assertEqual(quotes[1]["quote"], "invented\nquote")
+        self.assertFalse(any("\n" in line for line in captured.output))
+
+    async def test_evidence_logging_disabled_outside_development_or_without_opt_in(self):
+        for env, enabled, flag in [("production", "1", "1"), ("development", "0", "1"),
+                                   ("development", "1", "0")]:
+            settings = dict(APP_ENV=env, LUMIA_LAB_ENABLED=enabled, LUMIA_LAB_LOG_EVIDENCE=flag)
+            with patch.dict(os.environ, settings), self.assertLogs(lab.logger, "INFO") as captured:
+                self.semantic_hits = [self.hit(self.cross)]
+                self.responses = [{"questions": [self.question("Q?", "invented")]}]
+                await self.assert_abstention("objective_unverified")
+            self.assertNotIn(" data=", "\n".join(captured.output))
 
     async def test_empty_retrieval_abstains_without_question_generation(self):
         await self.assert_abstention("objective_unsupported")

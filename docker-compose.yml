@@ -27,6 +27,7 @@ services:
     environment:
       - APP_ENV=development
       - LUMIA_LAB_ENABLED=${LUMIA_LAB_ENABLED:-0}
+      - LUMIA_LAB_LOG_EVIDENCE=${LUMIA_LAB_LOG_EVIDENCE:-0}
       - LUMIA_LAB_PASSWORD=${LUMIA_LAB_PASSWORD:-}
       - DATA_DIR=/app/data
       - CHROMA_HOST=chromadb

@@ -4,6 +4,7 @@ import hashlib
 from contextvars import ContextVar
 import json
 import logging
+import os
 import re
 import sqlite3
 import time
@@ -58,6 +59,19 @@ def _trace(event, **fields):
     # Only controlled metadata. Never pass prompts, passages or raw model output.
     logger.info("Dev lab trace=%s event=%s %s", _trace_id.get(), event,
                 " ".join(f"{key}={value}" for key, value in fields.items()))
+
+
+def _evidence_logging():
+    return (_trace_id.get() != "-"
+            and os.getenv("APP_ENV", "").strip().lower() == "development"
+            and os.getenv("LUMIA_LAB_ENABLED") == "1"
+            and os.getenv("LUMIA_LAB_LOG_EVIDENCE") == "1")
+
+
+def _log_evidence(event, **data):
+    # Separate opt-in channel. JSON escapes newlines and terminal controls.
+    logger.info("Dev lab trace=%s event=%s data=%s", _trace_id.get(), event,
+                json.dumps(data, ensure_ascii=False))
 
 
 class Candidate(BaseModel):
@@ -393,6 +407,21 @@ async def _review_objective_questions(subject, objective, sources, questions):
     grounded = [q for q in questions
                 if q.source_index <= len(sources)
                 and _literal_quote(q.grounding_quote, sources[q.source_index - 1]["text"])]
+    if _evidence_logging():
+        for index, q in enumerate(questions, 1):
+            matches = [n for n, source in enumerate(sources, 1)
+                       if _literal_quote(q.grounding_quote, source["text"])]
+            if q.source_index > len(sources):
+                result = "invalid_index"
+            elif not q.grounding_quote.strip():
+                result = "empty_quote"
+            elif q.source_index in matches:
+                result = "verified"
+            else:
+                result = "wrong_source" if matches else "no_literal_match"
+            _log_evidence("quote_text", generated_index=index, question_id=_fingerprint(q.question),
+                          question=q.question, source_index=q.source_index,
+                          quote=q.grounding_quote, matching_indices=matches, result=result)
     _trace("grounding", generated=len(questions), verified=len(grounded),
            invalid_index=sum(q.source_index > len(sources) for q in questions),
            invalid_quote=sum(q.source_index <= len(sources) for q in questions) - len(grounded))
@@ -480,9 +509,15 @@ async def _create_session(owner, subject, objective, mode, *, language):
     if strict_objective:
         _trace("retrieval", terms=len(search_terms), terms_id=_fingerprint(search_terms),
                passages=len(sources), sources_id=_fingerprint(sources))
+        show_evidence = _evidence_logging()
+        if show_evidence:
+            _log_evidence("search_terms", terms=search_terms)
         for index, source in enumerate(sources, 1):
             _trace("passage", source_index=index, document_id=_fingerprint(source["source"]),
                    passage_id=_fingerprint(source["text"]), chars=len(source["text"]))
+            if show_evidence:
+                _log_evidence("passage_text", source_index=index, source=source["source"],
+                              passage_id=_fingerprint(source["text"]), text=source["text"])
     if not sources:
         if strict_objective:
             _trace("reject", reason="empty_retrieval")
