@@ -1,5 +1,7 @@
 """Experimental tutoring only. No writes to production learning, guided or analytics stores."""
 import asyncio
+import hashlib
+from contextvars import ContextVar
 import json
 import logging
 import re
@@ -43,6 +45,20 @@ def _output_language(language, fields):
 PROTOCOL = "experimental-v4"
 OBJECTIVE_SOURCE_LIMIT = 6
 logger = logging.getLogger(__name__)
+
+_trace_id = ContextVar("lab_trace_id", default="-")
+
+
+def _fingerprint(value):
+    encoded = json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()[:16]
+
+
+def _trace(event, **fields):
+    # Only controlled metadata. Never pass prompts, passages or raw model output.
+    logger.info("Dev lab trace=%s event=%s %s", _trace_id.get(), event,
+                " ".join(f"{key}={value}" for key, value in fields.items()))
+
 
 class Candidate(BaseModel):
     question: str = Field(min_length=1, max_length=500)
@@ -277,6 +293,9 @@ def _provider_error_code(exc):
 
 async def _structured(system, payload, schema):
     response_format = _response_format(schema)
+    if _trace_id.get() != "-":
+        _trace("inference", stage=schema.__name__, model=llm_service.GROQ_MODEL,
+               input_id=_fingerprint([system, payload]))
     budget = 2048 if schema in (ObjectiveReview, ObjectiveSearchPlan) else 4096
     messages = [
         {"role": "system", "content": system + " Retorne somente um objeto JSON válido. "
@@ -369,11 +388,16 @@ async def _objective_search_terms(subject, objective, language: LabLanguage = "p
 
 async def _review_objective_questions(subject, objective, sources, questions):
     if not questions:
+        _trace("reject", reason="no_generated_questions")
         _objective_failure()
     grounded = [q for q in questions
                 if q.source_index <= len(sources)
                 and _literal_quote(q.grounding_quote, sources[q.source_index - 1]["text"])]
+    _trace("grounding", generated=len(questions), verified=len(grounded),
+           invalid_index=sum(q.source_index > len(sources) for q in questions),
+           invalid_quote=sum(q.source_index <= len(sources) for q in questions) - len(grounded))
     if not grounded:
+        _trace("reject", reason="no_verified_quotes")
         _objective_failure("objective_unverified")
     review = await _structured(
         "Você é um revisor independente de alinhamento pedagógico. Avalie o objetivo EXATO, não apenas a disciplina. "
@@ -402,7 +426,16 @@ async def _review_objective_questions(subject, objective, sources, questions):
     if sorted(indices) != list(range(1, len(grounded) + 1)):
         logger.warning("Dev lab objective review invalid candidate coverage")
         raise HTTPException(502, "O modelo experimental não avaliou todas as perguntas corretamente. Tente novamente.")
+    _trace("review", objective_supported=review.objective_supported, candidates=len(grounded))
+    for item in review.question_reviews:
+        candidate = grounded[item.index - 1]
+        _trace("candidate", index=item.index, source_index=candidate.source_index,
+               question_id=_fingerprint(candidate.question),
+               semantic_relevance=item.semantic_relevance,
+               documentary_support=item.documentary_support,
+               pedagogical_scope=item.pedagogical_scope)
     if not review.objective_supported:
+        _trace("reject", reason="review_objective_unsupported")
         _objective_failure()
     approved = {item.index for item in review.question_reviews
                 if item.semantic_relevance and item.documentary_support and item.pedagogical_scope}
@@ -411,20 +444,48 @@ async def _review_objective_questions(subject, objective, sources, questions):
                 sum(not item.documentary_support for item in review.question_reviews),
                 sum(not item.pedagogical_scope for item in review.question_reviews), len(approved))
     aligned = [q for i, q in enumerate(grounded, 1) if i in approved]
+    _trace("selection", approved=len(aligned))
     if not aligned:
+        _trace("reject", reason="no_aligned_questions")
         _objective_failure("objective_unverified")
     return aligned
 
 
 async def create(owner, subject, objective, mode, *, language: LabLanguage = "pt-BR"):
+    token = _trace_id.set(uuid.uuid4().hex[:16])
+    started = time.monotonic()
+    try:
+        _trace("start", mode=mode, language=language, protocol=PROTOCOL,
+               subject_id=_fingerprint(subject), objective_id=_fingerprint(objective.strip()))
+        data = await _create_session(owner, subject, objective, mode, language=language)
+        _trace("created", offered=len(data["questions"]))
+        return data
+    except HTTPException as exc:
+        code = exc.detail.get("code") if isinstance(exc.detail, dict) else None
+        _trace("failure", status=exc.status_code,
+               code=code if code in ("objective_unsupported", "objective_unverified") else "http_error")
+        raise
+    finally:
+        _trace("end", elapsed_ms=round((time.monotonic() - started) * 1000))
+        _trace_id.reset(token)
+
+
+async def _create_session(owner, subject, objective, mode, *, language):
     _scope(subject, mode)
     objective = objective.strip()
     strict_objective = mode == "live" and bool(objective)
     search_terms = await _objective_search_terms(subject, objective, language) if strict_objective else []
     sources = (await _sources(subject, objective, mode, objective_search=True, search_terms=search_terms) if strict_objective
                else await _sources(subject, objective or subject, mode))
+    if strict_objective:
+        _trace("retrieval", terms=len(search_terms), terms_id=_fingerprint(search_terms),
+               passages=len(sources), sources_id=_fingerprint(sources))
+        for index, source in enumerate(sources, 1):
+            _trace("passage", source_index=index, document_id=_fingerprint(source["source"]),
+                   passage_id=_fingerprint(source["text"]), chars=len(source["text"]))
     if not sources:
         if strict_objective:
+            _trace("reject", reason="empty_retrieval")
             _objective_failure()
         raise HTTPException(422, "Nenhum trecho relevante encontrado. Informe outro objetivo ou indexe o material.")
     if mode == "demo" and language == "en":

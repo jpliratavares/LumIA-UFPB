@@ -87,6 +87,40 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.detail["code"], code)
         self.assertFalse(self.db.exists(), "Abstention must not create a lab session")
 
+    async def test_trace_distinguishes_review_variation_without_exposing_text(self):
+        self.semantic_hits = [self.hit(self.cross)]
+        prompt = "Qual é a definição de produto vetorial?"
+        generation = {"questions": [self.question(prompt, self.cross)]}
+        self.responses = [generation, self.review(self.verdict(1), supported=False),
+                          generation, self.review(self.verdict(1))]
+        with self.assertLogs(lab.logger, level="INFO") as captured:
+            await self.assert_abstention("objective_unsupported")
+            await self.create()
+        traces = [line for line in captured.output if "Dev lab trace=" in line]
+        logs = "\n".join(traces)
+        for private in (self.subject, self.objective, self.cross, prompt, "VET-ebook.pdf"):
+            self.assertNotIn(private, logs)
+        for value in ("reason=review_objective_unsupported", "status=422",
+                      "objective_supported=False", "objective_supported=True",
+                      "event=created", "documentary_support=True", "passage_id="):
+            self.assertIn(value, logs)
+        reviews = [line for line in traces if "stage=ObjectiveReview" in line]
+        self.assertEqual(len(reviews), 2)
+        self.assertEqual(reviews[0].split("input_id=")[1], reviews[1].split("input_id=")[1])
+        self.assertEqual(len({line.split("trace=")[1].split()[0] for line in traces}), 2)
+        self.assertEqual(lab._trace_id.get(), "-")
+
+    async def test_trace_distinguishes_early_rejection_reasons(self):
+        with self.assertLogs(lab.logger, level="INFO") as captured:
+            await self.assert_abstention("objective_unsupported")
+            self.semantic_hits = [self.hit(self.cross)]
+            self.responses = [{"questions": []}, {"questions": [self.question("Q?", "invented")]}]
+            await self.assert_abstention("objective_unsupported")
+            await self.assert_abstention("objective_unverified")
+        logs = "\n".join(captured.output)
+        for reason in ("empty_retrieval", "no_generated_questions", "no_verified_quotes"):
+            self.assertIn("reason=" + reason, logs)
+
     async def test_empty_retrieval_abstains_without_question_generation(self):
         await self.assert_abstention("objective_unsupported")
         self.assertEqual(self.calls, [])
