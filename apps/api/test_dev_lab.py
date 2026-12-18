@@ -213,9 +213,11 @@ def test_objective_abstention_has_popup_error_contract(client, monkeypatch, tmp_
     (folder / "material.txt").write_text("Conceitos gerais de vetores.")
     monkeypatch.setattr(lab.llm_service, "GROQ_API_KEY", "test-key")
     async def sources(*args, **kwargs):
-        assert kwargs == {"objective_search": True}
+        assert kwargs == {"objective_search": True, "search_terms": []}
         return [{"source": "material.txt", "text": "Conceitos gerais de vetores."}]
     async def abstain(*args):
+        if args[-1] is lab.ObjectiveSearchPlan:
+            return lab.ObjectiveSearchPlan(terms=[])
         return lab.Generation(questions=[])
     monkeypatch.setattr(lab, "_sources", sources)
     monkeypatch.setattr(lab, "_structured", abstain)

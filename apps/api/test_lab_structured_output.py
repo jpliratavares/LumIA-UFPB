@@ -51,7 +51,7 @@ class StructuredOutputTest(unittest.IsolatedAsyncioTestCase):
             elif isinstance(node, list):
                 for v in node:
                     check(v)
-        for schema in [lab.Generation, lab.ObjectiveReview, lab.Turn]:
+        for schema in [lab.ObjectiveSearchPlan, lab.Generation, lab.ObjectiveReview, lab.Turn]:
             check(lab._strict_json_schema(schema))
 
     async def test_truncated_output_retries_with_larger_completion_budget(self):

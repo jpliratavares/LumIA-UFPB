@@ -26,6 +26,9 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.cross = "O produto vetorial de dois vetores em três dimensões é perpendicular a ambos."
         self.responses = []
         self.calls = []
+        self.plan_calls = []
+        self.plan_terms = []
+        self.searched_queries = []
         self.chunks = []
         self.semantic_hits = []
         self.db = self.root / "_dev_lab" / "sessions.sqlite3"
@@ -38,9 +41,13 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
 
             def search(self, query, **kwargs):
                 assert kwargs["source_filter"] == {outer.source}
+                outer.searched_queries.append(query)
                 return outer.semantic_hits
 
         async def groq(client, messages, **kwargs):
+            if kwargs["response_format"]["json_schema"]["name"] == "ObjectiveSearchPlan":
+                self.plan_calls.append(json.loads(messages[-1]["content"]))
+                return json.dumps({"terms": self.plan_terms}, ensure_ascii=False)
             self.calls.append(json.loads(messages[-1]["content"]))
             return json.dumps(self.responses.pop(0), ensure_ascii=False)
 
@@ -72,9 +79,10 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.detail["code"], code)
         self.assertFalse(self.db.exists(), "Abstention must not create a lab session")
 
-    async def test_empty_retrieval_abstains_without_inference(self):
+    async def test_empty_retrieval_abstains_without_question_generation(self):
         await self.assert_abstention("objective_unsupported")
         self.assertEqual(self.calls, [])
+        self.assertEqual(len(self.plan_calls), 1)
 
     async def test_generation_abstains_for_unrelated_material(self):
         self.semantic_hits = [self.hit(self.generic)]
@@ -116,7 +124,7 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
             {"source": "VET-ebook.pdf", "text": self.generic},
         ])
         self.assertEqual(len(self.calls[1]["questions"]), 2)
-        self.assertEqual(session["protocol"], "experimental-v2")
+        self.assertEqual(session["protocol"], "experimental-v3")
         self.assertTrue(self.db.exists())
 
     async def test_supported_objective_with_no_aligned_questions_abstains(self):
@@ -126,6 +134,36 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
             {"objective_supported": True, "approved_question_indices": []},
         ]
         await self.assert_abstention("objective_unverified")
+
+    async def test_java_function_equivalence_retrieves_definition_beyond_first_2000_chars(self):
+        self.subject = "PROGRAMACAO_ORIENTADA_A_OBJETOS"
+        self.directory = self.root / "shared" / self.subject
+        self.directory.mkdir(parents=True)
+        (self.directory / "POO.pdf").write_bytes(b"test material")
+        self.source = f"{self.subject}/POO.pdf"
+        self.objective = "Entender o que é uma função"
+        self.plan_terms = ["método", "métodos", "função"]
+        definition = "Métodos Java executam operações definidas em uma classe e podem receber parâmetros."
+        self.chunks = [self.hit(("Conteúdo introdutório sem relação. " * 150) + definition)]
+        self.semantic_hits = [self.hit(self.generic)]
+        self.responses = [
+            {"questions": [self.question("Como um método em Java representa a operação solicitada?", definition)]},
+            {"objective_supported": True, "approved_question_indices": [1]},
+        ]
+        session = await self.create()
+        self.assertEqual(session["objective"], self.objective)
+        self.assertIn("método", session["objective_search_terms"])
+        self.assertIn("método", self.searched_queries[0])
+        self.assertIn(definition, self.calls[0]["sources"][0]["text"])
+        self.assertEqual(len(session["questions"]), 1)
+        self.assertEqual(self.calls[1]["subject"], self.subject)
+
+    def test_single_concept_accented_and_unaccented_search_are_equivalent(self):
+        chunks = [self.hit("A função recebe um argumento.")]
+        left = lab._objective_lexical_hits("entender o que é uma função", chunks, {self.source})
+        right = lab._objective_lexical_hits("entender o que é uma funcao", chunks, {self.source})
+        self.assertEqual(left, right)
+        self.assertEqual(len(left), 1)
 
 
 if __name__ == "__main__":
