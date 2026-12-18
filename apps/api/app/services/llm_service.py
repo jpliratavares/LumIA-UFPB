@@ -1,5 +1,6 @@
 """Serviço LLM com Groq assíncrono."""
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -314,28 +315,28 @@ async def _create_groq_completion(
     messages: list,
     temperature: float,
     max_tokens: int | None,
+    response_format: dict | None = None,
+    reasoning_effort: str | None = None,
 ):
-    if hasattr(client, "chat") and hasattr(client.chat.completions, "create"):
-        kwargs = {
-            "model": GROQ_MODEL,
-            "messages": messages,
-            "temperature": temperature,
-        }
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        return await client.chat.completions.create(**kwargs)
+    kwargs = {"model": GROQ_MODEL, "messages": messages, "temperature": temperature}
+    if max_tokens is not None:
+        kwargs["max_completion_tokens" if response_format is not None else "max_tokens"] = max_tokens
+    if response_format is not None:
+        kwargs["response_format"] = response_format
+    if reasoning_effort is not None:
+        kwargs["reasoning_effort"] = reasoning_effort
+    create = client.chat.completions.create
+    if inspect.iscoroutinefunction(create):
+        return await create(**kwargs)
+    result = await asyncio.to_thread(create, **kwargs)
+    return await result if inspect.isawaitable(result) else result
 
-    def _sync():
-        kwargs = {
-            "model": GROQ_MODEL,
-            "messages": messages,
-            "temperature": temperature,
-        }
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        return client.chat.completions.create(**kwargs)
 
-    return await asyncio.get_event_loop().run_in_executor(None, _sync)
+class GroqStructuredOutputError(ValueError):
+    """A completion ended before producing usable structured content."""
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
 
 
 async def _call_groq(
@@ -343,6 +344,9 @@ async def _call_groq(
     messages: list,
     temperature: float = 0.3,
     max_tokens: int | None = None,
+    *,
+    response_format: dict | None = None,
+    reasoning_effort: str | None = None,
 ) -> str:
     """Chama o Groq com retry transparente para 429."""
     for attempt in range(1, GROQ_RETRY_MAX_ATTEMPTS + 1):
@@ -352,7 +356,22 @@ async def _call_groq(
                 messages,
                 temperature=temperature,
                 max_tokens=max_tokens,
+                **({"response_format": response_format, "reasoning_effort": reasoning_effort}
+                   if response_format is not None else {}),
             )
+            if response_format is not None:
+                if not completion.choices:
+                    raise GroqStructuredOutputError("empty")
+                choice = completion.choices[0]
+                if getattr(choice, "finish_reason", None) == "length":
+                    raise GroqStructuredOutputError("length")
+                if (getattr(choice, "finish_reason", None) == "content_filter"
+                        or getattr(choice.message, "refusal", None)):
+                    raise GroqStructuredOutputError("refusal")
+                content = getattr(choice.message, "content", None)
+                if not isinstance(content, str) or not content.strip():
+                    raise GroqStructuredOutputError("empty")
+                return content.strip()
             return completion.choices[0].message.content.strip()
         except Exception as exc:
             if not _is_rate_limit_error(exc) or attempt >= GROQ_RETRY_MAX_ATTEMPTS:
