@@ -70,13 +70,22 @@ class StructuredOutputTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_schema_retries_and_preserves_review(self):
         self.responses = [
-            completion('{"objective_supported":"false","approved_question_indices":[]}'),
-            completion('{"objective_supported":false,"approved_question_indices":[]}'),
+            completion('{"objective_supported":"false","question_reviews":[]}'),
+            completion('{"objective_supported":false,"question_reviews":[]}'),
         ]
         result = await self.request(lab.ObjectiveReview)
         self.assertIs(result.objective_supported, False)
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.calls[0]["max_completion_tokens"], 2048)
+
+    async def test_review_requires_all_three_boolean_dimensions(self):
+        self.responses = [
+            completion('{"objective_supported":true,"question_reviews":[{"index":1,"semantic_relevance":true,"documentary_support":true}]}'),
+            completion('{"objective_supported":true,"question_reviews":[{"index":1,"semantic_relevance":true,"documentary_support":true,"pedagogical_scope":false}]}'),
+        ]
+        result = await self.request(lab.ObjectiveReview)
+        self.assertFalse(result.question_reviews[0].pedagogical_scope)
+        self.assertEqual(len(self.calls), 2)
 
     async def test_provider_json_validation_failure_retries(self):
         class BadJSON(Exception):

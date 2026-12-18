@@ -54,6 +54,7 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         for target, name, value in [
             (lab, "DATA_DIR", self.root), (lab, "DB_PATH", self.db),
             (lab.llm_service, "GROQ_API_KEY", "test-only"),
+            (lab.llm_service, "GROQ_MODEL", "openai/gpt-oss-20b"),
             (lab.llm_service, "_get_groq_client", lambda: object()),
             (lab.llm_service, "_call_groq", groq),
             (lab.rag_service, "_get_shared_store", lambda s: (Store(), {})),
@@ -68,6 +69,13 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
     def question(self, text, quote, source_index=1):
         return {"question": text, "objective": self.objective, "grounding_quote": quote,
                 "source_index": source_index, "intended_dok": 2}
+
+    def verdict(self, index, *, semantic=True, documentary=True, scope=True):
+        return {"index": index, "semantic_relevance": semantic,
+                "documentary_support": documentary, "pedagogical_scope": scope}
+
+    def review(self, *verdicts, supported=True):
+        return {"objective_supported": supported, "question_reviews": list(verdicts)}
 
     async def create(self):
         return await lab.create("developer.lumia", self.subject, self.objective, "live")
@@ -94,7 +102,7 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.semantic_hits = [self.hit(self.generic)]
         self.responses = [
             {"questions": [self.question("Qual é a norma de um vetor unitário?", self.generic)]},
-            {"objective_supported": False, "approved_question_indices": []},
+            self.review(self.verdict(1, semantic=False, scope=False), supported=False),
         ]
         await self.assert_abstention("objective_unsupported")
         self.assertEqual(len(self.calls), 2)
@@ -114,7 +122,7 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
                 self.question("Qual é a norma de um vetor unitário?", self.generic, 2),
                 self.question("Citação inexistente", "Invented reference"),
             ]},
-            {"objective_supported": True, "approved_question_indices": [1]},
+            self.review(self.verdict(1), self.verdict(2, semantic=False, scope=False)),
         ]
         session = await self.create()
         self.assertEqual(len(session["questions"]), 1)
@@ -124,14 +132,16 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
             {"source": "VET-ebook.pdf", "text": self.generic},
         ])
         self.assertEqual(len(self.calls[1]["questions"]), 2)
-        self.assertEqual(session["protocol"], "experimental-v3")
+        self.assertEqual(session["protocol"], "experimental-v4")
+        self.assertEqual(set(self.calls[1]["questions"][0]),
+                         {"index", "question", "source_index", "grounding_quote"})
         self.assertTrue(self.db.exists())
 
     async def test_supported_objective_with_no_aligned_questions_abstains(self):
         self.semantic_hits = [self.hit(self.cross)]
         self.responses = [
             {"questions": [self.question("Qual é a norma de um vetor unitário?", self.cross)]},
-            {"objective_supported": True, "approved_question_indices": []},
+            self.review(self.verdict(1, semantic=False, documentary=False, scope=False)),
         ]
         await self.assert_abstention("objective_unverified")
 
@@ -148,7 +158,7 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.semantic_hits = [self.hit(self.generic)]
         self.responses = [
             {"questions": [self.question("Como um método em Java representa a operação solicitada?", definition)]},
-            {"objective_supported": True, "approved_question_indices": [1]},
+            self.review(self.verdict(1)),
         ]
         session = await self.create()
         self.assertEqual(session["objective"], self.objective)
@@ -157,6 +167,40 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(definition, self.calls[0]["sources"][0]["text"])
         self.assertEqual(len(session["questions"]), 1)
         self.assertEqual(self.calls[1]["subject"], self.subject)
+
+    async def test_each_failed_dimension_blocks_a_candidate_even_with_literal_quote(self):
+        self.semantic_hits = [self.hit(self.cross)]
+        candidates = [self.question(text, self.cross) for text in (
+            "A pergunta aprovada", "A pergunta fora do tema", "A pergunta sem suporte substantivo",
+            "A pergunta fora do escopo pedagógico",
+        )]
+        self.responses = [
+            {"questions": candidates},
+            self.review(self.verdict(4, scope=False), self.verdict(2, semantic=False),
+                        self.verdict(1), self.verdict(3, documentary=False)),
+        ]
+        session = await self.create()
+        self.assertEqual([q["question"] for q in session["questions"]], [candidates[0]["question"]])
+
+    async def test_scope_rejection_alone_preserves_objective_supported_abstention(self):
+        self.semantic_hits = [self.hit(self.cross)]
+        self.responses = [
+            {"questions": [self.question("Compare o produto vetorial com o escalar.", self.cross)]},
+            self.review(self.verdict(1, scope=False)),
+        ]
+        await self.assert_abstention("objective_unverified")
+
+    async def test_invalid_review_coverage_is_technical_failure_not_abstention(self):
+        self.semantic_hits = [self.hit(self.cross)]
+        candidates = [self.question(text, self.cross) for text in ("Questão A", "Questão B")]
+        for verdicts in [(self.verdict(1),), (self.verdict(1), self.verdict(1)),
+                         (self.verdict(1), self.verdict(3))]:
+            with self.subTest(verdicts=verdicts):
+                self.responses = [{"questions": candidates}, self.review(*verdicts)]
+                with self.assertRaises(HTTPException) as ctx:
+                    await self.create()
+                self.assertEqual(ctx.exception.status_code, 502)
+                self.assertFalse(self.db.exists())
 
     def test_single_concept_accented_and_unaccented_search_are_equivalent(self):
         chunks = [self.hit("A função recebe um argumento.")]
