@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApi } from '../src/nuclo/client.ts';
+import { ApiError, createApi } from '../src/nuclo/client.ts';
 
 test('SIGAA login uses the authenticated username and subsequent calls send only JWT', async () => {
   let session = '';
@@ -25,6 +25,15 @@ test('API surfaces the backend error and rejects HTML returned by the SPA fallba
   await assert.rejects(denied.json('/analytics/dashboard'), /Acesso restrito/);
   const html = createApi(() => 'jwt', async () => new Response('<html/>', { headers: { 'Content-Type': 'text/html' } }));
   await assert.rejects(html.json('/subjects'), /JSON/);
+});
+
+test('API preserves structured objective abstention for the lab popup', async () => {
+  const api = createApi(() => 'jwt', async () => Response.json({
+    detail: { code: 'objective_unsupported', message: 'Referências insuficientes' },
+  }, { status: 422 }));
+  await assert.rejects(api.json('/api/dev-lab/sessions', {}), error =>
+    error instanceof ApiError && error.status === 422 && error.code === 'objective_unsupported' &&
+    error.message === 'Referências insuficientes');
 });
 
 test('discipline labels display spaces without changing the source name', async () => {

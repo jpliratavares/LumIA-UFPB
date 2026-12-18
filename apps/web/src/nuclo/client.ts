@@ -1,3 +1,14 @@
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export function createApi(token: () => string | null, fetcher: typeof fetch = fetch) {
   async function request(path: string, init: RequestInit = {}, authenticated = true) {
     const headers = new Headers(init.headers);
@@ -6,7 +17,12 @@ export function createApi(token: () => string | null, fetcher: typeof fetch = fe
     const response = await fetcher(path, { ...init, headers });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
-      throw new Error(typeof body?.detail === 'string' ? body.detail : 'Falha na requisição (' + response.status + ')');
+      const detail = body?.detail;
+      throw new ApiError(
+        typeof detail === 'string' ? detail : typeof detail?.message === 'string' ? detail.message : 'Falha na requisição (' + response.status + ')',
+        response.status,
+        typeof detail?.code === 'string' ? detail.code : undefined,
+      );
     }
     return response;
   }

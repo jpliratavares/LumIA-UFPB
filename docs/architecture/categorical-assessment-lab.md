@@ -20,6 +20,7 @@ The lab writes its sessions exclusively to `DATA_DIR/_dev_lab/sessions.sqlite3`;
 
 ## Prototype workflow
 - Generate suggested initial questions from retrieved material and optional learning objective; display source and intended DOK candidate.
+- With an explicit live learning objective (protocol experimental-v2), retrieved semantic passages are supplemented by lexical objective-phrase hits from the same shared index. The generator must abstain if objective-specific support is absent. Each candidate needs a literal source quote; a separate model review rejects questions and adjacent concepts not directly aligned with the objective. If no question passes, the API returns a structured 422 and the UI displays a dialog without creating a session. This means insufficient retrieved evidence, not proof that the topic is absent from the entire corpus. The independent review consumes an extra inference call on successful candidate generation and is itself experimental, not a validated pedagogical measure.
 - Select a suggestion or open free chat; selection is not student-authored evidence.
 - Student-driven dialogue; model proposes adaptive probing, corrections and possible topic closure.
 - Record independent gap/reach observations with exact student quote, raw turns and engagement events separately from intended DOK.

@@ -1,8 +1,8 @@
-import { createApi } from './client';
+import { ApiError, createApi } from './client';
 import './dev-lab.css';
 
 type Mode = 'demo' | 'live';
-type Question = { id: string; question: string; objective: string; source: string; source_excerpt: string; intended_dok: number | null; rationale: string };
+type Question = { id: string; question: string; objective: string; source: string; source_excerpt: string; intended_dok: number | null; rationale: string; grounding_quote?: string };
 type Evidence = { kind: 'gap' | 'reach'; quote: string; observation: string; episode: number; status: string };
 type Event = { kind: string; at: number; episode: number; value?: string };
 type LabSession = {
@@ -47,6 +47,7 @@ export async function mountDevLab(root: Element, logout: () => void) {
   let objective = '';
   let draft = '';
   let error = '';
+  let objectiveNotice: { message: string; code: string } | null = null;
   let busy = false;
   async function refreshSaved() {
     try { saved = await api.json<Saved[]>(endpoint + '/sessions'); }
@@ -66,9 +67,14 @@ export async function mountDevLab(root: Element, logout: () => void) {
   }
   async function run(operation: () => Promise<LabSession>) {
     if (busy) return;
-    busy = true; error = ''; draw();
+    busy = true; error = ''; objectiveNotice = null; draw();
     try { session = await operation(); await refreshSaved(); }
-    catch (e) { error = e instanceof Error ? e.message : String(e); }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 422 &&
+          (e.code === 'objective_unsupported' || e.code === 'objective_unverified')) {
+        objectiveNotice = { code: e.code, message: e.message };
+      } else error = e instanceof Error ? e.message : String(e);
+    }
     finally { busy = false; draw(); }
   }
   function send(text = draft.trim()) {
@@ -148,6 +154,7 @@ export async function mountDevLab(root: Element, logout: () => void) {
   function suggestions(s: LabSession) {
     const panel = append(el('section', undefined, 'lab-card'), el('h2', 'Como você prefere começar?'),
       el('p', 'Selecione uma sugestão para iniciar ou formule sua própria dúvida.'));
+    if (s.objective.trim()) panel.append(el('p', 'Objetivo: ' + s.objective, 'lab-muted'));
     for (const q of s.questions) {
       const b = action(q.question, () => post('/select', { question_id: q.id }));
       b.classList.add('lab-question');
@@ -201,6 +208,7 @@ export async function mountDevLab(root: Element, logout: () => void) {
     panel.append(el('h3', 'DOK pretendido'), el('p', q?.intended_dok ? 'DOK ' + q.intended_dok + ' · não validado' : 'Não definido'));
     if (q) {
       const details = append(el('details'), el('summary', 'Material e fundamentação'), el('p', q.source), el('blockquote', q.source_excerpt), el('p', q.rationale));
+      if (q.grounding_quote) details.append(el('h3', 'Referência de fundamentação'), el('blockquote', q.grounding_quote));
       panel.append(details);
     }
     for (const [kind, label] of [['gap', 'Lacunas / correções'], ['reach', 'Alcance cognitivo']] as const) {
@@ -230,7 +238,28 @@ export async function mountDevLab(root: Element, logout: () => void) {
       screen.append(append(el('div', undefined, 'lab-layout'), s.selected === null ? suggestions(s) : conversation(s), evidencePanel(s)));
     }
     if (busy) for (const b of screen.querySelectorAll('button')) if (b.textContent !== 'Sair') b.disabled = true;
+    let modal: HTMLDialogElement | null = null;
+    if (objectiveNotice) {
+      const notice = objectiveNotice;
+      modal = el('dialog', undefined, 'lab-objective-dialog');
+      const title = el('h2', notice.code === 'objective_unsupported' ? 'Objetivo sem referência suficiente' : 'Perguntas não validadas');
+      title.id = 'lab-objective-dialog-title';
+      const message = el('p', notice.message);
+      message.id = 'lab-objective-dialog-message';
+      modal.setAttribute('aria-labelledby', title.id);
+      modal.setAttribute('aria-describedby', message.id);
+      const dialog = modal;
+      dialog.append(title, el('strong', 'Objetivo: ' + objective.trim()), message,
+        el('p', 'Você pode revisar o objetivo ou selecionar outra disciplina. Nenhuma pergunta foi oferecida.'),
+        action('Revisar objetivo', () => dialog.close(), true));
+      dialog.addEventListener('close', () => {
+        objectiveNotice = null;
+        root.querySelector<HTMLTextAreaElement>('#lab-objective')?.focus();
+      });
+      screen.append(dialog);
+    }
     root.replaceChildren(screen);
+    modal?.showModal();
   }
   await refreshSaved(); draw();
 }

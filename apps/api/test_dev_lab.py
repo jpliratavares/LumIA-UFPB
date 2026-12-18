@@ -203,3 +203,26 @@ def test_dynamic_shared_corpus_is_scoped_and_calls_model_only_in_live_mode(clien
     material.unlink()
     assert client.get(PREFIX + "/capabilities", headers=dev).json()["live_subjects"] == [uploaded.name]
     assert client.get(key, headers=dev).status_code == 403
+
+
+def test_objective_abstention_has_popup_error_contract(client, monkeypatch, tmp_path):
+    dev = developer(client)
+    subject = "CALCULO_VETORIAL"
+    folder = tmp_path / "shared" / subject
+    folder.mkdir(parents=True)
+    (folder / "material.txt").write_text("Conceitos gerais de vetores.")
+    monkeypatch.setattr(lab.llm_service, "GROQ_API_KEY", "test-key")
+    async def sources(*args, **kwargs):
+        assert kwargs == {"objective_search": True}
+        return [{"source": "material.txt", "text": "Conceitos gerais de vetores."}]
+    async def abstain(*args):
+        return lab.Generation(questions=[])
+    monkeypatch.setattr(lab, "_sources", sources)
+    monkeypatch.setattr(lab, "_structured", abstain)
+    response = client.post(PREFIX + "/sessions", headers=dev, json={
+        "subject": subject, "objective": "Entender produto vetorial", "mode": "live",
+    })
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "objective_unsupported"
+    assert "referências suficientes" in response.json()["detail"]["message"]
+    assert not lab.DB_PATH.exists()
