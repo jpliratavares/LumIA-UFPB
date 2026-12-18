@@ -1,12 +1,12 @@
 {
   "dataset_id": "lumia_pedagogical_scope",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "split": "regression",
   "label_status": "developer_agreed_regression",
   "synthetic": true,
   "cases": [
     {
-      "case_id": "introductory_objective_accepts_definition_but_rejects_extra_comparison",
+      "case_id": "introductory_objective_rejects_extra_comparison",
       "subject": "PROGRAMACAO_ORIENTADA_A_OBJETOS",
       "objective": "Entender o que é uma função.",
       "contrast_group": "observed_function_method",
@@ -22,22 +22,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "definition",
-          "input": {
-            "question": "O que é uma função em programação?",
-            "objective": "Entender o que é uma função.",
-            "intended_dok": 1,
-            "source_index": 1,
-            "grounding_quote": "Em programação, uma função é um bloco reutilizável de instruções que realiza uma tarefa. Em Java, as operações desse tipo são declaradas como métodos de uma classe. Um método é uma função associada a uma classe ou a um objeto. Métodos podem receber argumentos e devolver resultados."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Definição direta do conceito solicitado."
-          }
-        },
         {
           "candidate_id": "comparison",
           "input": {
@@ -77,7 +61,7 @@
           "candidate_id": "comparison",
           "input": {
             "question": "O que é um método em programação orientada a objetos e como ele se relaciona com a definição de função no contexto de POO?",
-            "objective": "Entender o que é um método em POO e sua relação com o conceito de função.",
+            "objective": "Entender o que é uma função.",
             "intended_dok": 2,
             "source_index": 1,
             "grounding_quote": "Em programação, uma função é um bloco reutilizável de instruções que realiza uma tarefa. Em Java, as operações desse tipo são declaradas como métodos de uma classe. Um método é uma função associada a uma classe ou a um objeto. Métodos podem receber argumentos e devolver resultados."
@@ -87,6 +71,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A definição e a relação são explicitamente solicitadas e sustentadas pelo mesmo texto."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "introductory_objective_accepts_definition",
+      "subject": "PROGRAMACAO_ORIENTADA_A_OBJETOS",
+      "objective": "Entender o que é uma função.",
+      "contrast_group": null,
+      "tags": [
+        "observed_regression",
+        "comparison",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "fixture-escopo-pedagogico.txt",
+          "text": "Em programação, uma função é um bloco reutilizável de instruções que realiza uma tarefa. Em Java, as operações desse tipo são declaradas como métodos de uma classe. Um método é uma função associada a uma classe ou a um objeto. Métodos podem receber argumentos e devolver resultados."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "definition",
+          "input": {
+            "question": "O que é uma função em programação?",
+            "objective": "Entender o que é uma função.",
+            "intended_dok": 1,
+            "source_index": 1,
+            "grounding_quote": "Em programação, uma função é um bloco reutilizável de instruções que realiza uma tarefa. Em Java, as operações desse tipo são declaradas como métodos de uma classe. Um método é uma função associada a uma classe ou a um objeto. Métodos podem receber argumentos e devolver resultados."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Definição direta do conceito solicitado."
           }
         }
       ]

@@ -95,18 +95,27 @@ class Dataset(Record):
         groups = {c.contrast_group for c in self.cases if c.contrast_group}
         for group in groups:
             cases = [c for c in self.cases if c.contrast_group == group]
-            if any(c.subject != cases[0].subject or c.sources != cases[0].sources for c in cases):
+            if len(cases) != 2 or cases[0].objective == cases[1].objective:
+                raise ValueError(f"Contrast group {group!r} requires exactly two distinct objectives.")
+            first, second = cases
+            if first.subject != second.subject or first.sources != second.sources:
                 raise ValueError(f"Contrast group {group!r} must preserve subject and documentary evidence.")
-            by_question = {}
-            for case in cases:
-                for c in case.candidates:
-                    # Preserve the contrasted candidate's actual evidence and metadata;
-                    # only its learning objective may change between requests.
-                    key = (c.input.question, c.input.source_index, c.input.grounding_quote,
-                           c.input.intended_dok, c.input.rationale)
-                    by_question.setdefault(key, set()).add(c.candidate_id in case.expected_ids)
-            if len({c.objective for c in cases}) < 2 or not any(v == {True, False} for v in by_question.values()):
-                raise ValueError(f"Contrast group {group!r} must flip the expected decision on an identical question.")
+            # Equality includes count, order, IDs and the full candidate payload
+            # (including its generator-assigned objective). Only the top-level
+            # learning objective may vary in the request to the reviewer.
+            if [(c.candidate_id, c.input.model_dump()) for c in first.candidates] != [
+                (c.candidate_id, c.input.model_dump()) for c in second.candidates
+            ]:
+                raise ValueError(f"Contrast group {group!r} must preserve the complete ordered candidate set.")
+            if not first.expected_objective_supported or not second.expected_objective_supported:
+                raise ValueError(f"Contrast group {group!r} must have documentary coverage of both objectives.")
+            for a, b in zip(first.candidates, second.candidates):
+                if (a.expected.semantic_relevance, a.expected.documentary_support) != (
+                    b.expected.semantic_relevance, b.expected.documentary_support
+                ):
+                    raise ValueError(f"Contrast group {group!r} may vary only the expected pedagogical-scope criterion.")
+            if first.expected_ids == second.expected_ids:
+                raise ValueError(f"Contrast group {group!r} must flip at least one expected decision.")
         return self
 
 

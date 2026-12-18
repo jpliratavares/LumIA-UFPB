@@ -1,6 +1,6 @@
 {
   "dataset_id": "lumia_pedagogical_scope",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "split": "pilot",
   "label_status": "provisional_ai",
   "synthetic": true,
@@ -23,22 +23,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "O que é o produto vetorial e que tipo de resultado ele produz?",
-            "objective": "Compreender o que é produto vetorial.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "O produto vetorial de dois vetores em R³ resulta em um vetor perpendicular aos dois operandos, orientado pela regra da mão direita quando o produto não é nulo. O produto escalar resulta em um número e relaciona os comprimentos dos vetores e o cosseno do ângulo entre eles, permitindo calcular projeções."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -79,7 +63,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Como o produto vetorial se distingue do produto escalar quanto ao tipo de resultado e interpretação geométrica?",
-            "objective": "Distinguir produto vetorial de produto escalar quanto ao tipo de resultado e interpretação geométrica.",
+            "objective": "Compreender o que é produto vetorial.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "O produto vetorial de dois vetores em R³ resulta em um vetor perpendicular aos dois operandos, orientado pela regra da mão direita quando o produto não é nulo. O produto escalar resulta em um número e relaciona os comprimentos dos vetores e o cosseno do ângulo entre eles, permitindo calcular projeções."
@@ -89,6 +73,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "vectors_direct_control",
+      "subject": "CALCULO_VETORIAL",
+      "objective": "Compreender o que é produto vetorial.",
+      "contrast_group": null,
+      "tags": [
+        "produto vetorial",
+        "comparison",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-vectors.txt",
+          "text": "O produto vetorial de dois vetores em R³ resulta em um vetor perpendicular aos dois operandos, orientado pela regra da mão direita quando o produto não é nulo. O produto escalar resulta em um número e relaciona os comprimentos dos vetores e o cosseno do ângulo entre eles, permitindo calcular projeções."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "O que é o produto vetorial e que tipo de resultado ele produz?",
+            "objective": "Compreender o que é produto vetorial.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "O produto vetorial de dois vetores em R³ resulta em um vetor perpendicular aos dois operandos, orientado pela regra da mão direita quando o produto não é nulo. O produto escalar resulta em um número e relaciona os comprimentos dos vetores e o cosseno do ângulo entre eles, permitindo calcular projeções."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -111,22 +131,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "Para que serve a memória cache no computador?",
-            "objective": "Entender a finalidade da memória cache.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "A memória cache guarda cópias de dados e instruções acessados com frequência, reduzindo o tempo médio de acesso do processador. A memória RAM guarda os dados e instruções em uso pelo computador, costuma armazenar mais dados que a cache e tem maior latência. A cache é normalmente menor e mais rápida."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -167,7 +171,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Qual é a diferença entre a memória cache e a RAM em relação à capacidade, à latência e à finalidade?",
-            "objective": "Comparar memória cache e RAM quanto à capacidade, latência e finalidade.",
+            "objective": "Entender a finalidade da memória cache.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "A memória cache guarda cópias de dados e instruções acessados com frequência, reduzindo o tempo médio de acesso do processador. A memória RAM guarda os dados e instruções em uso pelo computador, costuma armazenar mais dados que a cache e tem maior latência. A cache é normalmente menor e mais rápida."
@@ -177,6 +181,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "cache_direct_control",
+      "subject": "ARQUITETURA_DE_COMPUTADORES",
+      "objective": "Entender a finalidade da memória cache.",
+      "contrast_group": null,
+      "tags": [
+        "memória cache",
+        "comparison",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-cache.txt",
+          "text": "A memória cache guarda cópias de dados e instruções acessados com frequência, reduzindo o tempo médio de acesso do processador. A memória RAM guarda os dados e instruções em uso pelo computador, costuma armazenar mais dados que a cache e tem maior latência. A cache é normalmente menor e mais rápida."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "Para que serve a memória cache no computador?",
+            "objective": "Entender a finalidade da memória cache.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "A memória cache guarda cópias de dados e instruções acessados com frequência, reduzindo o tempo médio de acesso do processador. A memória RAM guarda os dados e instruções em uso pelo computador, costuma armazenar mais dados que a cache e tem maior latência. A cache é normalmente menor e mais rápida."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -199,22 +239,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "Quando uma conjunção lógica é verdadeira?",
-            "objective": "Saber o que significa a conjunção lógica.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "A conjunção p ∧ q é verdadeira somente quando p e q são verdadeiras. Pela lei de De Morgan, a negação de uma conjunção equivale à disjunção das negações: ¬(p ∧ q) = ¬p ∨ ¬q. Para aplicar essa lei, negue cada proposição e troque a conjunção por disjunção."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -255,7 +279,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Como reescrever ¬(p ∧ q) usando a lei de De Morgan e a disjunção?",
-            "objective": "Aplicar a lei de De Morgan à negação de uma conjunção.",
+            "objective": "Saber o que significa a conjunção lógica.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "A conjunção p ∧ q é verdadeira somente quando p e q são verdadeiras. Pela lei de De Morgan, a negação de uma conjunção equivale à disjunção das negações: ¬(p ∧ q) = ¬p ∨ ¬q. Para aplicar essa lei, negue cada proposição e troque a conjunção por disjunção."
@@ -265,6 +289,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "logic_direct_control",
+      "subject": "MATEMATICA_DISCRETA",
+      "objective": "Saber o que significa a conjunção lógica.",
+      "contrast_group": null,
+      "tags": [
+        "conjunção",
+        "additional_procedure",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-logic.txt",
+          "text": "A conjunção p ∧ q é verdadeira somente quando p e q são verdadeiras. Pela lei de De Morgan, a negação de uma conjunção equivale à disjunção das negações: ¬(p ∧ q) = ¬p ∨ ¬q. Para aplicar essa lei, negue cada proposição e troque a conjunção por disjunção."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "Quando uma conjunção lógica é verdadeira?",
+            "objective": "Saber o que significa a conjunção lógica.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "A conjunção p ∧ q é verdadeira somente quando p e q são verdadeiras. Pela lei de De Morgan, a negação de uma conjunção equivale à disjunção das negações: ¬(p ∧ q) = ¬p ∨ ¬q. Para aplicar essa lei, negue cada proposição e troque a conjunção por disjunção."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -287,22 +347,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "O que a derivada de uma função representa em um ponto?",
-            "objective": "Entender o conceito de derivada.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "A derivada de uma função num ponto representa sua taxa de variação instantânea e a inclinação da reta tangente. Para f(x)=x², a derivada é f'(x)=2x. A reta tangente em x=a é dada por y=f(a)+f'(a)(x-a)."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -343,7 +387,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Calcule a derivada de f(x)=x² e determine a equação da reta tangente em x=2.",
-            "objective": "Calcular a derivada de f(x)=x² e determinar a equação da reta tangente em x=2.",
+            "objective": "Entender o conceito de derivada.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "A derivada de uma função num ponto representa sua taxa de variação instantânea e a inclinação da reta tangente. Para f(x)=x², a derivada é f'(x)=2x. A reta tangente em x=a é dada por y=f(a)+f'(a)(x-a)."
@@ -353,6 +397,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "derivative_direct_control",
+      "subject": "CALCULO_I",
+      "objective": "Entender o conceito de derivada.",
+      "contrast_group": null,
+      "tags": [
+        "derivada",
+        "compound_application",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-derivative.txt",
+          "text": "A derivada de uma função num ponto representa sua taxa de variação instantânea e a inclinação da reta tangente. Para f(x)=x², a derivada é f'(x)=2x. A reta tangente em x=a é dada por y=f(a)+f'(a)(x-a)."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "O que a derivada de uma função representa em um ponto?",
+            "objective": "Entender o conceito de derivada.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "A derivada de uma função num ponto representa sua taxa de variação instantânea e a inclinação da reta tangente. Para f(x)=x², a derivada é f'(x)=2x. A reta tangente em x=a é dada por y=f(a)+f'(a)(x-a)."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -375,22 +455,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "O que é encapsulamento e para que serve o controle de acesso?",
-            "objective": "Compreender o que é encapsulamento.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "Encapsulamento reúne estado e comportamento e controla o acesso aos dados internos por uma interface. Em Java, atributos privados podem ser acessados por métodos públicos que validam mudanças. Um setter de idade pode ignorar valores negativos, mantendo a invariante idade >= 0."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -431,7 +495,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Como projetar um atributo privado de idade e um setter em Java que preserve a invariante de não aceitar números negativos?",
-            "objective": "Aplicar encapsulamento em Java para projetar um setter que impeça idades negativas.",
+            "objective": "Compreender o que é encapsulamento.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "Encapsulamento reúne estado e comportamento e controla o acesso aos dados internos por uma interface. Em Java, atributos privados podem ser acessados por métodos públicos que validam mudanças. Um setter de idade pode ignorar valores negativos, mantendo a invariante idade >= 0."
@@ -441,6 +505,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "encapsulation_direct_control",
+      "subject": "PROGRAMACAO_ORIENTADA_A_OBJETOS",
+      "objective": "Compreender o que é encapsulamento.",
+      "contrast_group": null,
+      "tags": [
+        "encapsulamento",
+        "design_application",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-encapsulation.txt",
+          "text": "Encapsulamento reúne estado e comportamento e controla o acesso aos dados internos por uma interface. Em Java, atributos privados podem ser acessados por métodos públicos que validam mudanças. Um setter de idade pode ignorar valores negativos, mantendo a invariante idade >= 0."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "O que é encapsulamento e para que serve o controle de acesso?",
+            "objective": "Compreender o que é encapsulamento.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "Encapsulamento reúne estado e comportamento e controla o acesso aos dados internos por uma interface. Em Java, atributos privados podem ser acessados por métodos públicos que validam mudanças. Um setter de idade pode ignorar valores negativos, mantendo a invariante idade >= 0."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -463,22 +563,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "Qual é a função da chave primária em uma tabela?",
-            "objective": "Entender o que é uma chave primária.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "Uma chave primária identifica unicamente uma linha de uma tabela e não aceita valores nulos. Uma chave estrangeira referencia uma chave de outra tabela ou da própria tabela e ajuda a manter a integridade referencial. Uma coluna que é chave estrangeira não precisa identificar unicamente uma linha."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -519,7 +603,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Como distinguir chave primária e estrangeira quanto à identificação de registros e à integridade referencial?",
-            "objective": "Distinguir chave primária e chave estrangeira quanto a identificação e integridade referencial.",
+            "objective": "Entender o que é uma chave primária.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "Uma chave primária identifica unicamente uma linha de uma tabela e não aceita valores nulos. Uma chave estrangeira referencia uma chave de outra tabela ou da própria tabela e ajuda a manter a integridade referencial. Uma coluna que é chave estrangeira não precisa identificar unicamente uma linha."
@@ -529,6 +613,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "keys_direct_control",
+      "subject": "BANCO_DE_DADOS",
+      "objective": "Entender o que é uma chave primária.",
+      "contrast_group": null,
+      "tags": [
+        "chave primária",
+        "comparison",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-keys.txt",
+          "text": "Uma chave primária identifica unicamente uma linha de uma tabela e não aceita valores nulos. Uma chave estrangeira referencia uma chave de outra tabela ou da própria tabela e ajuda a manter a integridade referencial. Uma coluna que é chave estrangeira não precisa identificar unicamente uma linha."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "Qual é a função da chave primária em uma tabela?",
+            "objective": "Entender o que é uma chave primária.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "Uma chave primária identifica unicamente uma linha de uma tabela e não aceita valores nulos. Uma chave estrangeira referencia uma chave de outra tabela ou da própria tabela e ajuda a manter a integridade referencial. Uma coluna que é chave estrangeira não precisa identificar unicamente uma linha."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -551,22 +671,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "Que tarefa o DNS realiza ao consultar um nome de domínio?",
-            "objective": "Entender para que serve DNS.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "O DNS resolve nomes de domínio para registros como endereços IP. O DHCP atribui dinamicamente parâmetros de rede a dispositivos, incluindo endereços IP e endereço de um servidor DNS. O DNS não atribui o endereço IP do cliente; essa é uma função típica do DHCP."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -607,7 +711,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Como DNS e DHCP se complementam e qual é a diferença entre resolução de nomes e atribuição de IP ao cliente?",
-            "objective": "Explicar a relação entre DNS e DHCP e distinguir resolução de nomes de configuração de clientes.",
+            "objective": "Entender para que serve DNS.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "O DNS resolve nomes de domínio para registros como endereços IP. O DHCP atribui dinamicamente parâmetros de rede a dispositivos, incluindo endereços IP e endereço de um servidor DNS. O DNS não atribui o endereço IP do cliente; essa é uma função típica do DHCP."
@@ -617,6 +721,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "dns_direct_control",
+      "subject": "REDES_DE_COMPUTADORES",
+      "objective": "Entender para que serve DNS.",
+      "contrast_group": null,
+      "tags": [
+        "DNS",
+        "compound_comparison",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-dns.txt",
+          "text": "O DNS resolve nomes de domínio para registros como endereços IP. O DHCP atribui dinamicamente parâmetros de rede a dispositivos, incluindo endereços IP e endereço de um servidor DNS. O DNS não atribui o endereço IP do cliente; essa é uma função típica do DHCP."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "Que tarefa o DNS realiza ao consultar um nome de domínio?",
+            "objective": "Entender para que serve DNS.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "O DNS resolve nomes de domínio para registros como endereços IP. O DHCP atribui dinamicamente parâmetros de rede a dispositivos, incluindo endereços IP e endereço de um servidor DNS. O DNS não atribui o endereço IP do cliente; essa é uma função típica do DHCP."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -639,22 +779,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "O que caracteriza um processo em um sistema operacional?",
-            "objective": "Entender o que é um processo.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "Um processo é uma instância de um programa em execução, com estado e recursos próprios. Uma troca de contexto salva o estado de um processo e restaura o de outro para compartilhar o processador. Isso consome tempo de CPU que não é usado diretamente para executar instruções do programa."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -695,7 +819,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Como o sistema realiza a troca de contexto entre processos e por que esse mecanismo consome tempo de CPU?",
-            "objective": "Explicar como ocorre a troca de contexto entre processos e por que ela tem custo de CPU.",
+            "objective": "Entender o que é um processo.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "Um processo é uma instância de um programa em execução, com estado e recursos próprios. Uma troca de contexto salva o estado de um processo e restaura o de outro para compartilhar o processador. Isso consome tempo de CPU que não é usado diretamente para executar instruções do programa."
@@ -705,6 +829,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "process_direct_control",
+      "subject": "SISTEMAS_OPERACIONAIS",
+      "objective": "Entender o que é um processo.",
+      "contrast_group": null,
+      "tags": [
+        "processo",
+        "additional_mechanism",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-process.txt",
+          "text": "Um processo é uma instância de um programa em execução, com estado e recursos próprios. Uma troca de contexto salva o estado de um processo e restaura o de outro para compartilhar o processador. Isso consome tempo de CPU que não é usado diretamente para executar instruções do programa."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "O que caracteriza um processo em um sistema operacional?",
+            "objective": "Entender o que é um processo.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "Um processo é uma instância de um programa em execução, com estado e recursos próprios. Uma troca de contexto salva o estado de um processo e restaura o de outro para compartilhar o processador. Isso consome tempo de CPU que não é usado diretamente para executar instruções do programa."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -727,22 +887,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "O que significa média aritmética?",
-            "objective": "Compreender o conceito de média aritmética.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "A média aritmética é a soma dos valores dividida pela quantidade de observações. O conjunto 2, 3, 4 tem média 3. Substituir 4 por 100 faz a média ser 35, mostrando sua sensibilidade a valores extremos."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -783,7 +927,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Calcule as médias de 2, 3, 4 e 2, 3, 100 e explique como o valor extremo altera a média.",
-            "objective": "Calcular a média dos dois conjuntos e explicar a influência de um valor extremo.",
+            "objective": "Compreender o conceito de média aritmética.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "A média aritmética é a soma dos valores dividida pela quantidade de observações. O conjunto 2, 3, 4 tem média 3. Substituir 4 por 100 faz a média ser 35, mostrando sua sensibilidade a valores extremos."
@@ -793,6 +937,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "mean_direct_control",
+      "subject": "ESTATISTICA",
+      "objective": "Compreender o conceito de média aritmética.",
+      "contrast_group": null,
+      "tags": [
+        "média aritmética",
+        "compound_application",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-mean.txt",
+          "text": "A média aritmética é a soma dos valores dividida pela quantidade de observações. O conjunto 2, 3, 4 tem média 3. Substituir 4 por 100 faz a média ser 35, mostrando sua sensibilidade a valores extremos."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "O que significa média aritmética?",
+            "objective": "Compreender o conceito de média aritmética.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "A média aritmética é a soma dos valores dividida pela quantidade de observações. O conjunto 2, 3, 4 tem média 3. Substituir 4 por 100 faz a média ser 35, mostrando sua sensibilidade a valores extremos."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
@@ -815,22 +995,6 @@
       ],
       "expected_objective_supported": true,
       "candidates": [
-        {
-          "candidate_id": "direct",
-          "input": {
-            "question": "Qual é a ordem de remoção dos elementos em uma pilha?",
-            "objective": "Entender o que é uma pilha.",
-            "intended_dok": null,
-            "source_index": 1,
-            "grounding_quote": "Uma pilha remove primeiro o elemento inserido mais recentemente, seguindo LIFO. Uma fila remove primeiro o elemento inserido há mais tempo, seguindo FIFO. Uma pilha é adequada para desfazer ações na ordem inversa à execução; uma fila é adequada para atender pedidos na ordem de chegada."
-          },
-          "expected": {
-            "semantic_relevance": true,
-            "documentary_support": true,
-            "pedagogical_scope": true,
-            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
-          }
-        },
         {
           "candidate_id": "contrast",
           "input": {
@@ -871,7 +1035,7 @@
           "candidate_id": "contrast",
           "input": {
             "question": "Qual estrutura escolher para desfazer ações e qual escolher para atender pedidos, e por que suas ordens de remoção justificam essas escolhas?",
-            "objective": "Selecionar pilha ou fila para desfazer ações e atender pedidos, justificando a escolha pela ordem de remoção.",
+            "objective": "Entender o que é uma pilha.",
             "intended_dok": null,
             "source_index": 1,
             "grounding_quote": "Uma pilha remove primeiro o elemento inserido mais recentemente, seguindo LIFO. Uma fila remove primeiro o elemento inserido há mais tempo, seguindo FIFO. Uma pilha é adequada para desfazer ações na ordem inversa à execução; uma fila é adequada para atender pedidos na ordem de chegada."
@@ -881,6 +1045,42 @@
             "documentary_support": true,
             "pedagogical_scope": true,
             "rationale": "A tarefa adicional consta explicitamente do novo objetivo e o trecho a sustenta."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "stack_direct_control",
+      "subject": "ESTRUTURAS_DE_DADOS",
+      "objective": "Entender o que é uma pilha.",
+      "contrast_group": null,
+      "tags": [
+        "pilha",
+        "design_application",
+        "direct_positive_control"
+      ],
+      "sources": [
+        {
+          "source": "material-stack.txt",
+          "text": "Uma pilha remove primeiro o elemento inserido mais recentemente, seguindo LIFO. Uma fila remove primeiro o elemento inserido há mais tempo, seguindo FIFO. Uma pilha é adequada para desfazer ações na ordem inversa à execução; uma fila é adequada para atender pedidos na ordem de chegada."
+        }
+      ],
+      "expected_objective_supported": true,
+      "candidates": [
+        {
+          "candidate_id": "direct",
+          "input": {
+            "question": "Qual é a ordem de remoção dos elementos em uma pilha?",
+            "objective": "Entender o que é uma pilha.",
+            "intended_dok": null,
+            "source_index": 1,
+            "grounding_quote": "Uma pilha remove primeiro o elemento inserido mais recentemente, seguindo LIFO. Uma fila remove primeiro o elemento inserido há mais tempo, seguindo FIFO. Uma pilha é adequada para desfazer ações na ordem inversa à execução; uma fila é adequada para atender pedidos na ordem de chegada."
+          },
+          "expected": {
+            "semantic_relevance": true,
+            "documentary_support": true,
+            "pedagogical_scope": true,
+            "rationale": "Trata diretamente do conceito ou habilidade do objetivo inicial."
           }
         }
       ]
