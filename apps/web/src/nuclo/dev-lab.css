@@ -27,3 +27,9 @@
 .lab-objective-dialog h2{font-size:24px;margin:0 0 16px}.lab-objective-dialog p{line-height:1.5;margin:12px 0;overflow-wrap:anywhere}.lab-objective-dialog strong{display:block;overflow-wrap:anywhere}.lab-objective-dialog button{width:100%;margin-top:12px}
 @media(max-width:420px){.lab-mode-switch{grid-template-columns:1fr}}
 @media(max-width:760px){.lab-layout{grid-template-columns:1fr}.lab-card{padding:15px}.lab-header span{display:block}.lab-composer{align-items:stretch;flex-direction:column}.lab-bubble{max-width:100%}}
+
+.lab-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.lab-language{display:flex;align-items:center;gap:8px}
+.lab-language label{font-size:14px;font-weight:600}
+.lab-language select{border:1px solid #d4dfec;border-radius:10px;padding:10px;background:#fff;color:#235b95;font:inherit}
+@media(max-width:600px){.lab-header{align-items:flex-start;flex-wrap:wrap}.lab-header-actions{justify-content:flex-start}}

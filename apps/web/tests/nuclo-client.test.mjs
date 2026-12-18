@@ -126,3 +126,21 @@ test('Vite development proxy forwards every guided API operation with its method
     await new Promise(resolve => backend.close(resolve));
   }
 });
+
+test('developer lab language defaults to Portuguese, persists English and switches back', async () => {
+  const { labText, readLabLanguage, saveLabLanguage, LANGUAGE_KEY } = await import('../src/nuclo/dev-lab-locales.ts');
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  assert.equal(readLabLanguage(storage), 'pt-BR');
+  saveLabLanguage(storage, 'en');
+  assert.equal(values.get(LANGUAGE_KEY), 'en');
+  assert.equal(readLabLanguage(storage), 'en');
+  assert.equal(labText('en', 'setupTitle'), 'Categorical assessment');
+  assert.equal(labText('en', 'unsupportedTitle'), 'Objective lacks sufficient source support');
+  assert.equal(labText('en', 'gapSample'), 'The dot product is always zero.');
+  saveLabLanguage(storage, 'pt-BR');
+  assert.equal(readLabLanguage(storage), 'pt-BR');
+  assert.equal(labText('pt-BR', 'setupTitle'), 'Avaliação categorial');
+  storage.setItem(LANGUAGE_KEY, 'unknown');
+  assert.equal(readLabLanguage(storage), 'pt-BR');
+});
