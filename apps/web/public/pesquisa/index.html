@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Arquitetura e literatura · LumIA</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152f49;--blue:#214fbc;--line:#dae3ed;--teal:#046b63;scroll-padding-top:24px}
+body{margin:0;background:#f6f8fc;color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.bar,.layout{max-width:1160px;margin:auto;padding:0 28px}
+.bar,nav a,summary,.steps{display:flex;align-items:center;gap:14px}
+.bar{height:74px}.bar strong{font-size:24px;letter-spacing:-1px}.bar span{border-left:1px solid var(--line);padding-left:16px;color:#536982}
+button,input{font:inherit;color:inherit;border:1px solid #c9d6e6;border-radius:9px;background:white;padding:9px 14px}
+button{margin-left:auto;cursor:pointer;font-weight:600;font-size:14px}
+a{color:var(--blue);text-underline-offset:3px}
+.layout{display:grid;grid-template-columns:205px minmax(0,1fr);gap:52px;padding-block:44px}
+nav{position:sticky;top:24px;align-self:start}
+nav a{text-decoration:none;color:#405976;padding:11px;border-radius:9px;font-size:15px;font-weight:600}
+nav a[aria-current],nav a:hover,button:hover{color:var(--blue);background:#e5edff}
+nav small,summary small,.eyebrow{font:600 12px/1.6 monospace;letter-spacing:1px;color:var(--blue)}
+h1,h2,h3{line-height:1.16;letter-spacing:-.035em;margin:0 0 14px}
+h1{font-size:clamp(32px,4vw,48px);margin-top:10px}h2{font-size:28px}h3{font-size:20px}
+p{margin:8px 0 16px;color:#415875}section{margin-bottom:46px}
+.panel,details{background:white;border:1px solid var(--line);border-radius:14px;padding:22px}
+.steps{align-items:stretch;gap:0;counter-reset:step;margin-top:24px}
+.steps div{flex:1;padding:0 18px;border-left:1px solid var(--line)}
+.steps div:first-child{border:none;padding-left:0}.steps div:last-child{padding-right:0}
+.steps b:before{display:block;counter-increment:step;content:"0" counter(step);font:600 13px monospace;color:var(--blue);margin-bottom:10px}
+.steps p,details p{font-size:15px;margin-bottom:0}
+aside{border-left:3px solid var(--teal);background:#e6f5f2;padding:15px 20px;margin-top:18px;border-radius:0 10px 10px 0}
+aside b{color:var(--teal)}
+details{margin:9px 0;padding:0}summary{padding:15px 19px;font-weight:650;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary:after{content:"+";margin-left:auto;color:var(--blue);font-size:20px}
+details[open] summary:after{content:"−"}details[open] summary{background:#edf3ff;border-radius:14px 14px 0 0}
+details p{margin:12px 20px 16px}
+input{width:100%;margin:6px 0}output{font-size:14px;color:#536982}
+blockquote{margin:16px 0;border-left:3px solid var(--blue);padding-left:18px}
+.panel p:last-child{margin-bottom:0}.panel+.panel{margin-top:12px}
+:target{outline-offset:4px}details:target{border-color:var(--blue)}
+@media(max-width:850px){
+.layout{display:block;padding:20px 16px}.bar{padding:0 16px}.bar span,nav small{display:none}
+nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:22px}nav a{font-size:14px;padding:8px}
+.steps{display:block}.steps div,.steps div:first-child{padding:12px 0;border:none}.steps{padding:6px 18px}}
+@media print{nav,button,input,label,output,[hidden]{display:none}.layout{display:block;padding:12px}body{background:white;font-size:11pt}details,.panel{break-inside:avoid}section{margin-bottom:18px}}
+</style>
+</head>
+<body>
+<header><div class="bar"><strong>✦ LumIA</strong><span>Pesquisa · UFPB</span><button id="print" type="button">Imprimir / PDF</button></div></header>
+<div class="layout">
+<nav aria-label="Seções">
+<a href="#arquitetura"><small>01</small>Arquitetura</a>
+<a href="#criterios"><small>02</small>Critérios DOK</a>
+<a href="#exemplo"><small>03</small>Exemplo</a>
+<a href="#validacao"><small>04</small>Validação</a>
+<a href="#literatura"><small>05</small>Literatura</a>
+</nav>
+<main>
+<section id="arquitetura">
+<div class="eyebrow">CADERNO DE PESQUISA · 19 DEZ 2026</div>
+<h1>Arquitetura e literatura</h1>
+<p>Como distinguir a complexidade de uma atividade do raciocínio que um estudante demonstrou? A LumIA investiga essa pergunta em conversas guiadas por materiais da disciplina.</p>
+<div class="panel steps">
+<div><b>Objetivo e fontes</b><p>O laboratório recupera trechos da disciplina e gera perguntas com citações.</p></div>
+<div><b>Revisão da tarefa</b><p>O código confere a citação. A IA revisa a pertinência, o apoio documental e o escopo.</p></div>
+<div><b>Conversa</b><p>O laboratório registra indícios de dificuldade ou compreensão nas falas do estudante, sem atribuir nota.</p></div>
+</div>
+<aside><b>Experimento separado.</b> A IA interpreta cada critério e indica os trechos que sustentam a análise. O código verifica a origem e o texto literal. Só uma regra explícita e inequívoca pode determinar o nível. Sem regras, o nível fica em aberto.</aside>
+<p>Uma citação autêntica ainda pode ser irrelevante. A verificação literal não confirma a interpretação da IA. Os critérios abaixo são propostas para o experimento e não alteram o laboratório ao vivo.</p>
+</section>
+<section id="criterios">
+<h2>O que a tarefa exige?</h2>
+<p>Considere o enunciado, as instruções, o que já foi ensinado e a resposta mínima aceitável. Se houver uma solução válida sem determinada operação, ela é opcional. Quando faltar contexto para decidir, registre a incerteza.</p>
+<div class="panel">
+<b>Teste de necessidade</b>
+<p>“Qual é a definição de produto vetorial?” Se uma definição correta basta, C01 tem apoio. Para rejeitar a exigência de C07, registre por que essa resposta satisfaz a tarefa sem justificativa. Se a pergunta remete a instruções ausentes, faltam dados para decidir.</p>
+<p>Na análise da resposta, avalie apenas o que foi exigido. A ausência de justificativa em uma tarefa de definição não é uma lacuna do estudante.</p>
+</div>
+<p>Os 11 critérios são uma adaptação da LumIA para discussão. A <a href="#hess">tabela 2 e a matriz de Hess e colaboradores</a> orientam a análise. Nenhum item isolado determina um nível DOK.</p>
+<label for="search">Buscar por código, conceito ou exemplo</label>
+<input type="search" id="search" placeholder="Ex. C04, estratégia, Java">
+<output id="count" for="search" aria-live="polite"></output>
+<details id="c01"><summary><small>C01</small>Recuperação factual</summary>
+<p>É suficiente recuperar um fato, termo ou definição já estudado?</p>
+<p><b>Revisão.</b> Tratar “exclusivamente” como conclusão sobre a tarefa inteira. Pedir a definição de produto vetorial pode bastar. Pedir também que se explique a orientação do vetor muda a exigência.</p></details>
+<details id="c02"><summary><small>C02</small>Execução de rotina</summary>
+<p>A tarefa exige executar um procedimento conhecido com os passos já determinados?</p>
+<p><b>Limite.</b> A quantidade de operações não mede a profundidade. Executar um algoritmo indicado difere de escolher qual aplicar (C04).</p></details>
+<details id="c03"><summary><small>C03</small>Relação entre conceitos</summary>
+<p>É preciso explicar como dois conceitos se relacionam ou como um afeta o outro?</p>
+<p><b>Exemplo.</b> Em Java, explicar por que exibir um valor não o disponibiliza ao código chamador. Apenas nomear dois conceitos não demonstra a relação.</p></details>
+<details id="c04"><summary><small>C04</small>Seleção de procedimento</summary>
+<p>É necessário escolher entre procedimentos conhecidos com base nas condições da tarefa?</p>
+<p><b>Distinção.</b> Se o enunciado já fornece o método, a escolha foi feita pelo autor. Elaborar um plano novo é investigado em C06.</p></details>
+<details id="c05"><summary><small>C05</small>Interpretação de informações</summary>
+<p>É necessário converter uma tabela, um diagrama ou uma descrição em informação que orienta a resolução?</p>
+<p><b>Revisão.</b> Separar interpretação de escolha. É possível interpretar um gráfico e depois executar um procedimento já indicado. A leitura comum do enunciado não basta.</p></details>
+<details id="c06"><summary><small>C06</small>Planejamento estratégico</summary>
+<p>É preciso construir ou adaptar um plano de resolução sem uma sequência prescrita?</p>
+<p><b>Contexto.</b> Se a turma acabou de treinar uma receita idêntica, a tarefa pode ser rotineira. Sem histórico suficiente, mantenha essa distinção em aberto.</p></details>
+<details id="c07"><summary><small>C07</small>Justificativa com evidências</summary>
+<p>A resposta precisa defender uma conclusão ligando dados, exemplos ou princípios a uma decisão?</p>
+<p><b>Revisão.</b> Identificar qual conclusão e qual vínculo são exigidos. O verbo “justifique” sozinho não estabelece raciocínio estratégico.</p></details>
+<details id="c08"><summary><small>C08</small>Formulação e teste de hipóteses</summary>
+<p>O estudante deve propor uma hipótese? Deve definir como testá-la?</p>
+<p><b>Desdobramento proposto.</b> Registrar separadamente formulação e teste. Um roteiro pode fornecer a hipótese e pedir somente a execução de um teste conhecido.</p></details>
+<details id="c09"><summary><small>C09</small>Transferência de conhecimento</summary>
+<p>É necessário adaptar o conhecimento a condições diferentes das praticadas?</p>
+<p><b>Contexto.</b> Comparar com exemplos já ensinados. Trocar apenas os números de um exercício não estabelece transferência. A novidade depende da experiência da turma.</p></details>
+<details id="c10"><summary><small>C10</small>Integração de fontes</summary>
+<p>A conclusão exige combinar ou reconciliar informações de fontes distintas?</p>
+<p><b>Limite.</b> Contar documentos recuperados pela LumIA não mede o trabalho do estudante. Identificar a contribuição indispensável de cada fonte.</p></details>
+<details id="c11"><summary><small>C11</small>Investigação estendida</summary>
+<p>É necessário planejar, investigar e integrar resultados ao longo de etapas interdependentes?</p>
+<p><b>Limite.</b> Duração e número de mensagens não bastam. Avaliar o projeto completo antes de considerar DOK 4. Uma pergunta isolada pode representar apenas uma etapa.</p></details>
+<aside><b>Lacuna a testar.</b> Uma tarefa pode exigir avaliar uma solução, localizar um erro e revisar a conclusão. Verificar com avaliadores se C05 e C07 capturam esse trabalho ou se ele merece um critério próprio.</aside>
+</section>
+<section id="exemplo">
+<h2>Uma resposta, três leituras</h2>
+<div class="panel">
+<div class="eyebrow">EXEMPLO ILUSTRATIVO · JAVA</div>
+<blockquote>Um método <code>void</code> imprime 7. Outro retorna o inteiro 7. Qual chamada pode ser usada em uma soma? Explique por quê.</blockquote>
+<p><b>Estudante</b> — “A segunda, porque devolve 7 para quem chamou.”</p>
+<p><b>Demanda.</b> O enunciado exige relacionar o valor de retorno ao uso em uma expressão (C03). Não pede que o estudante planeje uma investigação.</p>
+<p><b>Atendimento.</b> A escolha e a explicação do retorno têm apoio na resposta. Se a rubrica exigir explicar também por que a chamada <code>void</code> não produz um valor, essa parte ainda precisa ser investigada.</p>
+<p><b>Assistência.</b> Sem os turnos anteriores, não sabemos se a IA forneceu a explicação. Registrar o apoio recebido separadamente.</p>
+</div>
+<h3 style="margin-top:24px">Como interpretar os três estados</h3>
+<p>Para o critério “explica que imprimir não fornece um valor à expressão”, compare estas respostas alternativas.</p>
+<div class="panel">
+<p><b>Favorável · supported</b><br>“O método é void. Ele exibe 7, mas a chamada não fornece um número para somar.”</p>
+<p><b>Contrária · contradicted</b><br>“Se apareceu 7 na tela, posso usar essa chamada void na soma.”</p>
+<p><b>Insuficiente · insufficient</b><br>“Eu usaria o segundo método.” A escolha não revela como o estudante interpreta o primeiro.</p>
+</div>
+<aside><b>Próxima pergunta.</b> O que aconteceria se você tentasse somar 1 ao resultado da primeira chamada? Registre a nova resposta e as pistas dadas. Preserve a observação inicial.</aside>
+</section>
+<section id="validacao">
+<h2>Como testar a proposta</h2>
+<p>Bloom descreve o processo cognitivo solicitado. O DOK de Webb ajuda a caracterizar a profundidade exigida. A combinação amplia a descrição da tarefa. O ganho de confiabilidade continua sendo uma hipótese.</p>
+<ol>
+<li>Definir a resposta mínima aceitável e os critérios essenciais antes de ler as respostas dos estudantes.</li>
+<li>Pedir a dois avaliadores independentes que anotem as mesmas tarefas e evidências. Registrar divergências e revisar critérios ambíguos.</li>
+<li>Comparar classificação direta e inferência por critérios nos mesmos casos reservados, com o mesmo modelo e contexto.</li>
+<li>Medir concordância, erros por nível, estabilidade entre execuções e proporção de abstenções. Revisar separadamente casos com assistência da IA.</li>
+</ol>
+<p>Ficam em aberto as regras de atendimento parcial, o efeito das pistas e a correspondência entre combinações de critérios e níveis DOK. Somar critérios favoráveis não resolve essas decisões.</p>
+</section>
+<section id="literatura">
+<h2>Literatura comentada</h2>
+<div class="panel" id="hess">
+<h3>Rigor cognitivo</h3>
+<a href="https://files.eric.ed.gov/fulltext/ED517804.pdf">Hess, Jones, Carlock e Walkup (2009) · Cognitive Rigor</a>
+<p>A tabela 2, na página 4, distingue rotinas, decisões, raciocínio estratégico e trabalho estendido. A matriz da página 8 cruza processos cognitivos e profundidade. Os exemplos de programação desta página são adaptações locais.</p>
+</div>
+<div class="panel">
+<h3>Avaliação baseada em evidências</h3>
+<a href="https://www.ets.org/research/policy_research_reports/publications/report/2003/hsgs.html">Mislevy, Almond e Lukas (2003) · A Brief Introduction to Evidence-Centered Design</a>
+<p>Orienta a ligação entre o que se pretende inferir, o que pode ser observado e a tarefa que permite essa observação. Os três estados de evidência são uma escolha experimental da LumIA.</p>
+</div>
+</section>
+</main>
+</div>
+<script>
+const search = document.querySelector('#search')
+const criteria = [...document.querySelectorAll('details')]
+const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+function filter() {
+  const term = normalize(search.value.trim())
+  for (const item of criteria) item.hidden = !normalize(item.textContent).includes(term)
+  const found = criteria.filter(item => !item.hidden).length
+  document.querySelector('#count').textContent = found ? found + ' de ' + criteria.length + ' critérios' : 'Nenhum resultado. Tente outro termo.'
+}
+search.addEventListener('input', filter)
+filter()
+function navigate() {
+  const target = document.getElementById(location.hash.slice(1)) || document.querySelector('section')
+  if (target.matches('details')) {
+    search.value = ''
+    filter()
+    target.open = true
+    target.scrollIntoView()
+  }
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === '#' + target.closest('section')?.id) link.setAttribute('aria-current','location')
+    else link.removeAttribute('aria-current')
+  }
+}
+window.addEventListener('hashchange', navigate)
+navigate()
+let previous
+window.addEventListener('beforeprint', () => {
+  previous = criteria.map(item => item.open)
+  for (const item of criteria) { item.hidden = false; item.open = true }
+})
+window.addEventListener('afterprint', () => {
+  criteria.forEach((item, i) => item.open = previous[i])
+  filter()
+})
+document.querySelector('#print').addEventListener('click', () => window.print())
+</script>
+</body>
+</html>

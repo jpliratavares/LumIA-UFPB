@@ -2,7 +2,7 @@ services:
   chromadb:
     image: chromadb/chroma:1.5.3
     ports:
-      - "8001:8000"
+      - "${LUMIA_BIND_ADDRESS:-127.0.0.1}:8001:8000"
     volumes:
       - chroma-data:/data
       - ./chroma.docker.yaml:/chroma/config.yaml:ro
@@ -17,7 +17,7 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     ports:
-      - "8000:8000"
+      - "${LUMIA_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     volumes:
       - ./apps/api:/app/apps/api
       - /app/apps/api/node_modules
@@ -26,6 +26,9 @@ services:
       - ./token_limits.json:/app/token_limits.json
     environment:
       - APP_ENV=development
+      - LUMIA_LAB_ENABLED=${LUMIA_LAB_ENABLED:-0}
+      - LUMIA_LAB_LOG_EVIDENCE=${LUMIA_LAB_LOG_EVIDENCE:-0}
+      - LUMIA_LAB_PASSWORD=${LUMIA_LAB_PASSWORD:-}
       - DATA_DIR=/app/data
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
@@ -52,7 +55,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     ports:
-      - "8080:8080"
+      - "${LUMIA_BIND_ADDRESS:-127.0.0.1}:8080:8080"
     volumes:
       - ./apps/web:/apps/web
       - /apps/web/node_modules

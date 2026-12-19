@@ -1,0 +1,13 @@
+{
+  "rubric_version": "illustrative-only-v0",
+  "target": "task",
+  "criteria": [
+    {"id": "direct_recall_only", "description": "A demanda central pode ser atendida somente pela recuperação direta de um conceito já definido?"},
+    {"id": "nonroutine_justification_required", "description": "A demanda central exige construir uma justificativa não rotineira, escolher e defender uma estratégia, além de executar uma definição conhecida?"}
+  ],
+  "sources": [
+    {"id": "question", "kind": "task", "text": "Qual é a definição de produto vetorial?"},
+    {"id": "material-1", "kind": "material", "text": "O produto vetorial de dois vetores no espaço tridimensional produz um vetor perpendicular a ambos."}
+  ],
+  "rules": []
+}

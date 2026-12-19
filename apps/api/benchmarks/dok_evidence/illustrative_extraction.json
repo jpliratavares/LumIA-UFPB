@@ -1,0 +1,19 @@
+{
+  "reviews": [
+    {
+      "criterion_id": "direct_recall_only",
+      "status": "supported",
+      "citations": [
+        {"source_id": "question", "quote": "Qual é a definição de produto vetorial?"},
+        {"source_id": "material-1", "quote": "O produto vetorial de dois vetores no espaço tridimensional produz um vetor perpendicular a ambos."}
+      ],
+      "rationale": "A pergunta solicita uma definição diretamente disponível no material."
+    },
+    {
+      "criterion_id": "nonroutine_justification_required",
+      "status": "contradicted",
+      "citations": [{"source_id": "question", "quote": "Qual é a definição de produto vetorial?"}],
+      "rationale": "A tarefa delimita explicitamente a demanda a uma definição, não a uma justificativa estratégica."
+    }
+  ]
+}

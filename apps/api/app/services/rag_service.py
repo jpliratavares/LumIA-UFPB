@@ -107,6 +107,9 @@ def _subject_dirs(base: Path, subject: str) -> list[Path]:
     seen = set()
     for candidate in _subject_folder_candidates(subject):
         path = base / candidate
+        if base == DATA_DIR / SHARED_DIR_NAME and (base.is_symlink() or path.is_symlink()
+                                                   or not path.resolve().is_relative_to(base.resolve())):
+            continue
         if path.is_dir() and path.resolve() not in seen:
             seen.add(path.resolve())
             result.append(path)
