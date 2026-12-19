@@ -9,10 +9,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.config import ALLOWED_ORIGINS
-from app.routes import chat, health, admin, admin_tokens, sigaa, analytics, benchmark, guided
+from app.routes import chat, health, admin, admin_tokens, sigaa, analytics, benchmark, guided, dev_lab
 from app.security import create_token, validate_path_component
 from app.schemas import SigaaLoginRequest, LoginResponse
-from app.services import learning_store
+from app.services import learning_store, dev_lab_auth
 from app.services.sigaa_login_service import run_sigaa_login
 from app.services.sigaa_login_service import _clean_arg as clean_sigaa_arg
 from app.services.token_service import _load_token_limits, _periodic_save
@@ -47,6 +47,7 @@ app.include_router(sigaa.router)
 app.include_router(analytics.router)
 app.include_router(benchmark.router)
 app.include_router(guided.router)
+app.include_router(dev_lab.router)
 
 
 @app.on_event("startup")
@@ -78,6 +79,10 @@ def sigaa_login(body: SigaaLoginRequest):
             status_code=400,
             detail="user_id deve corresponder ao usuario autenticado no SIGAA",
         )
+    # Reserved local developer identity: never forward these credentials to SIGAA.
+    if body.username.casefold() == dev_lab_auth.DEV_USER:
+        return LoginResponse(token=dev_lab_auth.login(body.password), user_id=dev_lab_auth.DEV_USER,
+                             user_name="Desenvolvedor LumIA", role="developer", subjects=[])
     # The SIGAA username is the authenticated identity used for storage and JWT claims.
     body.user_id = body.username
     body.url = clean_sigaa_arg(body.url) or "https://sigaa.ufpb.br"

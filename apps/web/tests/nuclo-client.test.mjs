@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApi } from '../src/nuclo/client.ts';
+import { ApiError, createApi } from '../src/nuclo/client.ts';
 
 test('SIGAA login uses the authenticated username and subsequent calls send only JWT', async () => {
   let session = '';
@@ -25,6 +25,15 @@ test('API surfaces the backend error and rejects HTML returned by the SPA fallba
   await assert.rejects(denied.json('/analytics/dashboard'), /Acesso restrito/);
   const html = createApi(() => 'jwt', async () => new Response('<html/>', { headers: { 'Content-Type': 'text/html' } }));
   await assert.rejects(html.json('/subjects'), /JSON/);
+});
+
+test('API preserves structured objective abstention for the lab popup', async () => {
+  const api = createApi(() => 'jwt', async () => Response.json({
+    detail: { code: 'objective_unsupported', message: 'Referências insuficientes' },
+  }, { status: 422 }));
+  await assert.rejects(api.json('/api/dev-lab/sessions', {}), error =>
+    error instanceof ApiError && error.status === 422 && error.code === 'objective_unsupported' &&
+    error.message === 'Referências insuficientes');
 });
 
 test('discipline labels display spaces without changing the source name', async () => {
@@ -116,4 +125,22 @@ test('Vite development proxy forwards every guided API operation with its method
     backend.closeAllConnections();
     await new Promise(resolve => backend.close(resolve));
   }
+});
+
+test('developer lab language defaults to Portuguese, persists English and switches back', async () => {
+  const { labText, readLabLanguage, saveLabLanguage, LANGUAGE_KEY } = await import('../src/nuclo/dev-lab-locales.ts');
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  assert.equal(readLabLanguage(storage), 'pt-BR');
+  saveLabLanguage(storage, 'en');
+  assert.equal(values.get(LANGUAGE_KEY), 'en');
+  assert.equal(readLabLanguage(storage), 'en');
+  assert.equal(labText('en', 'setupTitle'), 'Categorical assessment');
+  assert.equal(labText('en', 'unsupportedTitle'), 'Objective lacks sufficient source support');
+  assert.equal(labText('en', 'gapSample'), 'The dot product is always zero.');
+  saveLabLanguage(storage, 'pt-BR');
+  assert.equal(readLabLanguage(storage), 'pt-BR');
+  assert.equal(labText('pt-BR', 'setupTitle'), 'Avaliação categorial');
+  storage.setItem(LANGUAGE_KEY, 'unknown');
+  assert.equal(readLabLanguage(storage), 'pt-BR');
 });
