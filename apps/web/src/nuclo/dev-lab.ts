@@ -124,11 +124,15 @@ export async function mountDevLab(root: Element, logout: () => void) {
       root.querySelector<HTMLSelectElement>('#lab-language')?.focus();
     });
     const label = el('label', t('language')); label.htmlFor = picker.id;
+    const docs = el('a', language === 'en' ? 'Research docs (PT)' : 'Arquitetura e literatura', 'lab-button');
+    docs.href = '/pesquisa/index.html';
+    docs.target = '_blank';
+    docs.rel = 'noopener noreferrer';
     const exit = action(t('logout'), logout);
     exit.dataset.labLogout = 'true';
     return append(el('header', undefined, 'lab-header'),
       append(el('div'), el('strong', 'LumIA'), el('span', t('subtitle'))),
-      append(el('div', undefined, 'lab-header-actions'), append(el('div', undefined, 'lab-language'), label, picker), exit));
+      append(el('div', undefined, 'lab-header-actions'), docs, append(el('div', undefined, 'lab-language'), label, picker), exit));
   }
   function setup() {
     const modePicker = el('div', undefined, 'lab-mode-switch');
