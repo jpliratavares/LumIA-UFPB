@@ -1,0 +1,53 @@
+# Standalone backend. Use a dedicated Compose project, separate from local development.
+name: lumia-pilot
+services:
+  chromadb:
+    image: chromadb/chroma:1.5.9
+    restart: unless-stopped
+    environment:
+      ANONYMIZED_TELEMETRY: "false"
+      CONFIG_PATH: /chroma/config.yaml
+    volumes:
+      - vectors:/data
+      - ./chroma.docker.yaml:/chroma/config.yaml:ro
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on: [chromadb]
+    ports:
+      - "127.0.0.1:${LUMIA_API_PORT:-8100}:8000"
+    environment:
+      APP_ENV: production
+      DATA_DIR: /app/data
+      TOKEN_LIMITS_FILE: /app/data/token_limits.json
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+      USE_CHROMADB: "true"
+      ANONYMIZED_TELEMETRY: "false"
+      EMBEDDING_WORKERS: "1"
+      HF_HOME: /models
+      ALLOWED_ORIGINS: https://lumia.jplt.dev
+      SECRET_KEY: ${SECRET_KEY:?Generate a dedicated random secret}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set a dedicated administrator password}
+      ADMIN_UPLOADERS: ${ADMIN_UPLOADERS:-}
+      PROFESSOR_DEV_IDS: ""
+      LUMIA_LAB_ENABLED: "0"
+      LUMIA_LAB_LOG_EVIDENCE: "0"
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+    volumes:
+      - records:/app/data
+      - models:/models
+      - ./docs/articles:/app/docs/articles:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1:8000/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+volumes:
+  vectors:
+  records:
+  models:

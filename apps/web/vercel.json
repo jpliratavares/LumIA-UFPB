@@ -1,7 +1,65 @@
 {
   "buildCommand": "VITE_STATIC_PREVIEW=1 npm run build",
   "rewrites": [
-    { "source": "/docs", "destination": "/pesquisa/index.html" },
-    { "source": "/app", "destination": "/index.html" }
+    {
+      "source": "/docs",
+      "destination": "/pesquisa/index.html"
+    },
+    {
+      "source": "/app",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/disciplinas",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/conversas/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/materiais",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/nova-conversa",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sobre",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/analytics",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/suggestions",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/benchmark",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/backoffice",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sigaa-sync",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/chat/:path*",
+      "destination": "/index.html"
+    }
   ]
 }

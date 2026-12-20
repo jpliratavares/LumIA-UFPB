@@ -243,7 +243,7 @@ function loginScreen() {
         sessionStorage.setItem('user_name', session.user_name);
         sessionStorage.setItem('user_role', session.role);
         sessionStorage.setItem('subjects', JSON.stringify(session.subjects));
-        window.location.replace(session.role === 'developer' ? '/laboratorio' : (location.pathname === '/' || location.pathname === '/laboratorio' ? paths.inicio : location.pathname));
+        window.location.replace(session.role === 'developer' ? '/laboratorio' : (location.pathname === '/' || location.pathname === '/app' || location.pathname === '/laboratorio' ? paths.inicio : location.pathname));
       } catch (error) {
         feedback = error instanceof Error ? error.message : 'Não foi possível entrar.';
       } finally {
@@ -484,14 +484,14 @@ function app() {
 }
 
 const root = document.querySelector('#root')!;
-if (import.meta.env.VITE_STATIC_PREVIEW === '1') {
+if (import.meta.env.VITE_STATIC_PREVIEW === '1' && (!api.hostedPilot || location.pathname === '/')) {
   // A static deployment has no authentication endpoint. Never collect SIGAA credentials here.
   render(() => main({ className: 'login-page' }, section({ className: 'workspace-card login-card' },
     div({ className: 'brand-logo' }, '✦'), h1('LumIA'),
     p('Pesquisa em educação e inteligência artificial · UFPB'),
     p('Como identificar o que uma atividade exige e o que o estudante demonstrou? Conheça a arquitetura, os critérios e a literatura da pesquisa.'),
     a({ href: '/docs', className: 'primary-button' }, 'Arquitetura e literatura'),
-    p('O acesso ao SIGAA e ao chat está indisponível nesta prévia.'))), root);
+    api.hostedPilot ? a({ href: '/app' }, 'Acessar a LumIA') : p('O acesso ao SIGAA e ao chat está indisponível nesta prévia.'))), root);
 } else if (api.isConnected() && sessionStorage.getItem('user_role') === 'developer') {
   // UI is only mounted after backend capability validation; sessionStorage is not authorization.
   void import('./dev-lab').then(module => module.mountDevLab(root, logout));

@@ -1,0 +1,26 @@
+{
+    admin off
+}
+
+api.lumia.jplt.dev {
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+    }
+    handle /readyz {
+        reverse_proxy 127.0.0.1:8100
+    }
+    @pilot {
+        expression `"{$LUMIA_API_MODE:closed}" == "live"`
+        path /sigaa/login /subjects /subjects/* /chat /chat/* /chats /guided/* /analytics/* /api/user/token-info /api/sigaa/sync/status /preindex
+    }
+    handle @pilot {
+        request_body {
+            max_size 2MB
+        }
+        reverse_proxy 127.0.0.1:8100
+    }
+    handle {
+        respond 404
+    }
+}
