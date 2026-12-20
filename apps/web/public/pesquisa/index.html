@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://lumia.jplt.dev/docs">
+<link rel="icon" href="/prisma.svg" type="image/svg+xml">
 <title>Arquitetura e literatura · LumIA</title>
 <style>
 *{box-sizing:border-box}
@@ -12,7 +13,7 @@ body{margin:0;background:#f6f8fc;color:var(--ink);font:16px/1.6 system-ui,sans-s
 header{background:#fff;border-bottom:1px solid var(--line)}
 .bar,.layout{max-width:1160px;margin:auto;padding:0 28px}
 .bar,nav a,summary,.steps{display:flex;align-items:center;gap:14px}
-.bar{height:74px}.bar strong{font-size:24px;letter-spacing:-1px}.bar span{border-left:1px solid var(--line);padding-left:16px;color:#536982}
+.bar{height:74px}.bar img{display:block;width:clamp(106px,34vw,148px);height:auto;mix-blend-mode:multiply}.bar button{white-space:nowrap}@media(max-width:360px){.bar button{padding:8px;font-size:12px}}.bar span{border-left:1px solid var(--line);padding-left:16px;color:#536982}
 button,input{font:inherit;color:inherit;border:1px solid #c9d6e6;border-radius:9px;background:white;padding:9px 14px}
 button{margin-left:auto;cursor:pointer;font-weight:600;font-size:14px}
 a{color:var(--blue);text-underline-offset:3px}
@@ -48,7 +49,7 @@ nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:22px}nav a{font-si
 </style>
 </head>
 <body>
-<header><div class="bar"><strong>✦ LumIA</strong><span>Pesquisa · UFPB</span><button id="print" type="button">Imprimir / PDF</button></div></header>
+<header><div class="bar"><img src="/lumia.svg" width="658" height="218" alt="LumIA"><span>Pesquisa · UFPB</span><button id="print" type="button">Imprimir / PDF</button></div></header>
 <div class="layout">
 <nav aria-label="Seções">
 <a href="#arquitetura"><small>01</small>Arquitetura</a>

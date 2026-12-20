@@ -1,5 +1,5 @@
 {
-  "buildCommand": "mkdir -p dist && cp public/pesquisa/index.html dist/caderno.html",
+  "buildCommand": "mkdir -p dist && cp public/pesquisa/index.html dist/caderno.html && cp public/pesquisa/lumia.svg public/pesquisa/prisma.svg dist/",
   "outputDirectory": "dist",
   "redirects": [
     {
