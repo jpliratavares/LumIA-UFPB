@@ -5,76 +5,77 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://lumia.jplt.dev/docs">
 <link rel="icon" href="/prisma.svg" type="image/svg+xml">
-<title>Arquitetura e literatura · LumIA</title>
+<title>Documentação · LumIA</title>
 <style>
-*{box-sizing:border-box}
-:root{--ink:#152f49;--blue:#214fbc;--line:#dae3ed;--teal:#046b63;scroll-padding-top:24px}
-body{margin:0;background:#f6f8fc;color:var(--ink);font:16px/1.6 system-ui,sans-serif}
-header{background:#fff;border-bottom:1px solid var(--line)}
-.bar,.layout{max-width:1160px;margin:auto;padding:0 28px}
-.bar,nav a,summary,.steps{display:flex;align-items:center;gap:14px}
-.bar{height:74px}.bar img{display:block;width:clamp(106px,34vw,148px);height:auto;mix-blend-mode:multiply}.bar button{white-space:nowrap}@media(max-width:360px){.bar button{padding:8px;font-size:12px}}.bar span{border-left:1px solid var(--line);padding-left:16px;color:#536982}
-button,input{font:inherit;color:inherit;border:1px solid #c9d6e6;border-radius:9px;background:white;padding:9px 14px}
-button{margin-left:auto;cursor:pointer;font-weight:600;font-size:14px}
-a{color:var(--blue);text-underline-offset:3px}
-.layout{display:grid;grid-template-columns:205px minmax(0,1fr);gap:52px;padding-block:44px}
-nav{position:sticky;top:24px;align-self:start}
-nav a{text-decoration:none;color:#405976;padding:11px;border-radius:9px;font-size:15px;font-weight:600}
-nav a[aria-current],nav a:hover,button:hover{color:var(--blue);background:#e5edff}
-nav small,summary small,.eyebrow{font:600 12px/1.6 monospace;letter-spacing:1px;color:var(--blue)}
-h1,h2,h3{line-height:1.16;letter-spacing:-.035em;margin:0 0 14px}
-h1{font-size:clamp(32px,4vw,48px);margin-top:10px}h2{font-size:28px}h3{font-size:20px}
-p{margin:8px 0 16px;color:#415875}section{margin-bottom:46px}
-.panel,details{background:white;border:1px solid var(--line);border-radius:14px;padding:22px}
-.steps{align-items:stretch;gap:0;counter-reset:step;margin-top:24px}
-.steps div{flex:1;padding:0 18px;border-left:1px solid var(--line)}
-.steps div:first-child{border:none;padding-left:0}.steps div:last-child{padding-right:0}
-.steps b:before{display:block;counter-increment:step;content:"0" counter(step);font:600 13px monospace;color:var(--blue);margin-bottom:10px}
-.steps p,details p{font-size:15px;margin-bottom:0}
-aside{border-left:3px solid var(--teal);background:#e6f5f2;padding:15px 20px;margin-top:18px;border-radius:0 10px 10px 0}
-aside b{color:var(--teal)}
-details{margin:9px 0;padding:0}summary{padding:15px 19px;font-weight:650;cursor:pointer;list-style:none}
-summary::-webkit-details-marker{display:none}summary:after{content:"+";margin-left:auto;color:var(--blue);font-size:20px}
-details[open] summary:after{content:"−"}details[open] summary{background:#edf3ff;border-radius:14px 14px 0 0}
-details p{margin:12px 20px 16px}
-input{width:100%;margin:6px 0}output{font-size:14px;color:#536982}
-blockquote{margin:16px 0;border-left:3px solid var(--blue);padding-left:18px}
-.panel p:last-child{margin-bottom:0}.panel+.panel{margin-top:12px}
-:target{outline-offset:4px}details:target{border-color:var(--blue)}
-@media(max-width:850px){
-.layout{display:block;padding:20px 16px}.bar{padding:0 16px}.bar span,nav small{display:none}
-nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:22px}nav a{font-size:14px;padding:8px}
-.steps{display:block}.steps div,.steps div:first-child{padding:12px 0;border:none}.steps{padding:6px 18px}}
-@media print{nav,button,input,label,output,[hidden]{display:none}.layout{display:block;padding:12px}body{background:white;font-size:11pt}details,.panel{break-inside:avoid}section{margin-bottom:18px}}
-</style>
-</head>
-<body>
-<header><div class="bar"><img src="/lumia.svg" width="658" height="218" alt="LumIA"><span>Pesquisa · UFPB</span><button id="print" type="button">Imprimir / PDF</button></div></header>
-<div class="layout">
-<nav aria-label="Seções">
-<a href="#arquitetura"><small>01</small>Arquitetura</a>
-<a href="#criterios"><small>02</small>Critérios DOK</a>
-<a href="#exemplo"><small>03</small>Exemplo</a>
-<a href="#validacao"><small>04</small>Validação</a>
-<a href="#literatura"><small>05</small>Literatura</a>
-<a href="https://github.com/jpliratavares/LumIA-UFPB" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-</nav>
-<main>
-<section id="arquitetura">
-<div class="eyebrow">CADERNO DE PESQUISA · 19 DEZ 2026</div>
-<h1>Arquitetura e literatura</h1>
-<p>Como distinguir a complexidade de uma atividade do raciocínio que um estudante demonstrou? A LumIA investiga essa pergunta em conversas guiadas por materiais da disciplina.</p>
+:root{color-scheme:dark;--bg:#0b0e13;--surface:#11161e;--line:#242d3a;--fg:#f1f5fc;--soft:#bbc6d6;--blue:#80b4ff;--teal:#65dbc7;scroll-padding-top:90px}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--fg);font:16px/1.7 system-ui,sans-serif;margin:0}a{color:var(--blue);text-underline-offset:4px}a:hover{color:var(--teal)}button,input{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}button,summary{cursor:pointer}button:hover{border-color:var(--blue)}[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px solid var(--line)}.bar,.layout{max-width:1440px;margin:auto;padding:0 3%}.bar,.brand,.tabs,.actions,summary{display:flex;align-items:center;gap:12px}.bar{height:66px;justify-content:space-between;font-size:14px}.brand{font-size:21px;font-weight:750;letter-spacing:-.8px}.brand img{border-radius:7px}.bar a,.actions a,nav a{text-decoration:none;color:var(--soft)}.brand a{color:white}.tabs{background:var(--bg);border:1px solid var(--line);padding:4px;border-radius:13px;gap:2px}.tabs a,.actions a{padding:5px 13px;border-radius:8px;font-weight:600}.tabs a:hover,nav a:hover{color:white;background:#192538}.tabs a.sel,.actions a.primary{background:#2761d4;color:white}.actions a.primary:hover{background:#174eb9}
+.layout{display:grid;grid-template-columns:260px minmax(0,800px);gap:clamp(34px,5vw,82px)}nav{position:sticky;top:67px;height:calc(100vh - 68px);padding:28px 20px 50px 0;border-right:1px solid var(--line);overflow:auto;scrollbar-width:thin}nav details{margin:19px 0}nav summary{font-weight:650;font-size:14px;padding:6px 0}nav a{display:block;margin-left:9px;padding:6px 14px;font-size:14px;border-left:1px solid #303948}nav a[aria-current]{background:#132849;color:#91bcff;border-left:2px solid #599cff;border-radius:0 7px 7px 0}summary{list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:"+";margin-left:auto;color:var(--blue)}details[open]>summary:after{content:"−"}input{width:100%;font-size:14px}main{padding-bottom:55vh;min-width:0}section{padding:42px 0;border-bottom:1px solid var(--line);scroll-margin-top:-15px}h1,h2,h3{line-height:1.19;letter-spacing:-.035em;margin:0 0 16px}h1{font-size:clamp(34px,4vw,50px);margin-top:14px}h1 span,aside b,dt{color:var(--teal)}h2{font-size:clamp(26px,3vw,33px)}h3{margin:28px 0 8px;font-size:20px}p,li,dd,blockquote,output{color:var(--soft)}p{margin:10px 0 16px}p:last-child{margin-bottom:0}li{padding-left:4px;margin:9px 0}li::marker{color:var(--blue)}b{color:var(--fg)}.lead{font-size:18px;max-width:64ch}.eyebrow,small{color:var(--blue);font:600 12px/1.6 monospace;letter-spacing:1px}.actions{margin-top:24px;flex-wrap:wrap;font-size:14px}.actions a{padding:9px 15px;border:1px solid var(--line)}.panel,.flow,main details,pre{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin:14px 0}.panel h3{margin-top:10px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;font-size:15px}.steps b{color:var(--blue)}main details{padding:0;margin:9px 0}main summary{font-weight:600;padding:13px 18px}main details p{margin:0 18px 16px}main details:target{border-color:var(--blue)}aside,blockquote{background:#102325;border-left:3px solid var(--teal);margin:20px 0;padding:14px 19px;border-radius:0 8px 8px 0}dl{margin:18px 0}dt{font-weight:600}dd{margin:2px 0 14px}code{color:#abd0ff;background:#1a2432;padding:2px 5px;border-radius:5px;font-size:.9em}pre{white-space:pre-wrap}pre code{background:none;padding:0}main{overflow-wrap:anywhere}output{font-size:14px}#menu{display:none}
+@media(max-width:850px){.layout{display:block;padding:0 5%}.bar{height:60px}.tabs{display:none}#menu{display:block}nav{display:none;position:fixed;inset:60px 0 0;background:var(--bg);z-index:3;height:auto;padding:20px}nav.show{display:block}.steps{grid-template-columns:1fr}.bar button{font-size:12px;padding:7px}.brand{gap:7px}.actions{gap:7px}.actions a{padding:8px}section{padding:32px 0}h1{font-size:33px}}
+@media print{header,nav,.actions,input,output,label{display:none!important}.layout{display:block}*{color:black!important;background:white!important}body{font-size:11pt}main{padding:0}section{padding:14px 0}main details,.panel,aside,pre{break-inside:avoid}h2,h3{break-after:avoid}}
+</style></head><body>
+<header><div class="bar"><div class="brand"><img src="/prisma.svg" width="32" height="32" alt=""><a href="#inicio">LumIA</a></div><button id="menu" aria-controls="indice" aria-expanded="false">Índice</button><div class="tabs"><a href="#inicio" class="sel">Documentação</a><a href="#exemplo">Exemplo</a><a href="https://github.com/jpliratavares/LumIA-UFPB">GitHub ↗</a></div><button id="print">Imprimir / PDF</button></div></header>
+<div class="layout"><nav id="indice" aria-label="Índice"><input id="filter" type="search" aria-label="Filtrar seções" placeholder="Filtrar seções                  /"><output id="empty" hidden>Nenhuma seção encontrada.</output><details open><summary>Introdução</summary><a href="#inicio">Início</a><a href="#visao">Visão geral</a><a href="#percursos">Formas de interação</a></details>
+<details open><summary>Arquitetura</summary><a href="#arquitetura">Fluxo da aplicação</a><a href="#contexto">RAG e memória</a><a href="#registros">Análise docente</a></details>
+<details open><summary>Metodologia</summary><a href="#bloom">Bloom e DOK</a><a href="#evidencias">Inferência trivalente</a><a href="#criterios">11 critérios</a><a href="#exemplo">Exemplo em Java</a><a href="#composicao">Caminhos de resolução</a></details>
+<details open><summary>Verificação</summary><a href="#diagnostico">Diagnóstico</a><a href="#historico">Histórico de testes</a><a href="#validacao">Plano de validação</a><a href="#desenvolvimento">Execução local</a><a href="#literatura">Literatura</a></details><a href="https://github.com/jpliratavares/LumIA-UFPB">Repositório GitHub ↗</a></nav>
+<main><section id="inicio">
+<div class="eyebrow">UFPB &nbsp; / &nbsp; PROJETO DE PESQUISA</div>
+<h1>Documentação da LumIA<span>.</span></h1>
+<p class="lead">Como uma dúvida de um estudante pode orientar a próxima aula? Conheça o caminho entre os materiais da disciplina, a conversa com a IA e a decisão do professor.</p>
+<div class="actions"><a class="primary" href="#arquitetura">Explorar arquitetura →</a><a href="#composicao">Ver discussão atual</a></div>
+</section>
+<section id="visao"><h2>Visão geral</h2>
+<p>A LumIA surgiu na UFPB de um problema de acompanhamento. Em turmas grandes, parte das dúvidas aparece só quando os estudantes tentam resolver exercícios depois da aula. Quem faz uma pergunta precisa de ajuda naquele momento. Quem ensina precisa entender quais dificuldades se repetem e o que vale retomar.</p>
+<p>Por exemplo, um aluno de Java vê o número correto na tela e pergunta por que não consegue somá-lo a outro. O tutor pode explorar a diferença entre imprimir e retornar. Se a dúvida aparecer em várias conversas, o professor pode preparar uma atividade curta sobre o valor que o código chamador recebe.</p>
+<aside><b>Estado em 20 de dezembro de 2026</b><br>Este domínio publica a documentação. A aplicação roda em ambiente de desenvolvimento. O piloto remoto está suspenso. Os exemplos desta página são ilustrativos e não contêm conversas de alunos.</aside>
+</section>
+<section id="percursos"><h2>Como começa uma conversa</h2>
+<h3>Chat livre</h3><p>O estudante escolhe a disciplina, descreve uma dúvida ou apresenta uma tentativa. A pergunta “Por que isso acontece?” pode depender de um trecho de código enviado antes.</p>
+<h3>Atividade do professor</h3><p>No fluxo guiado, o docente prepara uma pergunta e uma referência. Escolher a atividade indica participação. A formulação da pergunta pertence a quem a escreveu.</p>
+<h3>Laboratório de desenvolvimento</h3><p>No Dev Lab, o ponto de partida é um objetivo. Para “entender funções”, o sistema pode sugerir perguntas com base nos materiais disponíveis. Uma comparação entre funções e métodos pode extrapolar o objetivo, mesmo que o texto trate dos dois assuntos.</p>
+<p>A conversa pode terminar com uma indicação de dúvida resolvida, parcial ou em aberto. Esse retorno descreve a percepção de quem respondeu. Uma tarefa posterior ajuda a verificar o que a pessoa consegue fazer sozinha.</p></section>
+<section id="arquitetura"><h2>Arquitetura da aplicação</h2>
+<p>A interface web chama uma API em FastAPI. A integração com o SIGAA usa um processo Node.js para acessar o ambiente acadêmico. O serviço de tutoria reúne a pergunta, o contexto da disciplina e o histórico pertinente antes de consultar o modelo de linguagem pela Groq.</p>
+<div class="flow"><b>Interface</b> → FastAPI → recuperação de contexto → modelo de linguagem → resposta<br><b>Interações</b> → registros de aprendizagem → análise da turma → decisão docente</div>
+<h3>Como o Dev Lab revisa perguntas</h3>
 <div class="panel steps">
 <div><b>Objetivo e fontes</b><p>O laboratório recupera trechos da disciplina e gera perguntas com citações.</p></div>
 <div><b>Revisão da tarefa</b><p>O código confere a citação. A IA revisa a pertinência, o apoio documental e o escopo.</p></div>
 <div><b>Conversa</b><p>O laboratório registra indícios de dificuldade ou compreensão nas falas do estudante, sem atribuir nota.</p></div>
 </div>
-<aside><b>Experimento separado.</b> A IA interpreta cada critério e indica os trechos que sustentam a análise. O código verifica a origem e o texto literal. Só uma regra explícita e inequívoca pode determinar o nível. Sem regras, o nível fica em aberto.</aside>
-<p>Uma citação autêntica ainda pode ser irrelevante. A verificação literal não confirma a interpretação da IA. Os critérios abaixo são propostas para o experimento e não alteram o laboratório ao vivo.</p>
-</section>
-<section id="criterios">
-<h2>O que a tarefa exige?</h2>
-<p>Considere o enunciado, as instruções, o que já foi ensinado e a resposta mínima aceitável. Se houver uma solução válida sem determinada operação, ela é opcional. Quando faltar contexto para decidir, registre a incerteza.</p>
+<p>O laboratório pode interromper o fluxo se faltarem referências ou se as perguntas propostas falharem na revisão. Uma resposta válida em JSON só confirma que o formato foi aceito. O conteúdo ainda precisa passar pela análise pedagógica.</p>
+<p><a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/app/main.py">Rotas da API ↗</a> &nbsp; <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/app/services/dev_lab_service.py">Serviço do laboratório ↗</a></p></section>
+<section id="contexto"><h2>Recuperação e memória</h2>
+<p>A geração aumentada por recuperação (RAG) permite consultar trechos dos materiais da disciplina durante a conversa. O sistema divide documentos em passagens e pode buscar termos ou comparar representações numéricas de significado, chamadas <i>embeddings</i>. Um reordenador opcional pode priorizar os candidatos mais relevantes.</p>
+<p>O código oferece índices com FAISS e ChromaDB. Na configuração com ChromaDB remoto, a aplicação ainda pode carregar o modelo de embeddings localmente. Essa dependência importa ao dimensionar memória e processamento.</p>
+<h3>O que recuperar do histórico</h3>
+<p>Se a pergunta for “E se eu mudar para <code>int</code>?”, interessa recuperar a declaração do método discutido e saber quem sugeriu a mudança. Os estudos iniciais com SetFit motivaram a comparação entre perguntas isoladas e perguntas contextualizadas. A proposta de resumos entre episódios precisa preservar autoria, ordem e acesso ao trecho original.</p>
+<p><a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/app/core/vectorstore.py">Índices e embeddings ↗</a></p></section>
+<section id="registros"><h2>Registros e uso docente</h2>
+<p>O armazenamento em SQLite distingue interações, perfis de aprendizagem, métricas de execução e relatórios em cache. Essa separação permite investigar se um resultado veio do diálogo ou de uma falha no processamento.</p>
+<dl><dt>Demanda</dt><dd>O que a tarefa exige para uma resposta aceitável?</dd><dt>Evidência</dt><dd>O que o estudante produziu e quais pistas recebeu antes?</dd><dt>Engajamento</dt><dd>Que atividade escolheu, quais tentativas fez e como avaliou a ajuda?</dd></dl>
+<p>Uma análise longitudinal precisa comparar tarefas e condições de assistência. Mais mensagens ou perguntas de maior profundidade, por si sós, não demonstram progresso.</p>
+<h3>Da recorrência à intervenção</h3><p>Se três perguntas vierem da mesma pessoa, contá-las como três estudantes distorce o relatório. O docente precisa conhecer o período, a unidade de contagem e a participação. Pode então pedir que a turma preveja a saída de dois métodos e conferir as respostas antes de decidir se retoma o conceito.</p>
+<p>A orientação do projeto é apresentar padrões agregados ao professor. Grupos pequenos e citações distintivas podem revelar identidades. Antes do uso em pesquisa com turmas, permanecem em discussão consentimento, acesso, retenção e tamanho mínimo dos grupos.</p><a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/app/services/learning_store.py">Persistência de aprendizagem ↗</a></section>
+<section id="bloom"><h2>Bloom e profundidade do conhecimento</h2>
+<p>A proposta inicial da LumIA, chamada Matriz de Completude, organizava lado a lado lembrar, compreender, aplicar, analisar, avaliar e criar. Buscava mostrar quais aspectos de um objetivo já tinham sido observados. A matriz permaneceu como proposta de diagnóstico, sem validação como nota.</p>
+<p>As discussões metodológicas de dezembro levaram a equipe a considerar duas descrições complementares. A taxonomia de Bloom ajuda a identificar o processo cognitivo solicitado. A profundidade do conhecimento de Webb (DOK) ajuda a descrever quanto raciocínio uma resposta satisfatória exige. A <a href="#hess">matriz de Hess</a> relaciona essas dimensões.</p>
+<h3>Um conceito, quatro tarefas possíveis</h3><ol>
+<li><b>Recuperação.</b> Identificar um tipo de retorno em uma declaração familiar.</li>
+<li><b>Conceitos e procedimentos.</b> Rastrear uma chamada e explicar o valor recebido.</li>
+<li><b>Raciocínio estratégico.</b> Escolher entre duas correções e elaborar um teste que justifique a escolha.</li>
+<li><b>Investigação estendida.</b> Redesenhar um componente, reunir evidências de uso e testes, revisar a solução e defender as escolhas.</li></ol>
+<p>Esses exemplos servem para discutir a classificação. Um teste já ensaiado pode exigir menos decisão. A dificuldade sentida pelo aluno, o verbo do enunciado e o tempo gasto não bastam para determinar o nível.</p></section>
+<section id="evidencias"><h2>Inferência por evidências</h2>
+<p>O <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/app/services/dok_service.py">classificador existente</a> produz uma classificação direta. O <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/app/services/dok_evidence_experiment.py">experimento trivalente</a> explora uma alternativa em separado. A ideia inicial de solicitar evidência por critério evoluiu para três estados, para que uma lacuna de informação não seja interpretada como contradição.</p>
+<ol><li><b>Definir o alvo.</b> Selecionar a tarefa ou a contribuição do estudante. Fornecer critérios e fontes identificadas ao modelo, mantendo as regras de decisão fora da extração.</li>
+<li><b>Interpretar.</b> O modelo indica apoio, contradição ou evidência insuficiente e justifica a leitura. Os dois primeiros estados exigem citação.</li>
+<li><b>Conferir.</b> O código verifica a origem e o trecho literal. Uma citação inválida rebaixa a evidência para insuficiente. A fala do tutor não pode substituir a do estudante. A conferência não garante que a interpretação esteja correta.</li>
+<li><b>Decidir.</b> Uma regra explícita precisa corresponder às evidências e todas as regras ainda possíveis precisam apontar para o mesmo nível. A decisão pode ficar em aberto.</li></ol>
+<aside><b>Limite da implementação</b><br>O exemplo do repositório usa dois critérios e nenhuma regra final. Os 11 itens a seguir estão em discussão. O experimento não substituiu o classificador nem a revisão de objetivos do Dev Lab.</aside></section><section id="criterios">
+<h2>O que a tarefa exige?</h2><p>Para acompanhar a revisão de C01, veja <a href="#composicao">necessidade e suficiência</a>.</p>
+<p>Considere o enunciado, as instruções, o que já foi ensinado e a resposta mínima aceitável. Se houver uma solução válida sem determinada operação, ela não é obrigatória por si só. Registre as alternativas aceitas. Quando faltar contexto para decidir, registre a incerteza.</p>
 <div class="panel">
 <b>Teste de necessidade</b>
 <p>“Qual é a definição de produto vetorial?” Se uma definição correta basta, C01 tem apoio. Para rejeitar a exigência de C07, registre por que essa resposta satisfaz a tarefa sem justificativa. Se a pergunta remete a instruções ausentes, faltam dados para decidir.</p>
@@ -138,8 +139,29 @@ nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:22px}nav a{font-si
 </div>
 <aside><b>Próxima pergunta.</b> O que aconteceria se você tentasse somar 1 ao resultado da primeira chamada? Registre a nova resposta e as pistas dadas. Preserve a observação inicial.</aside>
 </section>
+<section id="composicao"><div class="eyebrow">REGISTRO DE DECISÃO · 20 DEZ 2026</div><h2>Necessidade, suficiência e alternativas</h2>
+<p>Ao revisar <a href="#c01">C01</a>, encontramos uma diferença de redação. C01 pergunta se recuperar um fato <b>basta</b>. Já <a href="#c03">C03</a> pergunta se relacionar conceitos <b>é necessário</b>. Um conjunto uniforme de respostas pode esconder essa diferença.</p>
+<dl><dt>Necessária</dt><dd>Uma operação está presente em todo caminho aceitável. Um único caminho válido sem ela refuta sua necessidade individual.</dd><dt>Suficiente</dt><dd>Uma operação ou combinação, executada adequadamente, atende a todos os requisitos da tarefa.</dd><dt>Dependência</dt><dd>Alguns requisitos se acumulam. Outros podem ser atendidos por caminhos alternativos.</dd></dl>
+<h3>Por que a escolha ficou em aberto</h3>
+<p>Uma opção foi perguntar sobre necessidade e suficiência para cada operação. Outra foi registrar apenas a necessidade e avaliar a suficiência do conjunto depois. A segunda parece mais simples, mas pode perder alternativas antes da etapa de combinação. A primeira também deixa uma dúvida quando nenhuma operação isolada basta.</p>
+<p>Para C01, discutimos separar “A tarefa exige recuperar um conhecimento anterior?” de “A recuperação, sozinha, cumpre a tarefa?”. O desdobramento ainda não foi incorporado aos 11 critérios.</p>
+<h3>Três casos para testar a representação</h3>
+<div class="panel"><code>A ∨ B</code><h3>Um caminho basta</h3><p>“Demonstre a ortogonalidade por uma abordagem algébrica ou geométrica.” A e B representam demonstrações completas, cada uma aceita pela rubrica. Nenhuma é obrigatória isoladamente. Descartar ambas perderia a exigência de demonstrar.</p></div>
+<div class="panel"><code>A ∧ B</code><h3>Os dois requisitos contam</h3><p>“Calcule o produto vetorial e justifique a orientação do resultado.” Um cálculo correto atende A. A justificativa atende B. Se vier só o cálculo, registre o que ele comprova e deixe explícito que falta a justificativa. A omissão não prova uma concepção equivocada.</p></div>
+<div class="panel"><code>(A ∨ B) ∧ C</code><h3>Uma escolha e uma obrigação comum</h3><p>“Demonstre a ortogonalidade por um dos dois métodos e explique o que ela implica para a projeção de um vetor sobre o outro.” Para vetores não nulos, a rubrica pode aceitar qualquer demonstração e exigir, em ambos os casos, a explicação da projeção nula.</p></div>
+<p>As letras são locais a cada exemplo. As expressões descrevem condições de aceitação. Ainda falta definir como tratar caminhos desconhecidos, evidência insuficiente e estratégias válidas que o autor não antecipou. Nenhuma expressão atribui DOK.</p>
+<aside><b>Ponto de retomada</b><br>Como representar computacionalmente a estrutura da demanda cognitiva de uma tarefa educacional, considerando múltiplos caminhos válidos de resolução, sem comprometer a rastreabilidade das inferências?</aside>
+<p>Registramos a hipótese de preservar as combinações aceitas pela rubrica junto de cada julgamento. A próxima investigação começa nessa pergunta. A equipe ainda não escolheu uma representação formal nem fechou o mapeamento para níveis DOK.</p></section>
+<section id="diagnostico"><h2>Como localizar uma divergência</h2>
+<p>Ao revisar um caso, registre o objetivo, o enunciado, as instruções anteriores, a resposta mínima esperada e a versão da rubrica. Depois identifique a primeira etapa em que a análise deixou de corresponder ao caso.</p>
+<ol><li><b>Recuperação.</b> O material necessário apareceu nos trechos selecionados?</li><li><b>Geração e escopo.</b> A pergunta adicionou uma exigência que o objetivo não previa?</li><li><b>Extração.</b> O modelo identificou a operação certa? A passagem citada pertence ao alvo e sustenta a leitura?</li><li><b>Composição proposta.</b> Um caminho alternativo foi interpretado como obrigatório? Uma resposta parcial foi aceita como completa?</li><li><b>Decisão.</b> Quais regras corresponderam e quais ainda eram possíveis?</li></ol>
+<p>No protótipo, <code>no_rules</code> indica ausência de regras e <code>no_match</code> indica que nenhuma é compatível. <code>conflicting</code> indica níveis conflitantes entre regras satisfeitas. Com alternativas ainda indefinidas, pode ocorrer <code>insufficient</code>. <code>unique_level</code> identifica uma decisão inequívoca sob as regras configuradas.</p>
+<p>Critério ausente ou duplicado é erro de protocolo. Falha do provedor precisa de diagnóstico técnico. Nenhum desses casos permite concluir que faltou conhecimento ao estudante.</p></section><section id="historico"><h2>O que os testes revelaram</h2>
+<h3>Recuperação e referência</h3><p>Em um teste sobre funções, uma passagem relevante ficou fora do recorte enviado ao laboratório. A equipe ajustou a busca por termos equivalentes e por trechos internos dos documentos. Em outra execução, a IA citou uma passagem com o identificador de outra. Nesses casos, rejeitar a pergunta não demonstra ausência de conteúdo na disciplina.</p>
+<h3>Escopo pedagógico</h3><p>No piloto 1.0.0, o revisor concordou com rótulos provisórios gerados por IA em 38 das 41 decisões resolvidas. Uma das 42 decisões teve falha técnica. Houve uma execução em dez disciplinas, sem arquivo de decisões individuais. O registro descreve a seleção de perguntas e não mede acurácia DOK ou ganho de aprendizagem.</p>
+<p>A versão 2.0.0 mantém perguntas, fontes e ordem iguais em cada par e muda o objetivo. O registro consultado descreve o novo desenho sem apresentar resultados dessa versão.</p><a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/docs/research/pedagogical-alignment.md">Consultar histórico e limitações ↗</a></section>
 <section id="validacao">
-<h2>Como testar a proposta</h2>
+<h2>Como testar a proposta</h2><p>Quatro questões orientam a revisão. Qual evidência mínima satisfaz a tarefa? Que partes foram atendidas? O que veio de uma pista da IA? Em que situações os três estados perdem uma distinção importante?</p>
 <p>Bloom descreve o processo cognitivo solicitado. O DOK de Webb ajuda a caracterizar a profundidade exigida. A combinação amplia a descrição da tarefa. O ganho de confiabilidade continua sendo uma hipótese.</p>
 <ol>
 <li>Definir a resposta mínima aceitável e os critérios essenciais antes de ler as respostas dos estudantes.</li>
@@ -147,10 +169,14 @@ nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:22px}nav a{font-si
 <li>Comparar classificação direta e inferência por critérios nos mesmos casos reservados, com o mesmo modelo e contexto.</li>
 <li>Medir concordância, erros por nível, estabilidade entre execuções e proporção de abstenções. Revisar separadamente casos com assistência da IA.</li>
 </ol>
-<p>Ficam em aberto as regras de atendimento parcial, o efeito das pistas e a correspondência entre combinações de critérios e níveis DOK. Somar critérios favoráveis não resolve essas decisões.</p>
-</section>
+<p>Ficam em aberto as regras de atendimento parcial, o efeito das pistas e a correspondência entre combinações de critérios e níveis DOK. Somar critérios favoráveis não resolve essas decisões.</p><h3>Piloto em disciplina · proposto</h3><p>Comparar a mesma atividade com apoio docente ou com apoio da LumIA, registrando conhecimento prévio e ajuda recebida. Uma nova tarefa sem pistas permite observar transferência. Um formulário separado pode investigar clareza e utilidade percebida. A aplicação depende da revisão do desenho e das condições institucionais.</p>
+</section><section id="desenvolvimento"><h2>Desenvolvimento local</h2><p>A interface e a API permanecem no repositório. Com Docker Compose configurado, execute na raiz do projeto. O segundo comando usa o exemplo salvo e dispensa uma chamada à Groq.</p>
+<pre><code>docker compose up -d
+docker compose exec -w /app/apps/api api python -m app.services.dok_evidence_experiment benchmarks/dok_evidence/illustrative_case.json --extraction benchmarks/dok_evidence/illustrative_extraction.json</code></pre>
+<p>Com a configuração padrão, a interface fica em <code>localhost:8080</code> e a API em <code>localhost:8000</code>. Para a pergunta sobre produto vetorial, espere <code>level: null</code> e <code>reason: no_rules</code>. O caso permite conferir as citações sem presumir um nível.</p>
+<p><a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/benchmarks/dok_evidence/README.md">Guia do experimento ↗</a> · <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/test_dok_evidence_experiment.py">Testes de regras ↗</a> · <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/README.md">Instalação ↗</a></p></section>
 <section id="literatura">
-<h2>Literatura comentada</h2>
+<h2>Literatura comentada</h2><p>Este registro resume o estado da aplicação na <a href="https://github.com/jpliratavares/LumIA-UFPB/tree/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24">revisão b83aa5d</a>, os documentos de arquitetura e a síntese metodológica de 18 de dezembro. O histórico do projeto distingue as propostas da equipe das referências abaixo.</p><div class="panel"><h3>Recuperação de contexto</h3><a href="https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html">Lewis et al. (2020) · Retrieval-Augmented Generation</a><p>Base para entender como a geração pode consultar um acervo externo. A seleção de trechos da disciplina é uma aplicação local.</p></div>
 <div class="panel" id="hess">
 <h3>Rigor cognitivo</h3>
 <a href="https://files.eric.ed.gov/fulltext/ED517804.pdf">Hess, Jones, Carlock e Walkup (2009) · Cognitive Rigor</a>
@@ -166,7 +192,7 @@ nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:22px}nav a{font-si
 </div>
 <script>
 const search = document.querySelector('#search')
-const criteria = [...document.querySelectorAll('details')]
+const criteria = [...document.querySelectorAll('main details')]
 const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 function filter() {
   const term = normalize(search.value.trim())
@@ -178,13 +204,13 @@ search.addEventListener('input', filter)
 filter()
 function navigate() {
   const target = document.getElementById(location.hash.slice(1)) || document.querySelector('section')
-  if (target.matches('details')) {
+  if (target.matches('main details')) {
     search.value = ''
     filter()
     target.open = true
     target.scrollIntoView()
   }
-  for (const link of document.querySelectorAll('nav a')) {
+  for (const link of document.querySelectorAll('nav details a')) {
     if (link.hash === '#' + target.closest('section')?.id) link.setAttribute('aria-current','location')
     else link.removeAttribute('aria-current')
   }
@@ -201,6 +227,37 @@ window.addEventListener('afterprint', () => {
   filter()
 })
 document.querySelector('#print').addEventListener('click', () => window.print())
+const sidebar=document.querySelector('nav'), menu=document.querySelector('#menu'), finder=document.querySelector('#filter')
+const entries=[...sidebar.querySelectorAll('details a')]
+const sections=[...document.querySelectorAll('main section')]
+function toggleIndex(show){sidebar.classList.toggle('show',show);menu.setAttribute('aria-expanded',String(show));menu.textContent=show?'Fechar':'Índice'}
+menu.onclick=()=>toggleIndex(!sidebar.classList.contains('show'))
+function filterIndex(){
+ const q=normalize(finder.value.trim())
+ for(const a of entries)a.hidden=!normalize(a.textContent+' '+a.closest('details').querySelector('summary').textContent+' '+document.getElementById(a.hash.slice(1)).textContent).includes(q)
+ for(const group of sidebar.querySelectorAll('details')){
+ group.hidden=!group.querySelector('a:not([hidden])')
+ if(q)group.open=true
+ }
+ document.querySelector('#empty').hidden=entries.some(a=>!a.hidden)
+}
+finder.oninput=filterIndex
+sidebar.addEventListener('click',e=>{if(e.target.closest('a')){toggleIndex(false);finder.value='';filterIndex()}})
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='INPUT'){e.preventDefault();if(menu.offsetWidth)toggleIndex(true);finder.focus()}
+ if(e.key==='Escape'){toggleIndex(false);finder.value='';filterIndex();finder.blur()}
+})
+let last
+function highlight(){
+ const current=sections.filter(s=>s.getBoundingClientRect().top<=110).pop()||sections[0]
+ if(last===current)return
+ last=current
+ for(const a of entries){
+ if(a.hash==='#'+current.id){a.setAttribute('aria-current','location');a.closest('details').open=true}
+ else a.removeAttribute('aria-current')
+ }
+}
+window.addEventListener('scroll',highlight,{passive:true});highlight()
 </script>
 </body>
 </html>
