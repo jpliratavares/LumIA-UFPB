@@ -2,20 +2,37 @@ name: Backend and ChromaDB integration
 on:
   workflow_dispatch:
   push:
-    branches: [main, infra/backend-pilot]
-    paths: ['apps/api/**', 'chroma.docker.yaml', 'compose.backend.yml', '.github/workflows/backend-integration.yml']
+    branches: [main]
+    paths: ['infra/**', 'apps/web/**', 'apps/api/**', 'run.py', 'server.py', '.dockerignore', 'token_limits.json', 'docs/articles/**', 'chroma.docker.yaml', 'compose.backend.yml', '.github/workflows/backend-integration.yml']
   pull_request:
     branches: [main]
-    paths: ['apps/api/**', 'chroma.docker.yaml', 'compose.backend.yml', '.github/workflows/backend-integration.yml']
+    paths: ['infra/**', 'apps/web/**', 'apps/api/**', 'run.py', 'server.py', '.dockerignore', 'token_limits.json', 'docs/articles/**', 'chroma.docker.yaml', 'compose.backend.yml', '.github/workflows/backend-integration.yml']
 
 permissions:
   contents: read
 
 concurrency:
   group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: VITE_STATIC_PREVIEW=1 npm run build
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -30,8 +47,15 @@ jobs:
         run: |
           echo "SECRET_KEY=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
           echo "ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Check release scripts and HTTPS gateway
+        run: |
+          for script in infra/*.sh; do bash -n "$script"; done
+          docker compose -f compose.backend.yml -f infra/edge.yml config -q
+          docker run --rm -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Start isolated services
         run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Run regression tests
+        run: docker compose exec -T api python -m unittest -q test_lab_objective test_dok_evidence_experiment test_lab_structured_output test_lab_language test_lab_corpus
       - name: Write synthetic records
         run: docker compose exec -T -e LUMIA_SMOKE_TEST=1 api python scripts/backend_smoke.py write
       - name: Recreate containers and verify storage
@@ -41,3 +65,21 @@ jobs:
       - name: Remove disposable services and volumes
         if: always()
         run: docker compose down --volumes --remove-orphans
+
+  deploy:
+    needs: [web, integration]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LUMIA_DEPLOY_ENABLED == 'true'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy tested revision over verified SSH
+        env:
+          DEPLOY_HOST: ${{ vars.LUMIA_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.LUMIA_DEPLOY_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.LUMIA_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.LUMIA_KNOWN_HOSTS }}
+        run: bash infra/publish.sh

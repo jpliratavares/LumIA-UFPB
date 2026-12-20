@@ -1,5 +1,5 @@
 """Schemas Pydantic centralizados."""
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Dict, Literal
 
 
@@ -64,6 +64,17 @@ class SigaaLoginRequest(BaseModel):
     password: str
     url: str | None = None
     institution: str | None = None
+
+
+    @field_validator("url")
+    @classmethod
+    def validate_sigaa_origin(cls, value):
+        from app.config import APP_ENV
+        if APP_ENV in ("prod", "production") and value not in (
+            None, "", "https://sigaa.ufpb.br", "https://sigaa.ufpb.br/"
+        ):
+            raise ValueError("Origem SIGAA inválida")
+        return value
 
 
 class UrlUploadRequest(BaseModel):

@@ -2,7 +2,17 @@ import { createApi } from './client';
 import type { Subject, Conversation, ChatMessage } from './data';
 
 export const isConnected = () => Boolean(sessionStorage.getItem('token'));
-export const client = createApi(() => sessionStorage.getItem('token'));
+export const hostedPilot = import.meta.env.VITE_STATIC_PREVIEW === '1'
+  && import.meta.env.VITE_LUMIA_LIVE === '1'
+  && location.origin === 'https://lumia.jplt.dev';
+
+const remoteFetch: typeof fetch = (input, init) => {
+  if (typeof input !== 'string' || !input.startsWith('/') || input.startsWith('//')) {
+    throw new Error('Caminho da API inválido.');
+  }
+  return fetch('https://api.lumia.jplt.dev' + input, { ...init, redirect: 'error' });
+};
+export const client = createApi(() => sessionStorage.getItem('token'), hostedPilot ? remoteFetch : fetch);
 const colors: Subject['color'][] = ['blue', 'violet', 'teal', 'amber'];
 export const toSubjects = (subjects: string[]) => subjects.map((name, index) => ({
   id: name, name, color: colors[index % colors.length],
