@@ -1,7 +1,37 @@
 {
-  "buildCommand": "VITE_STATIC_PREVIEW=1 npm run build",
+  "buildCommand": "mkdir -p dist && cp public/pesquisa/index.html dist/caderno.html",
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/docs",
+      "permanent": false
+    },
+    {
+      "source": "/app",
+      "destination": "/docs",
+      "permanent": false
+    },
+    {
+      "source": "/pesquisa",
+      "destination": "/docs",
+      "permanent": false
+    },
+    {
+      "source": "/pesquisa/index.html",
+      "destination": "/docs",
+      "permanent": false
+    },
+    {
+      "source": "/index.html",
+      "destination": "/docs",
+      "permanent": false
+    }
+  ],
   "rewrites": [
-    { "source": "/docs", "destination": "/pesquisa/index.html" },
-    { "source": "/app", "destination": "/index.html" }
+    {
+      "source": "/docs",
+      "destination": "/caderno.html"
+    }
   ]
 }
