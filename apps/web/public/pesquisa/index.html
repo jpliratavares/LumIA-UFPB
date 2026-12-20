@@ -13,17 +13,26 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 .layout{display:grid;grid-template-columns:260px minmax(0,800px);gap:clamp(34px,5vw,82px)}nav{position:sticky;top:67px;height:calc(100vh - 68px);padding:28px 20px 50px 0;border-right:1px solid var(--line);overflow:auto;scrollbar-width:thin}nav details{margin:19px 0}nav summary{font-weight:650;font-size:14px;padding:6px 0}nav a{display:block;margin-left:9px;padding:6px 14px;font-size:14px;border-left:1px solid #303948}nav a[aria-current]{background:#132849;color:#91bcff;border-left:2px solid #599cff;border-radius:0 7px 7px 0}summary{list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:"+";margin-left:auto;color:var(--blue)}details[open]>summary:after{content:"−"}input{width:100%;font-size:14px}main{padding-bottom:55vh;min-width:0}section{padding:42px 0;border-bottom:1px solid var(--line);scroll-margin-top:-15px}h1,h2,h3{line-height:1.19;letter-spacing:-.035em;margin:0 0 16px}h1{font-size:clamp(34px,4vw,50px);margin-top:14px}h1 span,aside b,dt{color:var(--teal)}h2{font-size:clamp(26px,3vw,33px)}h3{margin:28px 0 8px;font-size:20px}p,li,dd,blockquote,output{color:var(--soft)}p{margin:10px 0 16px}p:last-child{margin-bottom:0}li{padding-left:4px;margin:9px 0}li::marker{color:var(--blue)}b{color:var(--fg)}.lead{font-size:18px;max-width:64ch}.eyebrow,small{color:var(--blue);font:600 12px/1.6 monospace;letter-spacing:1px}.actions{margin-top:24px;flex-wrap:wrap;font-size:14px}.actions a{padding:9px 15px;border:1px solid var(--line)}.panel,.flow,main details,pre{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin:14px 0}.panel h3{margin-top:10px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;font-size:15px}.steps b{color:var(--blue)}main details{padding:0;margin:9px 0}main summary{font-weight:600;padding:13px 18px}main details p{margin:0 18px 16px}main details:target{border-color:var(--blue)}aside,blockquote{background:#102325;border-left:3px solid var(--teal);margin:20px 0;padding:14px 19px;border-radius:0 8px 8px 0}dl{margin:18px 0}dt{font-weight:600}dd{margin:2px 0 14px}code{color:#abd0ff;background:#1a2432;padding:2px 5px;border-radius:5px;font-size:.9em}pre{white-space:pre-wrap}pre code{background:none;padding:0}main{overflow-wrap:anywhere}output{font-size:14px}#menu{display:none}
 @media(max-width:850px){.layout{display:block;padding:0 5%}.bar{height:60px}.tabs{display:none}#menu{display:block}nav{display:none;position:fixed;inset:60px 0 0;background:var(--bg);z-index:3;height:auto;padding:20px}nav.show{display:block}.steps{grid-template-columns:1fr}.bar button{font-size:12px;padding:7px}.brand{gap:7px}.actions{gap:7px}.actions a{padding:8px}section{padding:32px 0}h1{font-size:33px}}
 @media print{header,nav,.actions,input,output,label{display:none!important}.layout{display:block}*{color:black!important;background:white!important}body{font-size:11pt}main{padding:0}section{padding:14px 0}main details,.panel,aside,pre{break-inside:avoid}h2,h3{break-after:avoid}}
+.map{margin:24px 0;padding:18px;border:1px solid #34465e;background:var(--surface);border-radius:14px;break-inside:avoid}
+.map figcaption{font-weight:650;margin-bottom:15px}.map figcaption a{text-decoration:none}.map:target{border-color:var(--blue)}
+.lane{display:flex;gap:10px;text-align:center;line-height:1.45;font-size:15px;position:relative}
+.lane>div{flex:1;min-width:0;padding:10px;background:#142236;border:1px solid #385379;border-radius:8px;align-content:center}
+.lane b{display:block;color:var(--teal)}.lane+.lane{margin-top:28px}.lane+.lane:before{content:"↓";color:var(--teal);position:absolute;top:-28px;left:0;width:100%;font:20px/28px system-ui}
+.map p,.links{font-size:14px}.links{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:20px}
+@media(max-width:560px){.map{padding:12px}.lane{flex-direction:column;gap:6px;font-size:14px}.lane>div{padding:8px}}
+@media print{.map,.lane>div{border-color:#777}.map{padding:9px}.lane,.map p{font-size:10pt}.links{display:none}}
 </style></head><body>
 <header><div class="bar"><div class="brand"><img src="/prisma.svg" width="32" height="32" alt=""><a href="#inicio">LumIA</a></div><button id="menu" aria-controls="indice" aria-expanded="false">Índice</button><div class="tabs"><a href="#inicio" class="sel">Documentação</a><a href="#exemplo">Exemplo</a><a href="https://github.com/jpliratavares/LumIA-UFPB">GitHub ↗</a></div><button id="print">Imprimir / PDF</button></div></header>
 <div class="layout"><nav id="indice" aria-label="Índice"><input id="filter" type="search" aria-label="Filtrar seções" placeholder="Filtrar seções                  /"><output id="empty" hidden>Nenhuma seção encontrada.</output><details open><summary>Introdução</summary><a href="#inicio">Início</a><a href="#visao">Visão geral</a><a href="#percursos">Formas de interação</a></details>
 <details open><summary>Arquitetura</summary><a href="#arquitetura">Fluxo da aplicação</a><a href="#contexto">RAG e memória</a><a href="#registros">Análise docente</a></details>
-<details open><summary>Metodologia</summary><a href="#bloom">Bloom e DOK</a><a href="#evidencias">Inferência trivalente</a><a href="#criterios">11 critérios</a><a href="#exemplo">Exemplo em Java</a><a href="#composicao">Caminhos de resolução</a></details>
+<details open><summary>Metodologia</summary><a href="#bloom">Bloom e DOK</a><a href="#evidencias">Inferência trivalente</a><a href="#criterios">11 critérios</a><a href="#exemplo">Exemplo em Java</a><a href="#composicao">Caminhos de resolução</a><a href="#notacao">Fórmulas e estratégias</a></details>
 <details open><summary>Verificação</summary><a href="#diagnostico">Diagnóstico</a><a href="#historico">Histórico de testes</a><a href="#validacao">Plano de validação</a><a href="#desenvolvimento">Execução local</a><a href="#literatura">Literatura</a></details><a href="https://github.com/jpliratavares/LumIA-UFPB">Repositório GitHub ↗</a></nav>
 <main><section id="inicio">
 <div class="eyebrow">UFPB &nbsp; / &nbsp; PROJETO DE PESQUISA</div>
 <h1>Documentação da LumIA<span>.</span></h1>
 <p class="lead">Como uma dúvida de um estudante pode orientar a próxima aula? Conheça o caminho entre os materiais da disciplina, a conversa com a IA e a decisão do professor.</p>
 <div class="actions"><a class="primary" href="#arquitetura">Explorar arquitetura →</a><a href="#composicao">Ver discussão atual</a></div>
+<div class="links"><b>Fluxogramas</b><a href="#fluxo-aplicacao">Aplicação</a><a href="#fluxo-evidencias">Evidências</a><a href="#fluxo-demanda">Demanda cognitiva</a><a href="#fluxo-alternativas">Alternativas</a></div>
 </section>
 <section id="visao"><h2>Visão geral</h2>
 <p>A LumIA surgiu na UFPB de um problema de acompanhamento. Em turmas grandes, parte das dúvidas aparece só quando os estudantes tentam resolver exercícios depois da aula. Quem faz uma pergunta precisa de ajuda naquele momento. Quem ensina precisa entender quais dificuldades se repetem e o que vale retomar.</p>
@@ -37,7 +46,12 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 <p>A conversa pode terminar com uma indicação de dúvida resolvida, parcial ou em aberto. Esse retorno descreve a percepção de quem respondeu. Uma tarefa posterior ajuda a verificar o que a pessoa consegue fazer sozinha.</p></section>
 <section id="arquitetura"><h2>Arquitetura da aplicação</h2>
 <p>A interface web chama uma API em FastAPI. A integração com o SIGAA usa um processo Node.js para acessar o ambiente acadêmico. O serviço de tutoria reúne a pergunta, o contexto da disciplina e o histórico pertinente antes de consultar o modelo de linguagem pela Groq.</p>
-<div class="flow"><b>Interface</b> → FastAPI → recuperação de contexto → modelo de linguagem → resposta<br><b>Interações</b> → registros de aprendizagem → análise da turma → decisão docente</div>
+<figure class="map" id="fluxo-aplicacao">
+<figcaption><a href="#fluxo-aplicacao">01 · Aplicação e acompanhamento</a></figcaption>
+<div class="lane"><div>Pergunta na interface → API FastAPI</div></div>
+<div class="lane"><div>Recuperação de contexto → modelo de linguagem</div></div>
+<div class="lane"><div><b>Estudante</b>Resposta na conversa</div><div><b>Docente</b>Registros de interação → análise da turma → decisão pedagógica</div></div>
+<p>Os dois usos da interação têm tempos diferentes. O professor pode consultar padrões da turma depois da conversa.</p></figure>
 <h3>Como o Dev Lab revisa perguntas</h3>
 <div class="panel steps">
 <div><b>Objetivo e fontes</b><p>O laboratório recupera trechos da disciplina e gera perguntas com citações.</p></div>
@@ -73,6 +87,13 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 <li><b>Interpretar.</b> O modelo indica apoio, contradição ou evidência insuficiente e justifica a leitura. Os dois primeiros estados exigem citação.</li>
 <li><b>Conferir.</b> O código verifica a origem e o trecho literal. Uma citação inválida rebaixa a evidência para insuficiente. A fala do tutor não pode substituir a do estudante. A conferência não garante que a interpretação esteja correta.</li>
 <li><b>Decidir.</b> Uma regra explícita precisa corresponder às evidências e todas as regras ainda possíveis precisam apontar para o mesmo nível. A decisão pode ficar em aberto.</li></ol>
+<figure class="map" id="fluxo-evidencias">
+<figcaption><a href="#fluxo-evidencias">02 · Experimento trivalente</a></figcaption>
+<div class="lane"><div>Alvo, critérios e fontes → extração pelo modelo</div></div>
+<div class="lane"><div><b>Apoio</b>Exige citação</div><div><b>Contradição</b>Exige citação</div><div><b>Insuficiência</b>Juízo em aberto</div></div>
+<div class="lane"><div>Conferir fonte e trecho literal → aplicar regras aos estados verificados</div></div>
+<div class="lane"><div><b>Nível definido</b>Há regra satisfeita e todas as possíveis concordam no nível.</div><div><b>Abstenção</b>Faltam regras, nenhuma foi satisfeita ou há níveis concorrentes.</div></div>
+<p>Citação inválida torna o critério inconclusivo. Falha técnica ou violação do protocolo interrompe a análise antes da decisão.</p></figure>
 <aside><b>Limite da implementação</b><br>O exemplo do repositório usa dois critérios e nenhuma regra final. Os 11 itens a seguir estão em discussão. O experimento não substituiu o classificador nem a revisão de objetivos do Dev Lab.</aside></section><section id="criterios">
 <h2>O que a tarefa exige?</h2><p>Para acompanhar a revisão de C01, veja <a href="#composicao">necessidade e suficiência</a>.</p>
 <p>Considere o enunciado, as instruções, o que já foi ensinado e a resposta mínima aceitável. Se houver uma solução válida sem determinada operação, ela não é obrigatória por si só. Registre as alternativas aceitas. Quando faltar contexto para decidir, registre a incerteza.</p>
@@ -151,7 +172,44 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 <div class="panel"><code>(A ∨ B) ∧ C</code><h3>Uma escolha e uma obrigação comum</h3><p>“Demonstre a ortogonalidade por um dos dois métodos e explique o que ela implica para a projeção de um vetor sobre o outro.” Para vetores não nulos, a rubrica pode aceitar qualquer demonstração e exigir, em ambos os casos, a explicação da projeção nula.</p></div>
 <p>As letras são locais a cada exemplo. As expressões descrevem condições de aceitação. Ainda falta definir como tratar caminhos desconhecidos, evidência insuficiente e estratégias válidas que o autor não antecipou. Nenhuma expressão atribui DOK.</p>
 <aside><b>Ponto de retomada</b><br>Como representar computacionalmente a estrutura da demanda cognitiva de uma tarefa educacional, considerando múltiplos caminhos válidos de resolução, sem comprometer a rastreabilidade das inferências?</aside>
-<p>Registramos a hipótese de preservar as combinações aceitas pela rubrica junto de cada julgamento. A próxima investigação começa nessa pergunta. A equipe ainda não escolheu uma representação formal nem fechou o mapeamento para níveis DOK.</p></section>
+<p>A proposta a seguir preserva o vínculo entre cada estratégia e os requisitos que ela atende. O mapeamento para níveis DOK continua em aberto.</p></section>
+<section id="notacao"><div class="eyebrow">HIPÓTESE METODOLÓGICA · EM DISCUSSÃO</div>
+<h2>Fórmulas e estratégias de resolução</h2>
+<p>Como ler <code>f : Q × K → ℘(R)</code>? Para cada par formado por uma tarefa e um contexto pedagógico, a função f devolve um conjunto de estratégias candidatas. A mesma pergunta pode admitir caminhos diferentes se o professor mudar a rubrica.</p>
+<figure class="map" id="fluxo-demanda">
+<figcaption><a href="#fluxo-demanda">03 · Proposta de análise da demanda</a></figcaption>
+<div class="lane"><div><b>q</b>Enunciado</div><div><b>k</b>Contexto pedagógico e rubrica</div></div>
+<div class="lane"><div>Analisar o contexto → identificar estratégias com f</div></div>
+<div class="lane"><div>Decompor cada estratégia em operações com g</div></div>
+<div class="lane"><div>Identificar evidências → conferir fontes e pertinência</div></div>
+<div class="lane"><div>Testar suficiência → selecionar conjuntos mínimos → combinar requisitos</div></div>
+<div class="lane"><div><b>Bloom</b>Que tipo de pensamento a tarefa solicita?</div><div><b>DOK</b>Que profundidade de raciocínio ela exige?</div></div>
+<div class="lane"><div>Perfil de demanda da tarefa → confronto com a resposta do estudante</div></div>
+<p>A resposta entra na última etapa. A análise distingue a contribuição do estudante das pistas do tutor e registra o que ficou sem evidência.</p></figure>
+<h3>O que cada símbolo representa</h3>
+<dl><dt>Q e K</dt><dd>Q reúne as tarefas e K reúne os contextos pedagógicos. As letras minúsculas q ∈ Q e k ∈ K indicam uma tarefa específica e um contexto específico. O símbolo ∈ significa “pertence a”.</dd>
+<dt>Q × K</dt><dd>O produto cartesiano reúne todos os pares ordenados (q, k). A função recebe um desses pares por vez.</dd>
+<dt>f, dois-pontos e seta</dt><dd>Os dois-pontos introduzem a assinatura da função. À esquerda da seta fica o domínio, que descreve as entradas. À direita fica o contradomínio, que descreve as saídas possíveis. A assinatura sozinha não diz como escolher as estratégias.</dd>
+<dt>R e ℘(R)</dt><dd>R reúne as estratégias consideradas. ℘(R), também escrito P(R), é o conjunto das partes de R. Se R = {algébrica, geométrica}, então ℘(R) = {∅, {algébrica}, {geométrica}, {algébrica, geométrica}}. Há quatro saídas possíveis. Cada execução registra uma delas.</dd></dl>
+<p>Se a rubrica aceita ambas as vias e identificamos as duas, <code>f(q, k) = {algébrica, geométrica}</code>. Se o professor exige uma demonstração algébrica, o contexto muda para k′ e <code>f(q, k′) = {algébrica}</code>. A saída ∅ significa que nenhuma estratégia foi identificada nessa análise. A tarefa ainda pode ter solução.</p>
+<h3>Da estratégia às operações</h3>
+<p><code>g : Q × K × R → ℘(S)</code> acrescenta uma estratégia r à entrada. S é o conjunto de operações consideradas. Para cada r ∈ f(q, k), registramos quais operações compõem esse caminho. Se g só estiver definida para estratégias candidatas, seu domínio efetivo fica restrito a essas triplas.</p>
+<p>No exemplo anterior, A representa demonstrar algebricamente, B demonstrar geometricamente e C explicar a projeção nula. Usamos operações amplas para facilitar a leitura. Assim, <code>g(q, k, algébrica) = {A, C}</code> e <code>g(q, k, geométrica) = {B, C}</code>.</p>
+<figure class="map" id="fluxo-alternativas">
+<figcaption><a href="#fluxo-alternativas">04 · Exemplo de composição lógica</a></figcaption>
+<div class="lane"><div>Demonstrar a ortogonalidade e explicar a projeção nula</div></div>
+<div class="lane"><div><b>Via algébrica</b>A e C → {A, C}</div><div><b>Via geométrica</b>B e C → {B, C}</div></div>
+<div class="lane"><div>A rubrica aceita uma via completa ou a outra → (A ∨ B) ∧ C</div></div>
+<div class="lane"><div>Interseção dos dois conjuntos → {C}</div></div>
+<p>C aparece nas duas vias. Explicar a projeção, por si só, deixa a demonstração pendente. A obrigação de demonstrar aparece na disjunção A ∨ B.</p></figure>
+<h3>Quais combinações bastam?</h3>
+<p>Chamamos de <code>μ(q, k)</code> a família dos conjuntos suficientes mínimos por inclusão entre os analisados. Um conjunto é mínimo quando atende à rubrica e nenhum subconjunto próprio atende. Pode haver caminhos mínimos com quantidades diferentes de operações. Neste exemplo, <code>μ(q, k) = {{A, C}, {B, C}}</code>.</p>
+<h3>O que todos os caminhos têm em comum?</h3>
+<p><code>N(q, k) = ⋂<sub>X ∈ μ(q, k)</sub> X</code> pede a interseção de todos os conjuntos X da família. Mantendo k fixo, podemos abreviar para N(q) e μ(q). Aqui, <code>{A, C} ∩ {B, C} = {C}</code>. O símbolo ∩ seleciona os elementos comuns a dois conjuntos. ⋂ aplica a mesma operação a uma família inteira.</p>
+<aside><b>Limite da inferência</b><br>Se a família estiver vazia, a proposta deixa a necessidade indeterminada. Se só a via algébrica tiver sido encontrada, A parecerá comum. A descoberta da via geométrica refuta essa conclusão. Toda afirmação de necessidade depende da cobertura dos caminhos e da forma de descrever as operações.</aside>
+<h3>Como revisar uma decisão</h3>
+<p>Para cada análise, preservar o enunciado, o contexto, a versão da rubrica, as estratégias candidatas, suas operações e os trechos que justificam cada associação. Registrar também os caminhos descartados, os motivos e a versão do modelo. Duas estratégias podem gerar o mesmo conjunto de operações e continuar distintas no histórico.</p>
+<p>Para a extração probabilística, f e g descrevem o resultado registrado de uma análise com configurações e execução identificadas. A notação não garante que repetir a consulta produza a mesma saída.</p></section>
 <section id="diagnostico"><h2>Como localizar uma divergência</h2>
 <p>Ao revisar um caso, registre o objetivo, o enunciado, as instruções anteriores, a resposta mínima esperada e a versão da rubrica. Depois identifique a primeira etapa em que a análise deixou de corresponder ao caso.</p>
 <ol><li><b>Recuperação.</b> O material necessário apareceu nos trechos selecionados?</li><li><b>Geração e escopo.</b> A pergunta adicionou uma exigência que o objetivo não previa?</li><li><b>Extração.</b> O modelo identificou a operação certa? A passagem citada pertence ao alvo e sustenta a leitura?</li><li><b>Composição proposta.</b> Um caminho alternativo foi interpretado como obrigatório? Uma resposta parcial foi aceita como completa?</li><li><b>Decisão.</b> Quais regras corresponderam e quais ainda eram possíveis?</li></ol>
