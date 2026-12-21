@@ -1,3 +1,4 @@
+import asyncio
 import json
 import unittest
 from pathlib import Path
@@ -135,3 +136,84 @@ class AlphaTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TimeoutError):
             await alpha.run(self.case, structured=self.provider)
         self.assertEqual(self.provider.await_count, 2)
+
+    async def test_v1_parallel_isolated_questions(self):
+        started = set()
+        both = asyncio.Event()
+
+        async def respond(prompt, payload, schema):
+            self.assertEqual(set(payload), {"target", "criteria", "sources"})
+            started.add(schema)
+            if len(started) == 2:
+                both.set()
+            await asyncio.wait_for(both.wait(), timeout=2)
+            if schema is alpha.Coverage:
+                return schema(sufficient=True, reason="Só gráfico",
+                              citations=self.review("x")["citations"])
+            self.assertIs(schema, alpha.EvidenceExtraction)
+            return schema(reviews=self.general)
+
+        r = await alpha.run(self.case, version="v1", structured=respond)
+        self.assertTrue(r.initial_pass)
+        self.assertEqual(r.coverage.validation, "literal_verified")
+        self.assertEqual(r.specific, [])
+
+    async def test_v1_gate_and_conditional_recovery(self):
+        for sufficient, quote, unknown in [(False, "gráfico", False),
+                                           (True, "inventada", False),
+                                           (True, "gráfico", True)]:
+            with self.subTest(sufficient=sufficient, quote=quote, unknown=unknown):
+                calls = []
+                async def respond(prompt, payload, schema):
+                    calls.append(schema)
+                    if schema is alpha.Coverage:
+                        return schema(sufficient=sufficient, reason="Verificar cobertura",
+                                      citations=[dict(source_id="q", quote=quote)])
+                    if schema is alpha.EvidenceExtraction:
+                        if unknown:
+                            self.general[0]["status"] = "insufficient"
+                        return schema(reviews=self.general)
+                    return schema(sufficient=False, reason="Pendente", reviews=[
+                        self.review(c["id"], "insufficient") for c in payload["criteria"]])
+
+                r = await alpha.run(self.case, version="v1", structured=respond)
+                self.assertEqual(len(calls), 3)
+                self.assertFalse(r.initial_pass)
+                self.assertEqual(r.declared, sufficient)
+                self.assertIsNone(r.decision)
+
+    async def test_v1_provider_failure_cancels_sibling(self):
+        stopped = asyncio.Event()
+
+        async def respond(prompt, payload, schema):
+            if schema is alpha.Coverage:
+                raise TimeoutError()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        with self.assertRaises(TimeoutError):
+            await alpha.run(self.case, version="v1", structured=respond)
+        self.assertTrue(stopped.is_set())
+
+    async def test_v1_pilot_with_mocked_transport(self):
+        from unittest.mock import patch
+        from app.services import llm_service
+
+        async def fake(client, messages, **kwargs):
+            payload = json.loads(messages[1]["content"])
+            self.assertNotIn("expected_sufficient", payload)
+            task = payload["sources"][0]["text"]
+            citations = [dict(source_id="q", quote=task)]
+            if "exclusivamente a cobertura" in messages[0]["content"]:
+                return json.dumps(dict(sufficient=True, reason="Simulado", citations=citations))
+            return json.dumps(dict(reviews=[
+                dict(criterion_id=c["id"], status="supported", citations=citations,
+                     rationale="Simulado") for c in payload["criteria"]]))
+
+        with patch.object(llm_service, "_get_groq_client", return_value=object()), \
+                patch.object(llm_service, "_call_groq", side_effect=fake) as provider:
+            report = await alpha.benchmark(self.pilot, version="v1")
+        self.assertEqual(provider.await_count, 8)
+        self.assertEqual(report["metrics"]["initial_pass"]["fp"], 2)

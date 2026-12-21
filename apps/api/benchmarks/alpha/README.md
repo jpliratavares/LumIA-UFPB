@@ -45,3 +45,24 @@ validação) nos mesmos casos, antes da investigação específica. Um positivo
 significa dispensar a etapa adicional. FPR = FP/(FP+TN), precisão = TP/(TP+FP).
 Denominador zero gera null. A validação literal não detecta toda omissão semântica.
 Os testes injetam deliberadamente erros. Seus números não medem a Groq.
+
+## Arquitetura v1 — duas perguntas iniciais independentes
+
+    python -m app.services.alpha_sufficiency benchmarks/alpha/pilot.json --live --version v1 --summary
+
+Sem --summary, o relatório inclui fontes citadas, justificativas e verificações.
+Sem --version, o comando continua usando v0. A versão do piloto no JSON identifica
+a rubrica comum, o campo architecture identifica a variante executada.
+
+A primeira chamada identifica os três critérios. A segunda avalia exclusivamente
+se a rubrica cobre as obrigações da tarefa. Ambas começam em paralelo, sem ver
+a resposta uma da outra. Usam o mesmo modelo e podem compartilhar vieses.
+declared registra o booleano bruto. initial_pass também exige citação válida
+da cobertura e três juízos gerais conclusivos validados, como controle da v0.
+A etapa contextual de recuperação permanece igual à da v0. São 8 a 12 chamadas
+lógicas para os quatro casos, fora tentativas técnicas. Falhas cancelam o par.
+
+Compare declared e initial_pass separadamente. Se a cobertura melhorar e a
+passagem continuar bloqueada, examine unresolved e coverage_validation antes
+de mudar a rubrica. O piloto também altera a redação dos prompts e exige citação
+da cobertura. Uma diferença de desempenho não isola o efeito do paralelismo.
