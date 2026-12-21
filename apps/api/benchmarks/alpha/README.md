@@ -1,0 +1,47 @@
+# Suficiência Alpha · piloto v0
+
+Experimento isolado para demanda da tarefa. O Dev Lab fornece o adaptador de
+saída estruturada. O chat e os classificadores existentes permanecem inalterados.
+
+## Rodar em apps/api
+
+Teste offline com provedor simulado e casos de regressão:
+
+    python -m unittest -v test_alpha_sufficiency
+
+Piloto explícito com Groq, usando a chave já configurada no ambiente:
+
+    python -m app.services.alpha_sufficiency benchmarks/alpha/pilot.json --live
+
+O piloto envia somente os critérios e os enunciados sintéticos, nunca os rótulos
+esperados ou regras de nível. São quatro casos, de uma a duas etapas por caso.
+O adaptador existente pode fazer uma nova tentativa técnica por etapa.
+Trate o relatório como dado de pesquisa se substituir as fontes por dados reais.
+
+## Contrato e interpretação
+
+1. Três perguntas gerais configuráveis. Justificativa, representação gráfica e
+   integração de fontes são hipóteses de trabalho. O modelo declara sufficient
+   (booleano estrito) e justifica em reason. Cada critério mantém os três estados.
+2. initial_pass exige declaração positiva e três estados conclusivos com
+   citação literal válida da tarefa. Nesse caminho specific fica vazio.
+   Ausência, duplicação ou troca de ID interrompe o protocolo.
+3. Caso contrário, uma única extração adicional investiga alpha_contextual e
+   recupera os critérios inconclusivos. Os juízos gerais verificados são mantidos.
+   O histórico expõe os dois pareceres, os estados efetivos e as citações.
+4. Se ainda faltar evidência, outcome=insufficient. Uma lacuna confirmada
+   (unmapped_requirement) requer revisão da rubrica. Ambos deixam decision nula.
+   general e recovered permitem aplicar regras explícitas. Este piloto não tem
+   regras de nível e retorna no_rules nesses caminhos. Não há inferência Bloom.
+   Falhas técnicas interrompem a execução sem gerar observações pedagógicas.
+
+## Medição
+
+expected_sufficient indica se os três critérios podem cobrir todas as obrigações
+explícitas, segundo rótulos sintéticos provisórios. Os pares acrescentam uma
+obrigação de cálculo ou implementação. Revisar os rótulos com avaliadores humanos
+antes de estimar desempenho. Comparar declared (modelo) com initial_pass (após
+validação) nos mesmos casos, antes da investigação específica. Um positivo
+significa dispensar a etapa adicional. FPR = FP/(FP+TN), precisão = TP/(TP+FP).
+Denominador zero gera null. A validação literal não detecta toda omissão semântica.
+Os testes injetam deliberadamente erros. Seus números não medem a Groq.
