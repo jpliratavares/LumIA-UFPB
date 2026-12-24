@@ -66,3 +66,41 @@ Compare declared e initial_pass separadamente. Se a cobertura melhorar e a
 passagem continuar bloqueada, examine unresolved e coverage_validation antes
 de mudar a rubrica. O piloto também altera a redação dos prompts e exige citação
 da cobertura. Uma diferença de desempenho não isola o efeito do paralelismo.
+
+## Arquitetura v2.0 — controle sem filtragem
+
+    python -m app.services.alpha_sufficiency benchmarks/alpha/pilot.json --live --version v2.0 --summary
+
+A rubrica continua alpha-pilot-v0. O argumento --version seleciona a arquitetura.
+Retire --summary para ver citações, validações, todas as combinações e justificativas.
+O mesmo piloto permite comparar o encaminhamento inicial com v0 e v1. A mudança
+inclui novos prompts e novas regras de decisão, sem isolar causalmente cada efeito.
+
+1. Duas chamadas independentes em paralelo extraem obrigações da tarefa sem ver
+   critérios e avaliam os três critérios gerais sem ver as obrigações extraídas.
+2. Cada obrigação com fonte da tarefa verificada recebe uma chamada isolada de
+   correspondência. A entrada contém apenas a descrição, os critérios e as sete
+   combinações não vazias, com índices a partir de zero. Nenhum BGE ou Top-K.
+   Cada ID deve aparecer exatamente uma vez. Falhas de protocolo interrompem
+   o teste. A conferência literal não valida a interpretação ou a completude.
+3. minimal contém os conjuntos mínimos por inclusão entre os sustentados pelo
+   modelo. Subconjuntos inconclusivos impedem afirmar minimalidade absoluta.
+   admissible retém os conjuntos cujos membros têm evidência geral positiva
+   validada. Um critério fora da combinação não precisa ser conclusivo.
+4. mapping_pass exige pelo menos uma obrigação e alguma combinação sustentada
+   para cada uma. initial_pass exige uma combinação admissível por obrigação.
+   São dois indicadores calculados, sem autodeclaração global. Compare initial_pass
+   entre versões. A acurácia de cobertura não mede a classificação DOK.
+5. Se todas as combinações forem rejeitadas para uma obrigação (unmapped), o
+   Alpha específico verifica a exigência na tarefa. Uma única chamada agrupa
+   todas essas lacunas. Confirmá-las sinaliza revisão da rubrica, sem atribuir
+   nível. Incerteza de mapeamento, citação inválida, extração vazia ou falta de
+   apoio aos membros causam abstenção. A rubrica do piloto permanece sem regras.
+6. Custo por caso em chamadas lógicas: duas iniciais, uma por obrigação válida
+   e até uma específica, além de eventuais retentativas técnicas. O piloto
+   restringe a três critérios e até 12 obrigações. Não extrapole para 11 critérios.
+
+Para avaliar omissões, confira as descrições extraídas nos pares originais.
+O segundo enunciado de cada par acrescenta um cálculo ou implementação.
+Se o extrator omitir essa operação, o roteamento pode produzir falso positivo.
+A suíte offline simula respostas para testar o contrato, sem inferir desempenho.

@@ -193,6 +193,18 @@ async def benchmark(pilot, *, structured=None, version="v0"):
     results = {}
     if len({s.id for s in pilot.cases}) != len(pilot.cases):
         raise ValueError("Repeated sample ID")
+    if version == "v2.0":
+        from .alpha_v2 import analyze
+        if structured is None:
+            from .dev_lab_service import _structured
+            structured = _structured
+        for sample in pilot.cases:
+            results[sample.id] = await analyze(pilot.make_case(sample), structured, IDENTIFY_PROMPT)
+        return {
+            "results": results,
+            "metrics": {field: metrics((s.expected_sufficient, results[s.id][field])
+                                       for s in pilot.cases) for field in ("mapping_pass", "initial_pass")},
+        }
     for sample in pilot.cases:
         results[sample.id] = await run(pilot.make_case(sample), structured=structured, version=version)
     return {
@@ -206,7 +218,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pilot", type=Path)
     parser.add_argument("--live", action="store_true", required=True)
-    parser.add_argument("--version", choices=("v0", "v1"), default="v0")
+    parser.add_argument("--version", choices=("v0", "v1", "v2.0"), default="v0")
     parser.add_argument("--summary", action="store_true", help="Show routing and metrics only")
     args = parser.parse_args()
     from . import llm_service
@@ -215,7 +227,10 @@ if __name__ == "__main__":
     pilot = Pilot.model_validate_json(args.pilot.read_text(encoding="utf8"))
     report = asyncio.run(benchmark(pilot, version=args.version))
     report["architecture"] = args.version
-    if args.summary:
+    if args.summary and args.version == "v2.0":
+        from .alpha_v2 import summarize
+        report["results"] = {key: summarize(r) for key, r in report["results"].items()}
+    elif args.summary:
         report["results"] = {
             key: {"declared": r["declared"], "initial_pass": r["initial_pass"],
                   "unresolved": [v["review"]["criterion_id"] for v in r["initial"]

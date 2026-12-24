@@ -217,3 +217,129 @@ class AlphaTests(unittest.IsolatedAsyncioTestCase):
             report = await alpha.benchmark(self.pilot, version="v1")
         self.assertEqual(provider.await_count, 8)
         self.assertEqual(report["metrics"]["initial_pass"]["fp"], 2)
+
+
+class ExhaustiveAlphaTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from app.services import alpha_v2
+        self.v2 = alpha_v2
+        self.pilot = alpha.Pilot.model_validate_json(PILOT.read_text(encoding="utf8"))
+        self.case = self.pilot.make_case(self.pilot.cases[0])
+        self.calls = []
+        self.supported = {"representar"}
+        self.ways = {"gráfico": [{"representar"}]}
+        self.quote = "gráfico"
+        self.unknown = False
+
+    async def respond(self, prompt, payload, schema):
+        self.calls.append(schema)
+        self.assertNotIn("expected_sufficient", json.dumps(payload))
+        self.assertNotIn("rules", payload)
+        if schema is self.v2.Inventory:
+            self.assertEqual(set(payload), {"target", "sources"})
+            return schema(requirements=[
+                dict(description=desc, citations=[dict(source_id="q", quote=self.quote)])
+                for desc in self.ways])
+        if schema is self.v2.Mapping:
+            self.assertEqual(set(payload), {"requirement", "criteria", "combinations"})
+            self.assertEqual(len(payload["combinations"]), 7)
+            matches = []
+            for option in payload["combinations"]:
+                hit = any(group <= set(option["members"]) for group in self.ways[payload["requirement"]])
+                matches.append(dict(combination_id=option["combination_id"],
+                                    status="insufficient" if self.unknown else
+                                    ("supported" if hit else "contradicted"), rationale="Simulação"))
+            return schema(matches=matches[::-1])
+        self.assertEqual(set(payload), {"criteria", "target", "sources"})
+        quote = payload["sources"][0]["text"]
+        return schema(reviews=[
+            dict(criterion_id=c["id"], rationale="Simulação",
+                 status="supported" if c["id"] in self.supported or c["id"].startswith("e")
+                 else "insufficient", citations=[dict(source_id="q", quote=quote)])
+            for c in payload["criteria"]])
+
+    async def analyze(self):
+        return await self.v2.analyze(self.case, self.respond, alpha.IDENTIFY_PROMPT)
+
+    async def test_non_members_do_not_veto_and_no_implicit_level(self):
+        r = await self.analyze()
+        self.assertTrue(r["initial_pass"])
+        self.assertEqual(r["decision"]["reason"], "no_rules")
+        self.assertEqual(r["routes"][0]["minimal"], [["representar"]])
+        self.assertEqual(len(self.calls), 3)
+
+    async def test_conjunction_alternatives_and_redundancy(self):
+        self.ways = {"gráfico": [{"justificar", "representar"}, {"integrar"}]}
+        self.supported = {"justificar", "representar"}
+        r = await self.analyze()
+        self.assertEqual(r["routes"][0]["minimal"], [["integrar"], ["justificar", "representar"]])
+        self.assertEqual(r["routes"][0]["admissible"], [["justificar", "representar"]])
+        self.assertTrue(r["initial_pass"])
+
+    async def test_unconfirmed_member_blocks(self):
+        self.ways = {"gráfico": [{"justificar", "representar"}]}
+        r = await self.analyze()
+        self.assertTrue(r["mapping_pass"])
+        self.assertFalse(r["initial_pass"])
+        self.assertEqual(r["routes"][0]["state"], "unverified_members")
+
+    async def test_gap_triggers_specific_once(self):
+        self.ways.update({"média": [], "implementação": []})
+        r = await self.analyze()
+        self.assertEqual(len(r["specific"]), 2)
+        self.assertEqual(len(self.calls), 6)
+        self.assertEqual(r["outcome"], "unmapped_requirement")
+        self.assertIsNone(r["decision"])
+
+    async def test_unknown_is_not_proven_gap(self):
+        self.unknown = True
+        r = await self.analyze()
+        self.assertFalse(r["initial_pass"])
+        self.assertEqual(r["specific"], [])
+        self.assertEqual(r["routes"][0]["state"], "uncertain_mapping")
+
+    async def test_invalid_and_empty_extractions(self):
+        self.quote = "fabricada"
+        r = await self.analyze()
+        self.assertEqual(r["routes"][0]["state"], "invalid_requirement")
+        self.assertFalse(r["initial_pass"])
+        self.ways = {}
+        self.assertFalse((await self.analyze())["initial_pass"])
+        self.assertNotIn(self.v2.Mapping, self.calls)
+
+    async def test_bad_mapping_ids_are_technical_errors(self):
+        for ids in ([0, 1, 2], [0, 0, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 7]):
+            mapping = self.v2.Mapping(matches=[dict(combination_id=i, status="supported",
+                                                     rationale="Teste") for i in ids])
+            with self.assertRaises(ValueError):
+                self.v2.resolve(None, mapping, self.v2.subsets(self.case.criteria), set())
+
+    async def test_four_case_contract_through_live_adapter(self):
+        from unittest.mock import patch
+        from app.services import llm_service
+
+        async def fake(client, messages, **kwargs):
+            payload = json.loads(messages[1]["content"])
+            if "combinations" in payload:
+                schema = self.v2.Mapping
+            elif "criteria" in payload:
+                schema = alpha.EvidenceExtraction
+            else:
+                schema = self.v2.Inventory
+                self.quote = payload["sources"][0]["text"]
+                key = "representar" if "barras" in self.quote else "justificar"
+                self.ways = {key: [{key}]}
+                self.supported = {key}
+                if "também" in self.quote:
+                    self.ways["adicional"] = []
+            return (await self.respond("", payload, schema)).model_dump_json()
+
+        with patch.object(llm_service, "_get_groq_client", return_value=object()), \
+                patch.object(llm_service, "_call_groq", side_effect=fake):
+            result = await alpha.benchmark(self.pilot, version="v2.0")
+        self.assertEqual(len(self.calls), 16)
+        self.assertEqual(result["metrics"]["initial_pass"]["tp"], 2)
+        self.assertEqual(result["metrics"]["initial_pass"]["tn"], 2)
+        for sample in self.pilot.cases:
+            summary = self.v2.summarize(result["results"][sample.id])
+            self.assertEqual(summary["initial_pass"], sample.expected_sufficient)
