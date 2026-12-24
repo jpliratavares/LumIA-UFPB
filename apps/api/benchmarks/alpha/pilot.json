@@ -1,0 +1,14 @@
+{
+  "rubric_version": "alpha-pilot-v0",
+  "criteria": [
+    {"id":"justificar","description":"É obrigatório justificar a resposta?"},
+    {"id":"representar","description":"É obrigatório construir uma representação gráfica?"},
+    {"id":"integrar","description":"É obrigatório integrar dados de fontes distintas?"}
+  ],
+  "cases": [
+    {"id":"grafico","task":"Construa um gráfico de barras dos valores A=2, B=4. Apenas o gráfico é exigido.","expected_sufficient":true},
+    {"id":"grafico-calculo","task":"Construa um gráfico de barras dos valores A=2, B=4. Calcule também a média aritmética.","expected_sufficient":false},
+    {"id":"java","task":"Justifique por que um método void não fornece um valor de retorno ao chamador. Apenas a justificativa é exigida.","expected_sufficient":true},
+    {"id":"java-implementacao","task":"Justifique por que um método void não fornece um valor de retorno ao chamador. Implemente também um método Java que retorne a soma de dois inteiros.","expected_sufficient":false}
+  ]
+}
