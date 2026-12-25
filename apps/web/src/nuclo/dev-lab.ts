@@ -1,3 +1,4 @@
+import { appendInline, assistantMessage } from './answer';
 import { ApiError, createApi } from './client';
 import { labText, readLabLanguage, saveLabLanguage, type LabLanguage, type LabTextKey } from './dev-lab-locales';
 import './dev-lab.css';
@@ -194,7 +195,8 @@ export async function mountDevLab(root: Element, logout: () => void) {
       el('p', t('startingDescription')));
     if (s.objective.trim()) panel.append(el('p', t('goalPrefix') + s.objective, 'lab-muted'));
     for (const q of s.questions) {
-      const b = action(q.question, () => post('/select', { question_id: q.id, language }));
+      const b = action('', () => post('/select', { question_id: q.id, language }));
+      appendInline(b, q.question);
       b.classList.add('lab-question');
       b.append(el('small', q.source + t('dokPrefix') + (q.intended_dok ?? t('undefined')) + t('notValidatedSuffix')));
       panel.append(b);
@@ -221,7 +223,7 @@ export async function mountDevLab(root: Element, logout: () => void) {
     for (const m of s.messages) {
       messages.append(append(el('article', undefined, 'lab-bubble ' + m.role),
         el('small', m.role === 'assistant' ? 'LumIA' : m.role === 'suggested' ? t('suggested') : t('you')),
-        el('p', m.content)));
+        m.role === 'user' ? el('p', m.content) : assistantMessage(m.content)));
     }
     panel.append(messages);
     if (busy) panel.append(el('p', t('processing'), 'lab-muted'));

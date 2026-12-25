@@ -144,3 +144,29 @@ test('developer lab language defaults to Portuguese, persists English and switch
   storage.setItem(LANGUAGE_KEY, 'unknown');
   assert.equal(readLabLanguage(storage), 'pt-BR');
 });
+
+test('generated answers render safely in the lab and Nuclo chat', async t => {
+  await import('nuclo/polyfill');
+  const { renderToString } = await import('nuclo/ssr');
+  const { assistantMessage, appendInline } = await import('../src/nuclo/answer.ts');
+  const render = text => renderToString(assistantMessage(text));
+
+  await t.test('repairs a split bold closing pair and keeps ordered steps', () => {
+    assert.equal(render('1. **Escolher a visibilidade* *\n2. **Salvar**: pronto'),
+      '<div class="answer"><ol start="1"><li><strong>Escolher a visibilidade</strong></li><li><strong>Salvar</strong>: pronto</li></ol></div>');
+  });
+  await t.test('separates paragraphs and lists without requiring blank lines', () => {
+    assert.equal(render('Passos\r\n3) **Teste**\n- outro\nFim'),
+      '<div class="answer"><p>Passos</p><ol start="3"><li><strong>Teste</strong></li></ol><ul><li>outro</li></ul><p>Fim</p></div>');
+  });
+  await t.test('keeps literal stars, fenced Java and inline code', () => {
+    assert.equal(render('a * b e **incompleto\n```java\n**literal* *\n\n1. x\n```\n`**x**`'),
+      '<div class="answer"><p>a * b e **incompleto</p><pre><code>**literal* *\n\n1. x</code></pre><p><code>**x**</code></p></div>');
+  });
+  await t.test('keeps HTML inert and supports code in a bold suggestion', () => {
+    const b = document.createElement('button');
+    appendInline(b, '**Usar `private`* * <img src=x onerror=alert(1)>');
+    assert.equal(renderToString(b),
+      '<button><strong>Usar <code>private</code></strong> &lt;img src=x onerror=alert(1)&gt;</button>');
+  });
+});
