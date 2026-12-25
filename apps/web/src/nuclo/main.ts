@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import 'nuclo';
+import { assistantMessage } from './answer';
 import './styles.css';
 import './refinement.css';
 import './workspace.css';
@@ -349,22 +350,6 @@ function materialsView() {
     when(() => Boolean(materialSubject), div({ className: 'workspace-card' },
       h2(() => materialSubject), p({ role: 'status' }, () => materialStatus),
       list(() => materials ? [materials] : [], item => item))));
-}
-
-const inline = (text: string) => text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map(part => {
-  if (part.startsWith('**') && part.endsWith('**')) return strong(part.slice(2, -2));
-  if (part.startsWith('`') && part.endsWith('`')) return code(part.slice(1, -1));
-  return part;
-});
-
-function assistantMessage(content: string) {
-  return div({ className: 'answer' }, ...content.split(/\n{2,}/).filter(block => block.trim()).map(block => {
-    const lines = block.split('\n').filter(line => line.trim());
-    const marker = /^\s*(?:[-*]|\d+[.)])\s+/;
-    return lines.every(line => marker.test(line))
-      ? ul(...lines.map(line => li(...inline(line.replace(marker, '')))))
-      : p(...inline(block));
-  }));
 }
 
 function chatView() {
