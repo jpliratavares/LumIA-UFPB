@@ -211,6 +211,60 @@ class ObjectiveTest(unittest.IsolatedAsyncioTestCase):
         ]
         await self.assert_abstention("objective_unverified")
 
+    async def test_verbose_function_questions_regenerate_before_review(self):
+        self.objective = "Compreender funções"
+        passage = "Uma função executa uma operação e devolve um resultado. O fatorial pode usar recursão."
+        self.semantic_hits = [self.hit(passage)]
+        verbose = [
+            "O que é uma função em programação funcional e como ela difere de um procedimento em programação procedural?",
+            "Como a recursão é usada para calcular o fatorial em uma linguagem funcional, e qual é a estrutura básica de uma chamada recursiva?",
+        ]
+        short = ["O que é uma função?", "Para que serve uma função?"]
+        self.responses = [
+            {"questions": [self.question(q, passage) for q in verbose]},
+            {"questions": [self.question(q, passage) for q in short]},
+            self.review(self.verdict(1), self.verdict(2)),
+        ]
+        session = await self.create()
+        self.assertEqual(self.calls[0], self.calls[1])
+        self.assertEqual([q["question"] for q in self.calls[2]["questions"]], short)
+        self.assertEqual([q["question"] for q in session["questions"]], short)
+        self.assertTrue(all(q["grounding_quote"] == passage for q in session["questions"]))
+
+    async def test_concise_comparison_keeps_explicit_scope_without_retry(self):
+        self.objective = "Comparar funções e procedimentos"
+        passage = "Funções devolvem valores. Procedimentos executam ações sem devolver valores."
+        self.semantic_hits = [self.hit(passage)]
+        short = "Qual a diferença entre função e procedimento?"
+        long = "Considerando os conceitos descritos no capítulo, qual é a diferença entre as funções e os procedimentos apresentados?"
+        self.responses = [
+            {"questions": [self.question(q, passage) for q in [long, short]]},
+            self.review(self.verdict(1), self.verdict(2)),
+        ]
+        session = await self.create()
+        self.assertEqual([q["question"] for q in session["questions"]], [short])
+        self.assertEqual(len(self.calls), 2)
+
+    async def test_short_retry_still_requires_literal_support(self):
+        self.semantic_hits = [self.hit(self.cross)]
+        self.responses = [
+            {"questions": [self.question("O que é? Como calcular?", self.cross)]},
+            {"questions": [self.question("O que é produto vetorial?", "citação inventada")]},
+        ]
+        await self.assert_abstention("objective_unverified")
+
+    async def test_verbose_fallback_keeps_full_approved_text(self):
+        self.semantic_hits = [self.hit(self.cross)]
+        full = "Como identificar a direção do produto vetorial de dois vetores em relação a cada um dos vetores originais?"
+        self.responses = [
+            {"questions": [self.question(full, self.cross)]},
+            {"questions": [self.question(full, self.cross)]},
+            self.review(self.verdict(1)),
+        ]
+        session = await self.create()
+        self.assertEqual(session["questions"][0]["question"], full)
+        self.assertEqual(len(self.calls), 3)
+
     async def test_java_function_equivalence_retrieves_definition_beyond_first_2000_chars(self):
         self.subject = "PROGRAMACAO_ORIENTADA_A_OBJETOS"
         self.directory = self.root / "shared" / self.subject
