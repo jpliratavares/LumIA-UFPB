@@ -193,8 +193,11 @@ async def benchmark(pilot, *, structured=None, version="v0"):
     results = {}
     if len({s.id for s in pilot.cases}) != len(pilot.cases):
         raise ValueError("Repeated sample ID")
-    if version == "v2.0":
-        from .alpha_v2 import analyze
+    if version in ("v2.0", "v2.1"):
+        if version == "v2.1":
+            from .alpha_v21 import analyze
+        else:
+            from .alpha_v2 import analyze
         if structured is None:
             from .dev_lab_service import _structured
             structured = _structured
@@ -218,16 +221,22 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pilot", type=Path)
     parser.add_argument("--live", action="store_true", required=True)
-    parser.add_argument("--version", choices=("v0", "v1", "v2.0"), default="v0")
+    parser.add_argument("--version", choices=("v0", "v1", "v2.0", "v2.1"), default="v0")
     parser.add_argument("--summary", action="store_true", help="Show routing and metrics only")
+    parser.add_argument("--trace-dir", type=Path, help="Private v2.1 JSON and Markdown snapshots")
     args = parser.parse_args()
+    if args.trace_dir and args.version != "v2.1":
+        parser.error("--trace-dir requires v2.1")
     from . import llm_service
     if not llm_service.GROQ_API_KEY:
         parser.error("Configure GROQ_API_KEY for live experiments")
     pilot = Pilot.model_validate_json(args.pilot.read_text(encoding="utf8"))
     report = asyncio.run(benchmark(pilot, version=args.version))
     report["architecture"] = args.version
-    if args.summary and args.version == "v2.0":
+    if args.trace_dir:
+        from .alpha_v21 import export
+        export(report, args.trace_dir, llm_service.GROQ_MODEL)
+    if args.summary and args.version in ("v2.0", "v2.1"):
         from .alpha_v2 import summarize
         report["results"] = {key: summarize(r) for key, r in report["results"].items()}
     elif args.summary:
