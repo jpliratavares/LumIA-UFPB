@@ -21,9 +21,12 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 .map p,.links{font-size:14px}.links{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:20px}
 @media(max-width:560px){.map{padding:12px}.lane{flex-direction:column;gap:6px;font-size:14px}.lane>div{padding:8px}}
 @media print{.map,.lane>div{border-color:#777}.map{padding:9px}.lane,.map p{font-size:10pt}.links{display:none}}
+#mapa .steps p{margin:9px 0}.zoom .links{flex-wrap:wrap}.zoom .map{margin:18px 0}.zoom .lead{margin-bottom:0}
+@media print{.zoom,#mapa{break-before:page}}
 </style></head><body>
 <header><div class="bar"><div class="brand"><img src="/prisma.svg" width="32" height="32" alt=""><a href="#inicio">LumIA</a></div><button id="menu" aria-controls="indice" aria-expanded="false">Índice</button><div class="tabs"><a href="#inicio" class="sel">Documentação</a><a href="#exemplo">Exemplo</a><a href="https://github.com/jpliratavares/LumIA-UFPB">GitHub ↗</a></div><button id="print">Imprimir / PDF</button></div></header>
 <div class="layout"><nav id="indice" aria-label="Índice"><input id="filter" type="search" aria-label="Filtrar seções" placeholder="Filtrar seções                  /"><output id="empty" hidden>Nenhuma seção encontrada.</output><details open><summary>Introdução</summary><a href="#inicio">Início</a><a href="#visao">Visão geral</a><a href="#percursos">Formas de interação</a></details>
+<details open><summary>Mapa da pesquisa</summary><a href="#mapa">Três escalas</a><a href="#mapa-problema">01 · Problema científico</a><a href="#mapa-sistema">02 · Arquitetura da LumIA</a><a href="#mapa-cognicao">03 · Análise cognitiva</a><a href="#mapa-demanda">04 · Demanda da tarefa</a><a href="#mapa-cobertura">05 · Suficiência operacional</a><a href="#mapa-atomos">06 · Atomicidade</a><a href="#mapa-experimento">07 · Validação experimental</a><a href="#mapa-par02">08 · Par 02 de 12 · Java</a></details>
 <details open><summary>Arquitetura</summary><a href="#arquitetura">Fluxo da aplicação</a><a href="#contexto">RAG e memória</a><a href="#registros">Análise docente</a></details>
 <details open><summary>Metodologia</summary><a href="#bloom">Bloom e DOK</a><a href="#evidencias">Inferência trivalente</a><a href="#criterios">11 critérios</a><a href="#exemplo">Exemplo em Java</a><a href="#composicao">Caminhos de resolução</a><a href="#notacao">Fórmulas e estratégias</a></details>
 <details open><summary>Verificação</summary><a href="#diagnostico">Diagnóstico</a><a href="#historico">Histórico de testes</a><a href="#validacao">Plano de validação</a><a href="#desenvolvimento">Execução local</a><a href="#literatura">Literatura</a></details><a href="https://github.com/jpliratavares/LumIA-UFPB">Repositório GitHub ↗</a></nav>
@@ -31,7 +34,7 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 <div class="eyebrow">UFPB &nbsp; / &nbsp; PROJETO DE PESQUISA</div>
 <h1>Documentação da LumIA<span>.</span></h1>
 <p class="lead">Como uma dúvida de um estudante pode orientar a próxima aula? Conheça o caminho entre os materiais da disciplina, a conversa com a IA e a decisão do professor.</p>
-<div class="actions"><a class="primary" href="#arquitetura">Explorar arquitetura →</a><a href="#composicao">Ver discussão atual</a></div>
+<div class="actions"><a class="primary" href="#arquitetura">Explorar arquitetura →</a><a href="#mapa">Mapa da pesquisa</a><a href="#mapa-par02">Retomar o par 02 →</a></div>
 <div class="links"><b>Fluxogramas</b><a href="#fluxo-aplicacao">Aplicação</a><a href="#fluxo-evidencias">Evidências</a><a href="#fluxo-demanda">Demanda cognitiva</a><a href="#fluxo-alternativas">Alternativas</a></div>
 </section>
 <section id="visao"><h2>Visão geral</h2>
@@ -233,6 +236,117 @@ header{position:sticky;top:0;z-index:5;background:#10141b;border-bottom:1px soli
 docker compose exec -w /app/apps/api api python -m app.services.dok_evidence_experiment benchmarks/dok_evidence/illustrative_case.json --extraction benchmarks/dok_evidence/illustrative_extraction.json</code></pre>
 <p>Com a configuração padrão, a interface fica em <code>localhost:8080</code> e a API em <code>localhost:8000</code>. Para a pergunta sobre produto vetorial, espere <code>level: null</code> e <code>reason: no_rules</code>. O caso permite conferir as citações sem presumir um nível.</p>
 <p><a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/benchmarks/dok_evidence/README.md">Guia do experimento ↗</a> · <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/apps/api/test_dok_evidence_experiment.py">Testes de regras ↗</a> · <a href="https://github.com/jpliratavares/LumIA-UFPB/blob/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24/README.md">Instalação ↗</a></p></section>
+<section id="mapa"><div class="eyebrow">GUIA DE RETOMADA · 29 DEZ 2026</div>
+<h2>Mapa da pesquisa</h2><p>Como uma decisão sobre duas variáveis em Java se relaciona com o acompanhamento de uma turma? Percorra os oito níveis em qualquer direção. Cada fluxograma responde a uma pergunta e indica o que ainda depende de investigação.</p>
+<div class="panel steps"><div><b>Macro · Projeto</b><p><a href="#mapa-problema">01 · Problema científico</a></p><p><a href="#mapa-sistema">02 · Arquitetura da LumIA</a></p></div><div><b>Meso · Método</b><p><a href="#mapa-cognicao">03 · Análise cognitiva</a></p><p><a href="#mapa-demanda">04 · Demanda da tarefa</a></p><p><a href="#mapa-cobertura">05 · Suficiência operacional</a></p><p><a href="#mapa-atomos">06 · Atomicidade</a></p></div><div><b>Micro · Experimento</b><p><a href="#mapa-experimento">07 · Validação experimental</a></p><p><a href="#mapa-par02">08 · Par 02 de 12 · Java</a></p></div></div>
+<aside><b>Ponto de retomada · <a href="#mapa-par02">08 · Par 02 de 12 · Java</a></b><br>O par 01 está fechado para o piloto. O par 02 aguarda uma definição de fonte de dados. Aqui, C08 e C12 identificam casos. Na lista de critérios, C08 designa a formulação e o teste de hipóteses.</aside>
+<p>Os níveis são uma orientação de leitura. A aplicação, o desenho metodológico e os pilotos têm estados diferentes. Consulte a <a href="https://github.com/jpliratavares/LumIA-UFPB/pull/25">Alpha V2.2</a> e a <a href="https://github.com/jpliratavares/LumIA-UFPB/pull/26">bateria controlada</a> nas propostas experimentais.</p></section>
+<section class="zoom" id="mapa-problema">
+<div class="eyebrow">MACRO · 01 / 08 · PROBLEMA</div>
+<h2>Problema científico</h2>
+<p class="lead"><b>Como o professor acompanha as dúvidas de uma turma numerosa?</b></p><p>A LumIA investiga como apoiar estudantes durante a aula e levar ao professor sinais úteis para decidir o que retomar. Uma dúvida individual pode iniciar a investigação. A decisão docente precisa considerar o conjunto da turma.</p>
+<figure class="map"><figcaption><a href="#mapa-problema">Fluxo · Problema científico</a></figcaption>
+<div class="lane"><div><b>Estudantes</b>Dúvidas sobre a disciplina</div><div><b>Professor</b>Materiais e objetivos da aula</div></div>
+<div class="lane"><div><b>Tutoria</b>Conversa situada na disciplina</div></div>
+<div class="lane"><div><b>Estudante</b>Explicação e continuidade</div><div><b>Turma</b>Registros elegíveis agregados</div></div>
+<div class="lane"><div><b>Professor</b>Revisar recorrências e planejar a próxima aula</div></div>
+</figure>
+<aside>Uma turma pergunta repetidamente sobre condições booleanas. O professor pode retomar o tema. A recorrência, sozinha, não comprova uma lacuna de aprendizagem.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-sistema">02 · Arquitetura da LumIA</a><a href="#visao">Objetivo da LumIA</a></div>
+</section>
+<section class="zoom" id="mapa-sistema">
+<div class="eyebrow">MACRO · 02 / 08 · APLICAÇÃO</div>
+<h2>Arquitetura da LumIA</h2>
+<p class="lead"><b>Como uma pergunta percorre a aplicação?</b></p><p>A interface envia a pergunta à API. O vínculo com a disciplina delimita o material disponível. A busca recupera trechos para o modelo de linguagem. A análise da pergunta e os eventos da tutoria guiada têm finalidades distintas.</p>
+<figure class="map"><figcaption><a href="#mapa-sistema">Fluxo · Arquitetura da LumIA</a></figcaption>
+<div class="lane"><div><b>SIGAA e permissões</b>Contexto da turma</div><div><b>Materiais</b>Trechos e índice de busca</div></div>
+<div class="lane"><div><b>Chat e FastAPI</b>Pergunta livre ou atividade guiada</div></div>
+<div class="lane"><div><b>Análise da pergunta</b>Origem, tema e DOK atual</div><div><b>RAG e modelo de linguagem</b>Contexto e resposta ao estudante</div></div>
+<div class="lane"><div><b>Persistência</b>Interações elegíveis e eventos guiados em registros separados</div></div>
+<div class="lane"><div><b>Analytics</b>Indicadores agregados para a decisão docente</div></div>
+</figure>
+<aside>Escolher uma pergunta publicada pelo professor não equivale a formulá-la. Essa distinção protege a interpretação das dúvidas registradas. O Dev Lab permite experimentar fluxos separadamente.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-problema">01 · Problema científico</a><a href="#mapa-cognicao">03 · Análise cognitiva</a><a href="#arquitetura">Fluxo da aplicação</a></div>
+</section>
+<section class="zoom" id="mapa-cognicao">
+<div class="eyebrow">MESO · 03 / 08 · MODELO CONCEITUAL</div>
+<h2>Análise cognitiva</h2>
+<p class="lead"><b>O que está sendo analisado?</b></p><p>Uma atividade pode exigir uma justificativa e receber apenas um resultado. A demanda continua a mesma. A resposta estabelece o que podemos observar daquela tentativa. A assistência recebida limita o que podemos atribuir ao estudante.</p>
+<figure class="map"><figcaption><a href="#mapa-cognicao">Fluxo · Análise cognitiva</a></figcaption>
+<div class="lane"><div><b>Atividade e conversa</b>Separar os objetos de análise</div></div>
+<div class="lane"><div><b>Tarefa</b>O que é exigido?</div><div><b>Estudante</b>O que demonstrou?</div><div><b>Assistência</b>Que ajuda recebeu?</div></div>
+<div class="lane"><div><b>Interpretação pedagógica</b>Comparar as evidências sem presumir domínio</div></div>
+<div class="lane"><div><b>Uso docente</b>Retomar um conceito ou buscar mais evidência</div></div>
+</figure>
+<aside>A Alpha investiga o primeiro ramo. Bloom e DOK são referências complementares para estudar processo e profundidade. A V2.2 não calcula esses níveis nem atribui nota ao estudante.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-sistema">02 · Arquitetura da LumIA</a><a href="#mapa-demanda">04 · Demanda da tarefa</a><a href="#bloom">Bloom e DOK</a></div>
+</section>
+<section class="zoom" id="mapa-demanda">
+<div class="eyebrow">MESO · 04 / 08 · HIPÓTESE</div>
+<h2>Demanda da tarefa</h2>
+<p class="lead"><b>Qual caminho atende ao que foi solicitado?</b></p><p>O ponto de partida é o enunciado com as condições autorizadas. Uma estratégia preferida pelo professor só restringe a análise quando a tarefa a exige. Caminhos alternativos precisam conservar as condições que os tornam válidos.</p>
+<figure class="map"><figcaption><a href="#mapa-demanda">Fluxo · Demanda da tarefa</a></figcaption>
+<div class="lane"><div><b>Enunciado</b>Calcule a média e apresente-a em gráfico ou tabela.</div></div>
+<div class="lane"><div><b>AND</b>O cálculo e uma forma de apresentação são obrigatórios</div></div>
+<div class="lane"><div><b>Caminho A</b>Calcular e construir o gráfico</div><div><b>Caminho B</b>Calcular e montar a tabela</div></div>
+<div class="lane"><div><b>Elemento comum</b>Calcular a média em ambos os caminhos</div></div>
+</figure>
+<aside>Uma apresentação pode substituir a outra neste exemplo. A interseção identifica o que os caminhos modelados têm em comum. Ela não prova que todos os caminhos possíveis foram enumerados.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-cognicao">03 · Análise cognitiva</a><a href="#mapa-cobertura">05 · Suficiência operacional</a><a href="#notacao">Estratégias e conjuntos</a></div>
+</section>
+<section class="zoom" id="mapa-cobertura">
+<div class="eyebrow">MESO · 05 / 08 · PILOTO ALPHA</div>
+<h2>Suficiência operacional</h2>
+<p class="lead"><b>Os critérios gerais cobrem algum caminho completo?</b></p><p>O piloto combina três critérios provisórios — justificar, representar graficamente e integrar dados de fontes distintas. A inferência M compara cada obrigação com sete combinações não vazias. O programa retém as mínimas por inclusão e verifica o suporte de seus membros.</p>
+<figure class="map"><figcaption><a href="#mapa-cobertura">Fluxo · Suficiência operacional</a></figcaption>
+<div class="lane"><div><b>Obrigação individual</b>Comparar com as combinações de critérios</div></div>
+<div class="lane"><div><b>Validação</b>Verificar evidências e resolver a árvore AND/OR</div></div>
+<div class="lane"><div><b>Cobertura</b>Um caminho completo</div><div><b>Lacuna</b>Consultar Alpha contextual</div><div><b>Incerteza</b>Preservar a abstenção</div></div>
+<div class="lane"><div><b>Desfechos possíveis</b>Cobertura geral, lacuna confirmada ou evidência insuficiente</div></div>
+</figure>
+<aside>No par 01, representar as frequências cobre o caso C22. O caso C24 também exige somar os votos. O gabarito acordado prevê confirmação contextual dessa lacuna. Sua influência no DOK segue em aberto.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-demanda">04 · Demanda da tarefa</a><a href="#mapa-atomos">06 · Atomicidade</a><a href="#composicao">Necessidade e suficiência</a></div>
+</section>
+<section class="zoom" id="mapa-atomos">
+<div class="eyebrow">MESO · 06 / 08 · PILOTO ALPHA</div>
+<h2>Atomicidade</h2>
+<p class="lead"><b>É possível cumprir uma obrigação e deixar outra pendente?</b></p><p>O modelo propõe obrigações e relações. O código verifica citações, referências e conectividade. Uma chamada isolada investiga cada folha. Se ela ainda parecer composta ou incerta, o piloto registra a pendência sem iniciar uma decomposição recursiva.</p>
+<figure class="map"><figcaption><a href="#mapa-atomos">Fluxo · Atomicidade</a></figcaption>
+<div class="lane"><div><b>Enunciado original</b>Preservar o texto e o conectivo</div></div>
+<div class="lane"><div><b>Interpretação</b>Quais ações podem ser avaliadas separadamente?</div></div>
+<div class="lane"><div><b>Compare A e B</b>Uma comparação entre dois objetos</div><div><b>Calcule e justifique</b>Duas obrigações ligadas por AND</div></div>
+<div class="lane"><div><b>Validação por folha</b>Encaminhar as admitidas a M e registrar incertezas</div></div>
+</figure>
+<aside>Independência de execução e obrigatoriedade podem coexistir. O estudante pode calcular sem justificar, embora a tarefa exija ambos. O registro de um trecho literal não garante a interpretação correta de seu escopo.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-cobertura">05 · Suficiência operacional</a><a href="#mapa-experimento">07 · Validação experimental</a><a href="#evidencias">Validação de evidências</a></div>
+</section>
+<section class="zoom" id="mapa-experimento">
+<div class="eyebrow">MICRO · 07 / 08 · EM VALIDAÇÃO</div>
+<h2>Validação experimental</h2>
+<p class="lead"><b>O resultado veio pelo motivo correto?</b></p><p>Na execução observada da V2.2, o indicador binário coincidiu com os quatro rótulos. Em dois casos a saída foi inconclusiva. Por isso a bateria ampliada diferencia cobertura, lacuna confirmada e abstenção.</p>
+<figure class="map"><figcaption><a href="#mapa-experimento">Fluxo · Validação experimental</a></figcaption>
+<div class="lane"><div><b>Controle</b>V2.1 e V2.2 com as mesmas entradas</div></div>
+<div class="lane"><div><b>Auditoria</b>Reler estrutura, citações, julgamentos e desfecho</div></div>
+<div class="lane"><div><b>Falha verificável</b>Registrar ocorrência com ID</div><div><b>Suspeita semântica</b>Encaminhar à revisão humana</div></div>
+<div class="lane"><div><b>Bateria proposta</b>12 pares, 24 tarefas e gabarito em revisão</div></div>
+<div class="lane"><div><b>Comparação</b>Acertos por desfecho, pares completos e abstenções</div></div>
+</figure>
+<aside>O catálogo V2.2 seleciona restrições por etapa. Os relatórios preservam entradas e decisões. Os documentos sintéticos vêm dentro da tarefa, então a bateria mede interpretação sem avaliar a recuperação pelo RAG.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-atomos">06 · Atomicidade</a><a href="#mapa-par02">08 · Par 02 de 12 · Java</a><a href="#validacao">Protocolo de validação</a></div>
+</section>
+<section class="zoom" id="mapa-par02">
+<div class="eyebrow">MICRO · 08 / 08 · DECISÃO ABERTA</div>
+<h2>Par 02 de 12 · Java</h2>
+<p class="lead"><b>Duas variáveis constituem duas fontes de dados?</b></p><p>O material apresenta três declarações. O operador && combina valores dentro do código. A palavra “também” liga as entregas solicitadas ao estudante. Cada relação precisa ser examinada no seu próprio contexto.</p>
+<figure class="map"><figcaption><a href="#mapa-par02">Fluxo · Par 02 de 12 · Java</a></figcaption>
+<div class="lane"><div><b>Material comum</b>boolean ativo = true;\nboolean bloqueado = false;\nboolean liberar = ativo &amp;&amp; !bloqueado;</div></div>
+<div class="lane"><div><b>Caso C08</b>Justifique por que liberar recebe true.</div><div><b>Caso C12</b>Justifique por que liberar recebe true. Escreva também uma função Java que implemente essa regra.</div></div>
+<div class="lane"><div><b>Revisão do gabarito</b>Qual é a procedência dos dados? O que a implementação exige além da justificativa?</div></div>
+<div class="lane"><div><b>Retomada</b>Definir o sentido de fonte antes de decidir a cobertura de C12</div></div>
+</figure>
+<aside>C08 pede uma justificativa. Em C12, uma hipótese considera os booleanos entradas independentes. Outra exige origens identificáveis para caracterizar integração. O código não informa a origem externa dos valores. A decisão de C12 permanece aberta.</aside>
+<div class="links"><a href="#mapa">↑ Mapa geral</a><a href="#mapa-experimento">07 · Validação experimental</a><a href="#criterios">Critérios metodológicos</a></div>
+</section>
 <section id="literatura">
 <h2>Literatura comentada</h2><p>Este registro resume o estado da aplicação na <a href="https://github.com/jpliratavares/LumIA-UFPB/tree/b83aa5deb6e4bb3a56c23798f6acd3002b99ca24">revisão b83aa5d</a>, os documentos de arquitetura e a síntese metodológica de 18 de dezembro. O histórico do projeto distingue as propostas da equipe das referências abaixo.</p><div class="panel"><h3>Recuperação de contexto</h3><a href="https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html">Lewis et al. (2020) · Retrieval-Augmented Generation</a><p>Base para entender como a geração pode consultar um acervo externo. A seleção de trechos da disciplina é uma aplicação local.</p></div>
 <div class="panel" id="hess">
