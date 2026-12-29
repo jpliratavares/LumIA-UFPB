@@ -189,12 +189,14 @@ def metrics(pairs):
             "fpr": counts["fp"] / negatives if negatives else None}
 
 
-async def benchmark(pilot, *, structured=None, version="v0"):
+async def benchmark(pilot, *, structured=None, version="v0", trace_dir=None, model=None):
     results = {}
     if len({s.id for s in pilot.cases}) != len(pilot.cases):
         raise ValueError("Repeated sample ID")
-    if version in ("v2.0", "v2.1"):
-        if version == "v2.1":
+    if version in ("v2.0", "v2.1", "v2.2"):
+        if version == "v2.2":
+            from .alpha_v22 import analyze
+        elif version == "v2.1":
             from .alpha_v21 import analyze
         else:
             from .alpha_v2 import analyze
@@ -202,7 +204,8 @@ async def benchmark(pilot, *, structured=None, version="v0"):
             from .dev_lab_service import _structured
             structured = _structured
         for sample in pilot.cases:
-            results[sample.id] = await analyze(pilot.make_case(sample), structured, IDENTIFY_PROMPT)
+            options = dict(trace_dir=trace_dir, model=model, sample=sample.id) if version == "v2.2" else {}
+            results[sample.id] = await analyze(pilot.make_case(sample), structured, IDENTIFY_PROMPT, **options)
         return {
             "results": results,
             "metrics": {field: metrics((s.expected_sufficient, results[s.id][field])
@@ -221,24 +224,29 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pilot", type=Path)
     parser.add_argument("--live", action="store_true", required=True)
-    parser.add_argument("--version", choices=("v0", "v1", "v2.0", "v2.1"), default="v0")
+    parser.add_argument("--version", choices=("v0", "v1", "v2.0", "v2.1", "v2.2"), default="v0")
     parser.add_argument("--summary", action="store_true", help="Show routing and metrics only")
-    parser.add_argument("--trace-dir", type=Path, help="Private v2.1 JSON and Markdown snapshots")
+    parser.add_argument("--trace-dir", type=Path, help="Private v2.1/v2.2 JSON and Markdown snapshots")
     args = parser.parse_args()
-    if args.trace_dir and args.version != "v2.1":
-        parser.error("--trace-dir requires v2.1")
+    if args.trace_dir and args.version not in ("v2.1", "v2.2"):
+        parser.error("--trace-dir requires v2.1 or v2.2")
     from . import llm_service
     if not llm_service.GROQ_API_KEY:
         parser.error("Configure GROQ_API_KEY for live experiments")
     pilot = Pilot.model_validate_json(args.pilot.read_text(encoding="utf8"))
-    report = asyncio.run(benchmark(pilot, version=args.version))
+    report = asyncio.run(benchmark(pilot, version=args.version, trace_dir=args.trace_dir, model=llm_service.GROQ_MODEL))
     report["architecture"] = args.version
-    if args.trace_dir:
+    if args.trace_dir and args.version == "v2.1":
         from .alpha_v21 import export
         export(report, args.trace_dir, llm_service.GROQ_MODEL)
-    if args.summary and args.version in ("v2.0", "v2.1"):
+    if args.summary and args.version in ("v2.0", "v2.1", "v2.2"):
         from .alpha_v2 import summarize
-        report["results"] = {key: summarize(r) for key, r in report["results"].items()}
+        for key, r in report["results"].items():
+            summary = summarize(r)
+            if args.version == "v2.2":
+                summary.update({k: r[k] for k in ("execution_id", "catalog_version", "catalog_sha256",
+                                                   "error_counts", "review_queue", "reason") if k in r})
+            report["results"][key] = summary
     elif args.summary:
         report["results"] = {
             key: {"declared": r["declared"], "initial_pass": r["initial_pass"],

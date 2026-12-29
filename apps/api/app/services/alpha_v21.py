@@ -83,7 +83,7 @@ def evaluate(plan, states):
     return values
 
 
-async def analyze(case, structured, identify_prompt):
+async def analyze(case, structured, identify_prompt, *, audit=None):
     validate_case(case)
     if (case.target != "task" or len(case.sources) != 1 or case.sources[0].kind != "task"
             or len(case.criteria) != 3 or case.rules):
@@ -94,7 +94,12 @@ async def analyze(case, structured, identify_prompt):
                   rubric_version=case.rubric_version, routes=[], specific=[], decision=None,
                   initial_pass=False, mapping_pass=False, outcome="insufficient")
 
+    if audit is not None:
+        audit.bind(result)
+
     async def ask(stage, prompt, data, schema):
+        if audit is not None:
+            return await audit.ask(structured, stage, prompt, data, schema)
         answer = await structured(prompt, data, schema)
         trace.append(dict(stage=stage, prompt=prompt, inputs=data, output=answer.model_dump()))
         return answer
@@ -169,22 +174,23 @@ async def analyze(case, structured, identify_prompt):
     return result
 
 
-def export(report, directory, model):
+def export(report, directory, model, *, version="v2.1"):
     """Write a private, per-execution snapshot before summary reduction."""
     import json
     for key, result in report["results"].items():
         path = directory / result["execution_id"]
         path.mkdir(mode=0o700, parents=True, exist_ok=False)
-        snapshot = dict(sample=key, architecture="v2.1", model=model, **result)
+        snapshot = dict(sample=key, model=model, **result)
+        snapshot["architecture"] = version
         def dump(obj):
             return json.dumps(obj, ensure_ascii=False, indent=2)
         (path / "execution.json").write_text(dump(snapshot), encoding="utf8")
-        lines = ["# Alpha v2.1", "", "Execução " + result["execution_id"], "", "Modelo " + model, "", "    " + dump(result["original"]).replace("\n", "\n    "),
+        lines = [f"# Alpha {version}", "", "Execução " + result["execution_id"], "", "Modelo " + model, "", "    " + dump(result["original"]).replace("\n", "\n    "),
                  "", "Resultado — " + result["outcome"]]
         for i, event in enumerate(result["trace"], 1):
             lines.extend(["", f"## {i:02} · {event['stage']}", "",
                           "    " + dump(event).replace("\n", "\n    ")])
-        for field in ("initial", "combinations", "routes", "specific"):
+        for field in ("initial", "combinations", "routes", "specific", "catalog_version", "catalog_sha256", "occurrences", "review_queue"):
             if field in result:
                 lines.extend(["", "## " + field, "", "    " + dump(result[field]).replace("\n", "\n    ")])
         (path / "report.md").write_text("\n".join(lines) + "\n", encoding="utf8")
