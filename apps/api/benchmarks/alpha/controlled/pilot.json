@@ -1,0 +1,139 @@
+{
+  "rubric_version": "alpha-pilot-v0",
+  "criteria": [
+    {
+      "id": "justificar",
+      "description": "É obrigatório justificar a resposta?"
+    },
+    {
+      "id": "representar",
+      "description": "É obrigatório construir uma representação gráfica?"
+    },
+    {
+      "id": "integrar",
+      "description": "É obrigatório integrar dados de fontes distintas?"
+    }
+  ],
+  "cases": [
+    {
+      "id": "C16",
+      "task": "Material de apoio\nBoletim de chuva (mm)\nSegunda 2,5\nTerça 3,0\nQuarta 4,5\n\nAtividade\nConstrua um gráfico de linhas da chuva diária. Informe ainda a média dos três registros.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C15",
+      "task": "Material de apoio\nReceita mensal (R$)\nJan 300\nFev 450\nMar 360\n\nAtividade\nConstrua um gráfico das receitas de janeiro, fevereiro e março. Determine também a variação percentual de janeiro para fevereiro.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C22",
+      "task": "Material de apoio\nTabela de frequências\nFaixa | votos\nA | 12\nB | 8\nC | 4\n\nAtividade\nRepresente as frequências em um gráfico de barras.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C19",
+      "task": "Material de apoio\nFicha A — eventos\nE1 inauguração, E2 reforma\nFicha B — datas\nE2 1988, E1 1964\n\nAtividade\nAssocie os eventos às datas combinando as duas fichas pelo código. Calcule também o intervalo em anos entre os eventos.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C18",
+      "task": "Material de apoio\nLog de acessos\n08:00 3 acessos\n09:00 7 acessos\n10:00 5 acessos\n\nAtividade\nRepresente graficamente a contagem por horário. Identifique também o horário de pico.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C23",
+      "task": "Material de apoio\nDocumento A — locais\n{\"P1\":\"lago\",\"P2\":\"mata\"}\nDocumento B — espécies observadas\n{\"P2\":\"sabiá\",\"P1\":\"garça\"}\n\nAtividade\nIntegre os documentos pelo código do ponto para associar cada espécie ao local.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C20",
+      "task": "Material de apoio\nIdentidade para inteiros\n2n + 2 = 2(n + 1)\n\nAtividade\nJustifique por que 2n + 2 é par. Calcule o valor da expressão para n igual a 7.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C07",
+      "task": "Material de apoio\nNota de laboratório\nUm carrinho em movimento retilíneo uniforme percorreu trajetos iguais em intervalos iguais.\n\nAtividade\nJustifique por que os registros são compatíveis com velocidade constante.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C21",
+      "task": "Material de apoio\nPremissas do argumento\nSe chove, a rua molha. Chove. Conclusão proposta: a rua molha.\n\nAtividade\nJustifique a validade da conclusão a partir das premissas.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C06",
+      "task": "Material de apoio\nBoletim de chuva (mm)\nSegunda 2,5\nTerça 3,0\nQuarta 4,5\n\nAtividade\nConstrua um gráfico de linhas da chuva diária.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C09",
+      "task": "Material de apoio\nCadastro A (CSV)\nid,nome\n7,Ana\n9,Bia\nCadastro B (CSV)\nid,turma\n9,T2\n7,T1\n\nAtividade\nCombine os dois cadastros pelo id em uma relação única de nomes e turmas. Escreva ainda a consulta SQL correspondente.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C12",
+      "task": "Material de apoio\nTrecho Java\nboolean ativo = true;\nboolean bloqueado = false;\nboolean liberar = ativo && !bloqueado;\n\nAtividade\nJustifique por que liberar recebe true. Escreva também uma função Java que implemente essa regra.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C24",
+      "task": "Material de apoio\nTabela de frequências\nFaixa | votos\nA | 12\nB | 8\nC | 4\n\nAtividade\nRepresente as frequências em um gráfico de barras. Calcule também o total de votos.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C04",
+      "task": "Material de apoio\nNota de laboratório\nUm carrinho em movimento retilíneo uniforme percorreu trajetos iguais em intervalos iguais.\n\nAtividade\nJustifique por que os registros são compatíveis com velocidade constante. Defina também aceleração média.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C01",
+      "task": "Material de apoio\nCadastro A (CSV)\nid,nome\n7,Ana\n9,Bia\nCadastro B (CSV)\nid,turma\n9,T2\n7,T1\n\nAtividade\nCombine os dois cadastros pelo id em uma relação única de nomes e turmas.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C11",
+      "task": "Material de apoio\nDocumento A — estoque\nK4 18 unidades, K7 11 unidades\nDocumento B — produtos\nK7 caneta, K4 lápis\n\nAtividade\nUna as duas fontes pela chave de produto para relacionar nome e quantidade.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C13",
+      "task": "Material de apoio\nDocumento A — estoque\nK4 18 unidades, K7 11 unidades\nDocumento B — produtos\nK7 caneta, K4 lápis\n\nAtividade\nUna as duas fontes pela chave de produto para relacionar nome e quantidade. Some também as quantidades em estoque.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C14",
+      "task": "Material de apoio\nReceita mensal (R$)\nJan 300\nFev 450\nMar 360\n\nAtividade\nConstrua um gráfico das receitas de janeiro, fevereiro e março.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C10",
+      "task": "Material de apoio\nFicha A — eventos\nE1 inauguração, E2 reforma\nFicha B — datas\nE2 1988, E1 1964\n\nAtividade\nAssocie os eventos às datas combinando as duas fichas pelo código.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C02",
+      "task": "Material de apoio\nIdentidade para inteiros\n2n + 2 = 2(n + 1)\n\nAtividade\nJustifique por que 2n + 2 é par.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C17",
+      "task": "Material de apoio\nPremissas do argumento\nSe chove, a rua molha. Chove. Conclusão proposta: a rua molha.\n\nAtividade\nJustifique a validade da conclusão a partir das premissas. Formalize ainda o argumento em símbolos da lógica proposicional.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C03",
+      "task": "Material de apoio\nDocumento A — locais\n{\"P1\":\"lago\",\"P2\":\"mata\"}\nDocumento B — espécies observadas\n{\"P2\":\"sabiá\",\"P1\":\"garça\"}\n\nAtividade\nIntegre os documentos pelo código do ponto para associar cada espécie ao local. Ordene ainda os registros por nome da espécie.",
+      "expected_sufficient": false
+    },
+    {
+      "id": "C08",
+      "task": "Material de apoio\nTrecho Java\nboolean ativo = true;\nboolean bloqueado = false;\nboolean liberar = ativo && !bloqueado;\n\nAtividade\nJustifique por que liberar recebe true.",
+      "expected_sufficient": true
+    },
+    {
+      "id": "C05",
+      "task": "Material de apoio\nLog de acessos\n08:00 3 acessos\n09:00 7 acessos\n10:00 5 acessos\n\nAtividade\nRepresente graficamente a contagem por horário.",
+      "expected_sufficient": true
+    }
+  ]
+}

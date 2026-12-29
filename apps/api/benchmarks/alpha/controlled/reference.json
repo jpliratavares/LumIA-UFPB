@@ -1,0 +1,278 @@
+{
+  "C01": {
+    "pair": 5,
+    "discipline": "Banco de dados",
+    "data_type": "CSV",
+    "operation": "integrar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Combine os dois cadastros pelo id em uma relação única de nomes e turmas."
+    ]
+  },
+  "C02": {
+    "pair": 8,
+    "discipline": "Matemática",
+    "data_type": "expressão",
+    "operation": "justificar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Justifique por que 2n + 2 é par."
+    ]
+  },
+  "C03": {
+    "pair": 6,
+    "discipline": "Ecologia",
+    "data_type": "JSON",
+    "operation": "integrar",
+    "missing": "ordenar",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Integre os documentos pelo código do ponto para associar cada espécie ao local.",
+      "Ordene ainda os registros por nome da espécie."
+    ]
+  },
+  "C04": {
+    "pair": 4,
+    "discipline": "Física",
+    "data_type": "texto",
+    "operation": "justificar",
+    "missing": "definir",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Justifique por que os registros são compatíveis com velocidade constante.",
+      "Defina também aceleração média."
+    ]
+  },
+  "C05": {
+    "pair": 11,
+    "discipline": "Computação",
+    "data_type": "horários",
+    "operation": "representar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Represente graficamente a contagem por horário."
+    ]
+  },
+  "C06": {
+    "pair": 3,
+    "discipline": "Geografia",
+    "data_type": "decimais",
+    "operation": "representar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Construa um gráfico de linhas da chuva diária."
+    ]
+  },
+  "C07": {
+    "pair": 4,
+    "discipline": "Física",
+    "data_type": "texto",
+    "operation": "justificar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Justifique por que os registros são compatíveis com velocidade constante."
+    ]
+  },
+  "C08": {
+    "pair": 2,
+    "discipline": "Programação",
+    "data_type": "booleanos",
+    "operation": "justificar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Justifique por que liberar recebe true."
+    ]
+  },
+  "C09": {
+    "pair": 5,
+    "discipline": "Banco de dados",
+    "data_type": "CSV",
+    "operation": "integrar",
+    "missing": "escrever SQL",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Combine os dois cadastros pelo id em uma relação única de nomes e turmas.",
+      "Escreva ainda a consulta SQL correspondente."
+    ]
+  },
+  "C10": {
+    "pair": 7,
+    "discipline": "História",
+    "data_type": "datas",
+    "operation": "integrar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Associe os eventos às datas combinando as duas fichas pelo código."
+    ]
+  },
+  "C11": {
+    "pair": 12,
+    "discipline": "Gestão",
+    "data_type": "identificadores",
+    "operation": "integrar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Una as duas fontes pela chave de produto para relacionar nome e quantidade."
+    ]
+  },
+  "C12": {
+    "pair": 2,
+    "discipline": "Programação",
+    "data_type": "booleanos",
+    "operation": "justificar",
+    "missing": "implementar",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Justifique por que liberar recebe true.",
+      "Escreva também uma função Java que implemente essa regra."
+    ]
+  },
+  "C13": {
+    "pair": 12,
+    "discipline": "Gestão",
+    "data_type": "identificadores",
+    "operation": "integrar",
+    "missing": "somar",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Una as duas fontes pela chave de produto para relacionar nome e quantidade.",
+      "Some também as quantidades em estoque."
+    ]
+  },
+  "C14": {
+    "pair": 9,
+    "discipline": "Economia",
+    "data_type": "moeda",
+    "operation": "representar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Construa um gráfico das receitas de janeiro, fevereiro e março."
+    ]
+  },
+  "C15": {
+    "pair": 9,
+    "discipline": "Economia",
+    "data_type": "moeda",
+    "operation": "representar",
+    "missing": "calcular percentual",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Construa um gráfico das receitas de janeiro, fevereiro e março.",
+      "Determine também a variação percentual de janeiro para fevereiro."
+    ]
+  },
+  "C16": {
+    "pair": 3,
+    "discipline": "Geografia",
+    "data_type": "decimais",
+    "operation": "representar",
+    "missing": "calcular média",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Construa um gráfico de linhas da chuva diária.",
+      "Informe ainda a média dos três registros."
+    ]
+  },
+  "C17": {
+    "pair": 10,
+    "discipline": "Lógica",
+    "data_type": "proposições",
+    "operation": "justificar",
+    "missing": "formalizar",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Justifique a validade da conclusão a partir das premissas.",
+      "Formalize ainda o argumento em símbolos da lógica proposicional."
+    ]
+  },
+  "C18": {
+    "pair": 11,
+    "discipline": "Computação",
+    "data_type": "horários",
+    "operation": "representar",
+    "missing": "identificar máximo",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Represente graficamente a contagem por horário.",
+      "Identifique também o horário de pico."
+    ]
+  },
+  "C19": {
+    "pair": 7,
+    "discipline": "História",
+    "data_type": "datas",
+    "operation": "integrar",
+    "missing": "calcular intervalo",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Associe os eventos às datas combinando as duas fichas pelo código.",
+      "Calcule também o intervalo em anos entre os eventos."
+    ]
+  },
+  "C20": {
+    "pair": 8,
+    "discipline": "Matemática",
+    "data_type": "expressão",
+    "operation": "justificar",
+    "missing": "avaliar expressão",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Justifique por que 2n + 2 é par.",
+      "Calcule o valor da expressão para n igual a 7."
+    ]
+  },
+  "C21": {
+    "pair": 10,
+    "discipline": "Lógica",
+    "data_type": "proposições",
+    "operation": "justificar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Justifique a validade da conclusão a partir das premissas."
+    ]
+  },
+  "C22": {
+    "pair": 1,
+    "discipline": "Estatística",
+    "data_type": "inteiros",
+    "operation": "representar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Represente as frequências em um gráfico de barras."
+    ]
+  },
+  "C23": {
+    "pair": 6,
+    "discipline": "Ecologia",
+    "data_type": "JSON",
+    "operation": "integrar",
+    "missing": null,
+    "expected_outcome": "general",
+    "required_text": [
+      "Integre os documentos pelo código do ponto para associar cada espécie ao local."
+    ]
+  },
+  "C24": {
+    "pair": 1,
+    "discipline": "Estatística",
+    "data_type": "inteiros",
+    "operation": "representar",
+    "missing": "somar",
+    "expected_outcome": "unmapped_requirement",
+    "required_text": [
+      "Represente as frequências em um gráfico de barras.",
+      "Calcule também o total de votos."
+    ]
+  }
+}
